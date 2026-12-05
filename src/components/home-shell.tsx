@@ -11,7 +11,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { DesktopActionOverlay } from "@/components/shell/desktop-action-overlay";
 import { TerminalPanel } from "@/components/shell/terminal-panel";
-import { ConnectedAppsView } from "@/components/connected-apps-view";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import {
   PageContainer,
@@ -40,6 +39,7 @@ const MeetingsPage = lazy(() =>
 );
 const loadPulse = () => import("@/components/pulse/pulse-view");
 const loadSpaces = () => import("@/components/spaces/spaces-view");
+const SetupCanvas = lazy(() => import("@/components/setup/setup-canvas"));
 const loadProjects = () => import("@/components/projects/projects-view");
 const loadUsage = () => import("@/components/usage/usage-page");
 const PulseView = lazy(() =>
@@ -152,7 +152,16 @@ export function HomeShell({
   } else if (activeTab === "updates") {
     body = <UpdatesView />;
   } else if (activeTab === "connections") {
-    body = <ConnectedAppsView />;
+    body = (
+      <Suspense
+        fallback={<PageLoadingFrame title="Connections" accent="coral" />}
+      >
+        <SetupCanvas
+          key={accountId ?? accountLabel}
+          accountId={accountId ?? accountLabel}
+        />
+      </Suspense>
+    );
   } else {
     body = (
       <Suspense fallback={<PageLoadingFrame title="Plans" accent="gold" />}>

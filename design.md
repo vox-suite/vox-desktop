@@ -6,6 +6,14 @@
 
 ---
 
+### Component and theme layers
+
+Shared Vox tokens define the light and dark palettes. `src/styles/theme.css` maps them to semantic component roles, including control, surface, focus, and graph colors. Components in `src/components/ui` apply those roles to Radix/shadcn primitives and expose variants and slots. New screens compose the shared page frame, cards, buttons, fields, tabs, accordions, dialogs, and icon tiles. Put a reusable appearance change in the primitive or theme. Keep feature styles focused on layout and interaction geometry.
+
+Connections uses React Flow for its canvas and the shared theme for nodes, wires, the library, and the inspector. The graph and its recipe drafts are stored per desktop account on this device. Account linking and management live in the inspector.
+
+---
+
 ## 1. Design Philosophy & Aesthetic Roots
 
 Vox shares the design DNA of Raycast: high-density, keyboard-first, ultra-responsive native desktop and web experiences. Visual cues favor dark obsidian panels, recessed wells, hairline borders (`#232427` / `#2a2b2e`), and subtle coral neon brand accents (`#ff6363`) that distinguish live agent states from background telemetry.

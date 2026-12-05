@@ -13,7 +13,7 @@ import {
   LogOut,
   Monitor,
   Moon,
-  Plug,
+  Network,
   Sun,
   Terminal,
 } from "lucide-react";
@@ -361,12 +361,12 @@ export function AppSidebar({
           <SidebarMenuItem>
             <SidebarMenuButton
               isActive={activeTab === "connections"}
-              tooltip="Connected Apps"
+              tooltip="Connections"
               onClick={() => onTabChange("connections")}
               className="data-[active=true]:text-coral data-[active=true]:hover:text-coral"
             >
-              <Plug />
-              <span>Connected Apps</span>
+              <Network />
+              <span>Connections</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>

@@ -77,12 +77,16 @@
 
 /* Elevation follows the theme: deep in dark, soft in light */
 :root {
-  --vox-shadow-float: 0 16px 64px color-mix(in srgb, var(--vox-shade) 55%, transparent);
-  --vox-shadow-lift: 0 20px 40px -20px color-mix(in srgb, var(--vox-shade) 80%, transparent);
+  --vox-shadow-float: 0 16px 64px
+    color-mix(in srgb, var(--vox-shade) 55%, transparent);
+  --vox-shadow-lift: 0 20px 40px -20px
+    color-mix(in srgb, var(--vox-shade) 80%, transparent);
 }
 [data-theme="light"] {
-  --vox-shadow-float: 0 16px 48px color-mix(in srgb, var(--vox-shade) 14%, transparent);
-  --vox-shadow-lift: 0 20px 40px -24px color-mix(in srgb, var(--vox-shade) 22%, transparent);
+  --vox-shadow-float: 0 16px 48px
+    color-mix(in srgb, var(--vox-shade) 14%, transparent);
+  --vox-shadow-lift: 0 20px 40px -24px
+    color-mix(in srgb, var(--vox-shade) 22%, transparent);
 }
 
 /* shadcn variables, driven by the Vox tokens so every component follows the theme */
@@ -114,4 +118,14 @@
   --sidebar-accent-foreground: var(--vox-text);
   --sidebar-border: var(--vox-border);
   --sidebar-ring: var(--vox-text-dim);
+
+  /* Graph components use the same semantic roles across both themes. */
+  --canvas-surface: var(--vox-surface);
+  --canvas-grid: color-mix(in srgb, var(--foreground) 18%, transparent);
+  --canvas-wire: color-mix(
+    in srgb,
+    var(--foreground) 40%,
+    var(--canvas-surface)
+  );
+  --canvas-selection: var(--vox-sky);
 }

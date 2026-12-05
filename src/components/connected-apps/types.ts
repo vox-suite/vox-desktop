@@ -26,5 +26,3 @@ export type TakeoutConfig = {
   maxMb: number;
   parse: (file: File) => Promise<unknown[] | string>;
 };
-
-export type StatusFilter = "all" | "connected" | "available";

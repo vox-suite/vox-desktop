@@ -1,10 +1,1 @@
-export type ShellTab =
-  | "agent"
-  | "timeline"
-  | "meetings"
-  | "pulse"
-  | "usage"
-  | "spaces"
-  | "projects"
-  | "connections"
-  | "updates";
+export type { DesktopPage as ShellTab } from "@/features/desktop-control/types";

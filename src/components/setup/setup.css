@@ -1,0 +1,174 @@
+.setup-header {
+  min-block-size: 64px;
+}
+
+.setup-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.setup-workbench[data-inspecting="true"] {
+  grid-template-columns: minmax(0, 1fr) 300px 260px;
+}
+
+.setup-graph {
+  position: relative;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--canvas-surface);
+}
+
+.setup-graph .react-flow {
+  --xy-background-color: var(--canvas-surface);
+  --xy-background-pattern-dots-color: var(--canvas-grid);
+  --xy-edge-stroke: var(--canvas-wire);
+  --xy-edge-stroke-selected: var(--canvas-selection);
+  --xy-edge-stroke-width: 1.5;
+  --xy-node-boxshadow-hover: none;
+  --xy-node-boxshadow-selected: none;
+  --xy-handle-background-color: var(--canvas-wire);
+  --xy-handle-border-color: var(--canvas-surface);
+}
+
+.setup-graph .react-flow__node:focus-visible .setup-module,
+.setup-module[data-selected="true"] {
+  outline: 2px solid var(--canvas-selection);
+  outline-offset: 2px;
+}
+
+.setup-projection .react-flow__edge-path {
+  stroke-dasharray: 4 4;
+}
+
+.setup-graph .react-flow__edge.selected .react-flow__edge-path,
+.setup-graph .react-flow__edge:focus-visible .react-flow__edge-path {
+  stroke: var(--canvas-selection);
+  stroke-width: 2.5;
+}
+
+.setup-module[data-slot="card"] {
+  inline-size: 212px;
+  padding: 14px;
+  overflow: visible;
+  border-radius: var(--radius-lg);
+}
+
+.setup-inspector,
+.setup-library {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  border-inline-start: 1px solid var(--border);
+  background: var(--background);
+}
+
+.setup-rail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: 48px;
+  padding-inline: 14px;
+  border-block-end: 1px solid var(--border);
+}
+
+.setup-inspector-content {
+  flex: 1;
+  min-block-size: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 14px;
+}
+
+.setup-library-item[data-slot="button"] {
+  justify-content: flex-start;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: auto;
+  min-block-size: 58px;
+  gap: 10px;
+  padding: 8px;
+}
+
+.setup-graph-toolbar {
+  position: absolute;
+  z-index: 5;
+  inset-block-end: 18px;
+  inset-inline-start: 18px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  box-shadow: var(--vox-shadow-lift);
+}
+
+.setup-zoom {
+  min-inline-size: 38px;
+  text-align: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+.setup-toolbar-divider {
+  block-size: 18px;
+  margin-inline: 2px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.setup-graph-hint {
+  position: absolute;
+  inset-inline-end: 18px;
+  inset-block-end: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  background: var(--canvas-surface);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+@media (max-width: 1150px) {
+  .setup-workbench[data-inspecting="true"] {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+
+  .setup-workbench[data-inspecting="true"] .setup-library {
+    display: none;
+  }
+
+  .setup-graph-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .setup-workbench,
+  .setup-workbench[data-inspecting="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(320px, 48vh) auto;
+    overflow: auto;
+  }
+
+  .setup-inspector,
+  .setup-library {
+    border-inline-start: none;
+    border-block-start: 1px solid var(--border);
+  }
+
+  .setup-save-status:not([data-variant="destructive"]) {
+    display: none;
+  }
+
+  .setup-header {
+    padding-inline: 14px;
+  }
+}

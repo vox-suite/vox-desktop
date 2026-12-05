@@ -251,6 +251,7 @@ const tabs = {
   detail: "timeline",
   filter: "timeline",
   apps: "connections",
+  setup: "connections",
   insights: "pulse",
   plans: "spaces",
   "plans-list": "spaces",

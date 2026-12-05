@@ -4,7 +4,6 @@ export * from "./takeout-configs";
 export * from "./status-pill";
 export * from "./brand-mark";
 export * from "./status-message";
-export * from "./app-card";
-export * from "./app-detail-sheet";
+export * from "./connector-account-panel";
 export * from "./takeout-section";
 export * from "./playstation-npsso";
