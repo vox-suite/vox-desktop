@@ -11,7 +11,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { DesktopActionOverlay } from "@/components/shell/desktop-action-overlay";
 import { TerminalPanel } from "@/components/shell/terminal-panel";
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import {
   PageContainer,
   PageHeader,
@@ -22,7 +29,7 @@ import { AgentPane } from "@/components/shell/agent-pane";
 import { ActivityLogs } from "@/components/activity-logs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { type ShellTab } from "@/components/shell/shell-tabs";
+import { connectionsTitle, type ShellTab } from "@/components/shell/shell-tabs";
 import { UpdatesView } from "@/components/updates-view";
 import { TimelineView } from "@/components/timeline-view";
 import { useMissionMap } from "@/hooks/use-mission-map";
@@ -56,7 +63,8 @@ const UsagePage = lazy(() =>
 );
 
 export function HomeShell({
-  activeTab,
+  activeTab: requestedTab,
+  showWorkspaceFeatures = false,
   onTabChange,
   accountLabel,
   accountId,
@@ -72,6 +80,7 @@ export function HomeShell({
   collections,
 }: {
   activeTab: ShellTab;
+  showWorkspaceFeatures?: boolean;
   onTabChange: (tab: ShellTab) => void;
   accountLabel: string;
   accountId?: string;
@@ -86,6 +95,10 @@ export function HomeShell({
   onToggleCall: () => void;
   collections: Collection[];
 }) {
+  const activeTab =
+    showWorkspaceFeatures || requestedTab === "connections"
+      ? requestedTab
+      : "agent";
   const [signOutConfirm, setSignOutConfirm] = useState(false);
   const requestSignOut = () => {
     if (hasUnsavedMeetingNotes(accountId ?? accountLabel))
@@ -93,20 +106,21 @@ export function HomeShell({
     else onSignOut();
   };
   useEffect(() => {
+    if (!showWorkspaceFeatures) return;
     const id = setTimeout(() => {
       void loadPulse();
       void loadSpaces();
       void loadProjects();
     }, 300);
     return () => clearTimeout(id);
-  }, []);
+  }, [showWorkspaceFeatures]);
   const { mapNode, mapReady, mapError } = useMissionMap({
     callActive: isActive,
     voxSpeaking,
   });
   let body: ReactNode;
   if (activeTab === "agent") {
-    body = (
+    body = showWorkspaceFeatures && (
       <AgentPane
         isActive={isActive}
         callState={callState}
@@ -154,7 +168,14 @@ export function HomeShell({
   } else if (activeTab === "connections") {
     body = (
       <Suspense
-        fallback={<PageLoadingFrame title="Connections" accent="coral" />}
+        fallback={
+          <PageContainer
+            aria-busy="true"
+            className="vox-connections-panel items-center justify-center bg-surface"
+          >
+            <PageLoading accent="coral" label={`Loading ${connectionsTitle}…`} />
+          </PageContainer>
+        }
       >
         <SetupCanvas
           key={accountId ?? accountLabel}
@@ -172,13 +193,21 @@ export function HomeShell({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <RecordingControls accountId={accountId ?? accountLabel} />
+      {showWorkspaceFeatures && (
+        <RecordingControls accountId={accountId ?? accountLabel} />
+      )}
       <SidebarProvider
         mobileMode={activeTab === "meetings" ? "drawer" : "inline"}
-        className="relative min-h-0 flex-1 overflow-hidden"
+        style={
+          showWorkspaceFeatures
+            ? undefined
+            : ({ "--sidebar-width": "12.25rem" } as CSSProperties)
+        }
+        className="relative min-h-0 flex-1 overflow-hidden bg-sidebar"
       >
         <AppSidebar
           activeTab={activeTab}
+          showWorkspaceFeatures={showWorkspaceFeatures}
           onTabChange={onTabChange}
           accountLabel={accountLabel}
           userName={userName}
@@ -197,18 +226,24 @@ export function HomeShell({
         <SidebarInset
           data-tauri-drag-region
           className={
-            activeTab === "agent"
-              ? "relative z-10 pointer-events-none min-w-0 bg-transparent"
-              : "relative z-10 min-w-0 overflow-hidden"
+            activeTab === "connections"
+              ? "vox-connections-inset"
+              : activeTab === "agent"
+                ? "vox-content-frame pointer-events-none"
+                : "vox-content-frame"
           }
         >
           <div className="pointer-events-auto absolute inset-0">
             <div ref={mapNode} className="vox-map-host size-full" />
           </div>
-          {activeTab === "agent" && <ActivityLogs />}
+          {showWorkspaceFeatures && activeTab === "agent" && <ActivityLogs />}
           {body}
-          <DesktopActionOverlay />
-          <TerminalPanel />
+          {showWorkspaceFeatures && (
+            <>
+              <DesktopActionOverlay />
+              <TerminalPanel />
+            </>
+          )}
           {activeTab === "agent" && mapError ? (
             <Alert
               variant="destructive"

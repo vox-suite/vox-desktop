@@ -35,7 +35,6 @@ export function useConnectorAccounts() {
     ...KNOWN_CONNECTORS,
     wizConnector(),
   ]);
-  const [spotifyRegistered, setSpotifyRegistered] = useState(false);
   const [connections, setConnections] = useState<Connection[]>([]);
   const [pending, setPending] = useState<string | null>(() =>
     localStorage.getItem(PENDING_KEY),
@@ -63,7 +62,6 @@ export function useConnectorAccounts() {
         request<Connection[]>("connections/list").catch(() => []),
       ]);
 
-      setSpotifyRegistered((apps || []).some((app) => app.id === "spotify"));
       const merged = (apps || []).filter(
         (app) => !["youtube_history", "philips_hue", "wiz"].includes(app.id),
       );
@@ -162,7 +160,7 @@ export function useConnectorAccounts() {
     }
   };
 
-  const connect = (id: string, consent: boolean, npsso: string) =>
+  const connect = (id: string, consent: boolean) =>
     run(async () => {
       if (
         ["oauth2", "openid"].includes(
@@ -175,7 +173,6 @@ export function useConnectorAccounts() {
       const setup = await request<Setup>("connections/start", {
         connector_id: id,
         consent,
-        ...(id === "playstation" ? { npsso } : {}),
       });
       if (setup.setup_id && setup.authorization_url) {
         const browser = platform().browser;
@@ -195,7 +192,6 @@ export function useConnectorAccounts() {
   return {
     connectors,
     connections,
-    spotifyRegistered,
     pending,
     wizStatus,
     setWizStatus,

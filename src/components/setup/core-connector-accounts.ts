@@ -1,0 +1,216 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { errorMessage } from "@/lib/errors";
+import { platform } from "@/platform";
+import type { ProviderKind } from "./setup-model";
+
+export type CoreAccount = {
+  instance_id: string;
+  provider: ProviderKind;
+  account_id: string;
+  display_name: string | null;
+  sync_state: "never" | "running" | "succeeded" | "failed";
+  sync_error: string | null;
+  last_attempt_at: string | null;
+  last_synced_at: string | null;
+  sync_counts: { fetched: number; changed: number; skipped: number } | null;
+};
+
+type AccountIndex = {
+  providers: Record<ProviderKind, boolean>;
+  accounts: CoreAccount[];
+};
+
+const base = "/v1/connector-accounts";
+const request = <T>(
+  method: "GET" | "POST" | "DELETE",
+  path = "",
+  body?: unknown,
+) =>
+  platform().http.request<T>({
+    method,
+    path: base + path,
+    body,
+    timeoutMs: method === "POST" ? 75_000 : 12_000,
+  });
+
+function statusCode(error: unknown) {
+  return /failed: (\d{3})/.exec(errorMessage(error))?.[1];
+}
+
+function requestMessage(error: unknown) {
+  switch (statusCode(error)) {
+    case "401":
+      return "Sign in again to access your connector accounts.";
+    case "404":
+      return "This connector service is unavailable on the configured Core server.";
+    case "409":
+      return "This request is no longer available or is already running.";
+    case "422":
+      return "The provider rejected the authorization. Link your account again.";
+    case "429":
+      return "The provider is rate limiting requests. Try again later.";
+    default:
+      return "Could not reach the connector service or complete the request. Try again.";
+  }
+}
+
+export function useCoreConnectorAccounts(accountId: string) {
+  const key = `vox.spotify-link.v1:${accountId}`;
+  const [pending, setPending] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  });
+  const [data, setData] = useState<AccountIndex | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const revision = useRef({ request: 0 });
+
+  const reload = useCallback(async () => {
+    const current = ++revision.current.request;
+    try {
+      const snapshot = await request<AccountIndex>("GET");
+      if (
+        !Array.isArray(snapshot?.accounts) ||
+        typeof snapshot.providers?.spotify !== "boolean" ||
+        typeof snapshot.providers?.playstation !== "boolean"
+      )
+        throw new Error("Invalid connector account response");
+      if (revision.current.request === current) {
+        setData(snapshot);
+        setLoadError("");
+      }
+    } catch (error) {
+      if (revision.current.request === current)
+        setLoadError(requestMessage(error));
+    }
+  }, []);
+
+  const savePending = useCallback(
+    (setup: string | null) => {
+      setPending(setup);
+      try {
+        if (setup) localStorage.setItem(key, setup);
+        else localStorage.removeItem(key);
+      } catch {
+        // The active canvas can still track a setup for this session.
+      }
+    },
+    [key],
+  );
+
+  const hasRunningSync =
+    data?.accounts.some((account) => account.sync_state === "running") ?? false;
+
+  useEffect(() => {
+    const requests = revision.current;
+    void Promise.resolve().then(reload);
+    const onFocus = () => void reload();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      ++requests.request;
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [reload]);
+
+  useEffect(() => {
+    if (!pending && !hasRunningSync) return;
+    let active = true;
+    let checking = false;
+    const poll = async () => {
+      if (checking) return;
+      checking = true;
+      try {
+        if (pending) {
+          const state = await request<{ status: string }>(
+            "GET",
+            `/spotify/setup/${pending}`,
+          );
+          if (!active) return;
+          if (state.status !== "pending" && state.status !== "exchanging") {
+            savePending(null);
+            setMessage(
+              state.status === "authorized"
+                ? "Spotify connected."
+                : "Spotify setup ended. Start again to connect.",
+            );
+          }
+        }
+        if (active) await reload();
+      } catch (error) {
+        if (active && pending && statusCode(error) === "404") {
+          savePending(null);
+          setMessage("Spotify setup expired. Start again to connect.");
+        }
+      } finally {
+        checking = false;
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 2000);
+    const onFocus = () => void poll();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [pending, hasRunningSync, reload, savePending]);
+
+  async function run(operation: () => Promise<void>) {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      await operation();
+      return true;
+    } catch (error) {
+      setMessage(requestMessage(error));
+      return false;
+    } finally {
+      await reload();
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  return {
+    data,
+    loadError,
+    message,
+    busy,
+    pending,
+    reload,
+    startSpotify: () =>
+      run(async () => {
+        const browser = platform().browser;
+        if (!browser) throw new Error("Browser unavailable");
+        const setup = await request<{ id: string; url: string }>(
+          "POST",
+          "/spotify/start",
+        );
+        savePending(setup.id);
+        await browser.openExternal(setup.url);
+      }),
+    cancelSpotify: () =>
+      run(async () => {
+        if (!pending) return;
+        await request("DELETE", `/spotify/setup/${pending}`);
+        savePending(null);
+        setMessage("Spotify setup cancelled.");
+      }),
+    linkPlayStation: (npsso: string) =>
+      run(async () => {
+        await request("POST", "/playstation/link", { npsso });
+        setMessage("PlayStation connected.");
+      }),
+    sync: (instance: string) =>
+      run(async () => {
+        await request("POST", `/${instance}/sync`);
+      }),
+  };
+}

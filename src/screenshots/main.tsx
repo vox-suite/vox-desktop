@@ -114,7 +114,7 @@ const connections = connectors.map((c) => ({
   account_label: "alex.morgan@example.com",
 }));
 const mock: Platform = {
-  meetings:meetingFixturePort,
+  meetings: meetingFixturePort,
   ...(isDiagramDemo ? { projects: diagramPort } : {}),
   cache: {
     read: async () => null,
@@ -245,7 +245,7 @@ installPlatform(mock);
 const page = new URLSearchParams(location.search).get("screen") ?? "home";
 const tabs = {
   home: "agent",
-  meetings:"meetings",
+  meetings: "meetings",
   day: "timeline",
   month: "timeline",
   detail: "timeline",
@@ -286,11 +286,12 @@ export default function Capture() {
     document.body.dataset.screen = page;
     return decorateScreenshot(page);
   }, []);
-  if (page === "verification") return <App />;
+  if (page === "verification") return <App showWorkspaceFeatures />;
   return (
     <>
       <HomeShell
         activeTab={context.page}
+        showWorkspaceFeatures={!["home", "apps", "setup"].includes(page)}
         onTabChange={(tab) => desktopStore.navigate(tab)}
         accountId="fixture-user"
         accountLabel="alex.morgan@example.com"

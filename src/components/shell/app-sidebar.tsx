@@ -47,7 +47,12 @@ import { windowControls } from "@/lib/tauri";
 import { platform } from "@/platform";
 import { updatesApi } from "@/features/updates/api";
 import { useAppUpdate } from "@/hooks/use-app-update";
-import { setThemePref, useThemePref, type ThemePref } from "@/lib/theme";
+import {
+  setThemePref,
+  useTheme,
+  useThemePref,
+  type ThemePref,
+} from "@/lib/theme";
 import { desktopStore } from "@/features/desktop-control/store";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
 import {
@@ -55,7 +60,7 @@ import {
   type SidebarVoiceProps,
 } from "./sidebar-voice-controls";
 import { ResizeHandle } from "./resize-handle";
-import type { ShellTab } from "./shell-tabs";
+import { connectionsTitle, type ShellTab } from "./shell-tabs";
 
 const CONTROLS = [
   { title: "Close", color: "bg-destructive", action: windowControls.close },
@@ -74,6 +79,13 @@ const NAV_ITEMS = [
     icon: House,
     activeColor:
       "data-[active=true]:text-foreground data-[active=true]:hover:text-foreground",
+  },
+  {
+    id: "connections",
+    label: connectionsTitle,
+    icon: Network,
+    activeColor:
+      "data-[active=true]:text-coral data-[active=true]:hover:text-coral",
   },
   {
     id: "timeline",
@@ -134,9 +146,10 @@ const THEMES = [
   icon: unknown;
 }[];
 
-function useHasUpdates() {
+function useHasUpdates(enabled: boolean) {
   const [hasUpdates, setHasUpdates] = useState(false);
   useEffect(() => {
+    if (!enabled) return;
     let alive = true;
     const load = () =>
       updatesApi
@@ -152,7 +165,7 @@ function useHasUpdates() {
       alive = false;
       unsubscribe();
     };
-  }, []);
+  }, [enabled]);
   return hasUpdates;
 }
 
@@ -160,6 +173,7 @@ const INTERACTIVE = "button, a, input, textarea, select, [role='menuitem']";
 
 export function AppSidebar({
   activeTab,
+  showWorkspaceFeatures,
   onTabChange,
   accountLabel,
   userName,
@@ -168,6 +182,7 @@ export function AppSidebar({
   voice,
 }: {
   activeTab: ShellTab;
+  showWorkspaceFeatures: boolean;
   onTabChange: (tab: ShellTab) => void;
   accountLabel: string;
   userName?: string | null;
@@ -180,10 +195,13 @@ export function AppSidebar({
   const dragOrigin = useRef<{ x: number; y: number } | null>(null);
   const [imgError, setImgError] = useState(false);
   const themePref = useThemePref();
-  const hasUpdates = useHasUpdates();
+  const resolvedTheme = useTheme();
+  const hasUpdates = useHasUpdates(showWorkspaceFeatures);
   const appUpdate = useAppUpdate();
   const [updateDismissed, setUpdateDismissed] = useState<string | null>(null);
-  const themeIndex = THEMES.findIndex((t) => t.pref === themePref);
+  const themeIndex = THEMES.findIndex(
+    (t) => t.pref === (showWorkspaceFeatures ? themePref : resolvedTheme),
+  );
   const theme = THEMES[themeIndex];
   const displayName =
     (userName || accountLabel).replace(/@.*/, "").trim() || "User";
@@ -229,7 +247,7 @@ export function AppSidebar({
       onMouseLeave={() => {
         dragOrigin.current = null;
       }}
-      className="z-30 p-0 group-data-[side=left]:border-r-0 [&_[data-sidebar=sidebar]]:relative [&_[data-sidebar=sidebar]]:isolate [&_[data-sidebar=sidebar]]:rounded-none [&_[data-sidebar=sidebar]]:bg-sidebar/90 [&_[data-sidebar=sidebar]]:border-r [&_[data-sidebar=sidebar]]:border-line [&_[data-sidebar=sidebar]]:backdrop-blur-[30px]"
+      className="z-30 p-0 group-data-[side=left]:border-r-0 [&_[data-sidebar=sidebar]]:relative [&_[data-sidebar=sidebar]]:isolate [&_[data-sidebar=sidebar]]:rounded-none [&_[data-sidebar=sidebar]]:bg-sidebar/90 [&_[data-sidebar=sidebar]]:backdrop-blur-[30px]"
     >
       <SidebarHeader className="gap-2 px-4 pb-3 pt-3 group-data-[collapsible=icon]:px-2">
         <div className="flex items-center justify-between group-data-[collapsible=icon]:justify-center">
@@ -256,23 +274,25 @@ export function AppSidebar({
           <span className="truncate font-heading text-sm font-normal text-muted-foreground group-data-[collapsible=icon]:hidden">
             Vox · {__APP_VERSION__}
           </span>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            title="Updates"
-            aria-label={hasUpdates ? "Updates, new items" : "Updates"}
-            aria-pressed={activeTab === "updates"}
-            onClick={() => onTabChange("updates")}
-            className={cn(
-              "relative text-muted-foreground hover:text-foreground",
-              activeTab === "updates" && "text-orange hover:text-orange",
-            )}
-          >
-            <Bell className="size-3.5" />
-            {hasUpdates && (
-              <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-destructive ring-2 ring-sidebar" />
-            )}
-          </Button>
+          {showWorkspaceFeatures && (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              title="Updates"
+              aria-label={hasUpdates ? "Updates, new items" : "Updates"}
+              aria-pressed={activeTab === "updates"}
+              onClick={() => onTabChange("updates")}
+              className={cn(
+                "relative text-muted-foreground hover:text-foreground",
+                activeTab === "updates" && "text-orange hover:text-orange",
+              )}
+            >
+              <Bell className="size-3.5" />
+              {hasUpdates && (
+                <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-destructive ring-2 ring-sidebar" />
+              )}
+            </Button>
+          )}
         </div>
       </SidebarHeader>
 
@@ -280,12 +300,19 @@ export function AppSidebar({
 
       <SidebarContent>
         <SidebarGroup className="px-3 pt-2 group-data-[collapsible=icon]:px-2">
-          <SidebarGroupLabel className="mb-1 h-5 text-[10px] font-normal uppercase tracking-widest text-muted-foreground/60">
-            Workspace
-          </SidebarGroupLabel>
+          {showWorkspaceFeatures && (
+            <SidebarGroupLabel className="mb-1 h-5 text-[10px] font-normal uppercase tracking-widest text-muted-foreground/60">
+              Workspace
+            </SidebarGroupLabel>
+          )}
           <SidebarGroupContent>
             <SidebarMenu className="gap-1">
-              {NAV_ITEMS.map((item) => (
+              {NAV_ITEMS.filter(
+                (item) =>
+                  showWorkspaceFeatures ||
+                  item.id === "agent" ||
+                  item.id === "connections",
+              ).map((item) => (
                 <SidebarMenuItem key={item.id}>
                   <SidebarMenuButton
                     isActive={activeTab === item.id}
@@ -310,71 +337,74 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter className="gap-2 p-3 group-data-[collapsible=icon]:p-2">
-        {appUpdate.latest && updateDismissed !== appUpdate.latest && (
-          <div className="space-y-2 rounded-xl border border-line bg-ink/[0.03] p-3 group-data-[collapsible=icon]:hidden">
-            <div>
-              <p className="text-[13px] font-medium">
-                Vox {appUpdate.latest} is ready
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Downloaded in the background. Restart to finish updating.
-              </p>
+        {showWorkspaceFeatures &&
+          appUpdate.latest &&
+          updateDismissed !== appUpdate.latest && (
+            <div className="space-y-2 rounded-xl border border-line bg-ink/[0.03] p-3 group-data-[collapsible=icon]:hidden">
+              <div>
+                <p className="text-[13px] font-medium">
+                  Vox {appUpdate.latest} is ready
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Downloaded in the background. Restart to finish updating.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  disabled={appUpdate.installing}
+                  onClick={() => void appUpdate.install()}
+                >
+                  {appUpdate.installing ? "Updating…" : "Restart to update"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setUpdateDismissed(appUpdate.latest)}
+                >
+                  Later
+                </Button>
+              </div>
             </div>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                disabled={appUpdate.installing}
-                onClick={() => void appUpdate.install()}
-              >
-                {appUpdate.installing ? "Updating…" : "Restart to update"}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setUpdateDismissed(appUpdate.latest)}
-              >
-                Later
-              </Button>
-            </div>
-          </div>
+          )}
+        {showWorkspaceFeatures && (
+          <>
+            <span className="px-2 text-[10px] uppercase tracking-widest text-muted-foreground/60 group-data-[collapsible=icon]:hidden">
+              Assistant
+            </span>
+            <SidebarVoiceControls {...voice} />
+            <SidebarSeparator className="mx-0 my-1" />
+          </>
         )}
-        <span className="px-2 text-[10px] uppercase tracking-widest text-muted-foreground/60 group-data-[collapsible=icon]:hidden">
-          Assistant
-        </span>
-        <SidebarVoiceControls {...voice} />
-        <SidebarSeparator className="mx-0 my-1" />
         <SidebarMenu className="gap-2">
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              isActive={context.terminalOpen}
-              tooltip="Terminal"
-              aria-label="Terminal"
-              aria-expanded={context.terminalOpen}
-              onClick={() =>
-                desktopStore.patch({ terminalOpen: !context.terminalOpen })
-              }
-            >
-              <Terminal />
-              <span>Terminal</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              isActive={activeTab === "connections"}
-              tooltip="Connections"
-              onClick={() => onTabChange("connections")}
-              className="data-[active=true]:text-coral data-[active=true]:hover:text-coral"
-            >
-              <Network />
-              <span>Connections</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
+          {showWorkspaceFeatures && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                isActive={context.terminalOpen}
+                tooltip="Terminal"
+                aria-label="Terminal"
+                aria-expanded={context.terminalOpen}
+                onClick={() =>
+                  desktopStore.patch({ terminalOpen: !context.terminalOpen })
+                }
+              >
+                <Terminal />
+                <span>Terminal</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip={`Theme: ${theme.label}`}
               aria-label={`Theme: ${theme.label}. Change theme`}
               onClick={() =>
-                setThemePref(THEMES[(themeIndex + 1) % THEMES.length].pref)
+                setThemePref(
+                  showWorkspaceFeatures
+                    ? THEMES[(themeIndex + 1) % THEMES.length].pref
+                    : resolvedTheme === "light"
+                      ? "dark"
+                      : "light",
+                )
               }
             >
               <theme.icon />

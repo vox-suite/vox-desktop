@@ -67,6 +67,69 @@ fn valid_path(path: &str) -> bool {
         && !path.contains(['?', '#', '\\'])
 }
 
+async fn connector_request(
+    auth: &AuthManager,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+    timeout: Duration,
+) -> Result<Value, String> {
+    let base = url::Url::parse(&auth.config().connector_api_url)
+        .map_err(|_| "Invalid connector API URL")?;
+    let loopback = match base.host() {
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        _ => false,
+    };
+    if !(base.scheme() == "https" || (base.scheme() == "http" && loopback))
+        || !base.has_host()
+        || base.query().is_some()
+        || base.fragment().is_some()
+        || !base.username().is_empty()
+        || base.password().is_some()
+    {
+        return Err("Invalid connector API URL".into());
+    }
+    let url = base.join(path).map_err(|_| "Invalid connector request")?;
+    static CLIENT: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
+    let client = CLIENT
+        .get_or_init(|| {
+            reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+        })
+        .as_ref()
+        .map_err(|_| "Connector API client could not start")?;
+    let token = auth.connector_access_token().await?;
+    let request = client
+        .request(method, url)
+        .bearer_auth(token)
+        .timeout(timeout);
+    let request = if let Some(body) = body {
+        request.json(&body)
+    } else {
+        request
+    };
+    let response = request
+        .send()
+        .await
+        .map_err(|_| "Connector API is unreachable")?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("Connector request failed: {status}"));
+    }
+    if matches!(
+        status,
+        reqwest::StatusCode::ACCEPTED | reqwest::StatusCode::NO_CONTENT
+    ) {
+        return Ok(Value::Null);
+    }
+    response
+        .json()
+        .await
+        .map_err(|_| "Invalid connector API response".into())
+}
+
 #[tauri::command]
 pub async fn core_http(
     method: String,
@@ -90,6 +153,12 @@ pub async fn core_http(
     }
     let timeout =
         Duration::from_millis(timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS).min(MAX_TIMEOUT_MS));
+    if path == "/v1/connector-accounts" || path.starts_with("/v1/connector-accounts/") {
+        if raw_body_base64.is_some() || query.is_some() {
+            return Err("Invalid connector request".into());
+        }
+        return connector_request(&auth, method, &path, body, timeout).await;
+    }
     core_request(
         &auth,
         method,

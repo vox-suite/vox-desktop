@@ -169,6 +169,7 @@ pub struct AuthManager {
     /// Serializes callback handling so duplicate macOS Opened/on_open_url events
     /// cannot clear pending mid-flight and race the waiting Google sign-in.
     oauth_finish: tokio::sync::Mutex<()>,
+    session_refresh: tokio::sync::Mutex<()>,
     app: Mutex<Option<tauri::AppHandle>>,
 }
 
@@ -188,6 +189,7 @@ impl AuthManager {
             oauth_in_progress: AtomicBool::new(false),
             pending_oauth: Mutex::new(None),
             oauth_finish: tokio::sync::Mutex::new(()),
+            session_refresh: tokio::sync::Mutex::new(()),
             app: Mutex::new(None),
         })
     }
@@ -545,6 +547,7 @@ impl AuthManager {
     /// is missing an expiry or expires within a day, so long-running links
     /// (the device socket) don't silently die when the token lapses.
     pub async fn refresh_if_expiring(&self) -> Result<(), String> {
+        let _refresh = self.session_refresh.lock().await;
         let Some(session) = self.current_session() else {
             return Ok(());
         };
@@ -559,6 +562,33 @@ impl AuthManager {
             return Ok(());
         }
 
+        self.renew_session(session).await
+    }
+
+    pub async fn connector_access_token(&self) -> Result<String, String> {
+        use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+
+        let _refresh = self.session_refresh.lock().await;
+        let session = self.current_session().ok_or("Not signed in")?;
+        let expiry = session
+            .access_token
+            .split('.')
+            .nth(1)
+            .and_then(|payload| URL_SAFE_NO_PAD.decode(payload).ok())
+            .and_then(|payload| serde_json::from_slice::<serde_json::Value>(&payload).ok())
+            .and_then(|claims| claims["exp"].as_i64());
+        if expiry.is_some_and(|expiry| expiry > chrono::Utc::now().timestamp() + 60) {
+            return Ok(session.access_token);
+        }
+        let user_id = session.user_id.clone();
+        self.renew_session(session).await?;
+        self.current_session()
+            .filter(|current| current.user_id == user_id)
+            .map(|current| current.access_token)
+            .ok_or_else(|| "Not signed in".into())
+    }
+
+    async fn renew_session(&self, session: StoredSession) -> Result<(), String> {
         let url = format!(
             "{}/auth/v1/token?grant_type=refresh_token",
             self.config.supabase_url
@@ -642,8 +672,10 @@ pub async fn sign_in_with_google(
 
 #[tauri::command]
 pub fn sign_out(app: AppHandle, auth: State<'_, AuthManager>) -> Result<AuthState, String> {
-    app.state::<crate::meeting_recording::RecordingState>().stop();
-    app.state::<crate::meeting_models::MeetingModelsState>().cancel();
+    app.state::<crate::meeting_recording::RecordingState>()
+        .stop();
+    app.state::<crate::meeting_models::MeetingModelsState>()
+        .cancel();
     auth.sign_out()
 }
 

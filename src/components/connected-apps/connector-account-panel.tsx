@@ -16,7 +16,6 @@ import { StatusPill } from "./status-pill";
 import { StatusMessage } from "./status-message";
 import { GmailHistorySection } from "./gmail-history-section";
 import { TakeoutSection } from "./takeout-section";
-import { PlaystationNpsso } from "./playstation-npsso";
 import { MAPS_IMPORT, YOUTUBE_IMPORT } from "./takeout-configs";
 import type { Connector } from "./types";
 import { getBrand } from "./brands";
@@ -50,7 +49,6 @@ export function ConnectorAccountPanel({
     run: runOperation,
     setMessage,
     setWizStatus,
-    spotifyRegistered,
     wizStatus,
   } = accounts;
   const run = async (operation: () => Promise<void>) => {
@@ -69,7 +67,6 @@ export function ConnectorAccountPanel({
         )?.last_synced_at;
   const [consent, setConsent] = useState(false);
   const [historyConsent, setHistoryConsent] = useState(false);
-  const [npsso, setNpsso] = useState("");
   const [personalData, setPersonalData] = useState<PersonalPlaylists | null>(
     null,
   );
@@ -120,18 +117,22 @@ export function ConnectorAccountPanel({
 
   return (
     <div className="grid gap-4">
-      <div className="flex items-center gap-3">
-        <BrandMark brand={openBrand} />
-        <div className="min-w-0">
-          <h3 className="font-medium">{openApp.name}</h3>
-          <StatusPill synced={isSynced} attention={needsAttention} />
+      <div className="setup-detail-summary" data-family="app">
+        <div className="setup-detail-identity">
+          <BrandMark brand={openBrand} />
+          <div className="min-w-0">
+            <h3 className="font-heading text-lg font-semibold">
+              {openApp.name}
+            </h3>
+            <StatusPill synced={isSynced} attention={needsAttention} />
+          </div>
         </div>
+        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          {openApp.id === "youtube"
+            ? "Import your watch history from a Google Takeout export."
+            : openApp.description}
+        </p>
       </div>
-      <p className="text-sm leading-relaxed text-muted-foreground">
-        {openApp.id === "youtube"
-          ? "Import your watch history from a Google Takeout export."
-          : openApp.description}
-      </p>
 
       {pending && (
         <div className="grid gap-2 rounded-md border p-2">
@@ -162,17 +163,7 @@ export function ConnectorAccountPanel({
         <>
           {!openApp.available && openApp.id !== "youtube" && (
             <p className="rounded-lg bg-ink/[0.04] px-3 py-2 text-sm text-muted-foreground">
-              {openApp.id === "spotify" && !spotifyRegistered
-                ? "This server needs an update to support Spotify linking."
-                : "Not configured on this server."}
-            </p>
-          )}
-
-          {openApp.id === "spotify" && !openApp.available && (
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {openApp.id === "spotify" && !spotifyRegistered
-                ? "The connected server does not yet expose the Spotify connector. Update the server connector service, then return here to connect your account."
-                : `${openApp.name} account linking needs to be configured on this server. Once configured, connect your account here.`}
+              Not configured on this server.
             </p>
           )}
 
@@ -309,7 +300,7 @@ export function ConnectorAccountPanel({
                   }
                   onClick={() =>
                     void run(async () => {
-                      if (["spotify", "youtube"].includes(openApp.id)) {
+                      if (openApp.id === "youtube") {
                         setPersonalData(
                           await request<PersonalPlaylists>(
                             `connections/${openAccount.id}/read`,
@@ -352,10 +343,6 @@ export function ConnectorAccountPanel({
             </p>
           )}
 
-          {openApp.id === "playstation" && (
-            <PlaystationNpsso npsso={npsso} setNpsso={setNpsso} />
-          )}
-
           {openApp.id === "swiggy" && (
             <p className="text-sm leading-relaxed text-muted-foreground">
               {openApp.available
@@ -395,18 +382,8 @@ export function ConnectorAccountPanel({
               <Button
                 className="h-11 w-full gap-2 rounded-lg"
                 variant="secondary"
-                disabled={
-                  busy ||
-                  !!pending ||
-                  !consent ||
-                  !openApp.available ||
-                  (openApp.id === "playstation" && !npsso.trim())
-                }
-                onClick={() => {
-                  void connect(openApp.id, consent, npsso).then((linked) => {
-                    if (linked) setNpsso("");
-                  });
-                }}
+                disabled={busy || !!pending || !consent || !openApp.available}
+                onClick={() => void connect(openApp.id, consent)}
               >
                 <Plug className="size-4" />
                 {openAccount ? "Reconnect" : `Connect ${openApp.name}`}

@@ -10,9 +10,14 @@ import { useCallSession } from "@/hooks/use-call-session";
 import { usePlanAnnouncer } from "@/hooks/use-plan-announcer";
 import { PlanReadyPrompt } from "@/components/shell/plan-ready-prompt";
 
-export default function App() {
+export default function App({
+  showWorkspaceFeatures = false,
+}: {
+  showWorkspaceFeatures?: boolean;
+}) {
   const auth = useAuth();
-  const callSession = useCallSession(auth.auth.signed_in);
+  const workspaceEnabled = showWorkspaceFeatures && auth.auth.signed_in;
+  const callSession = useCallSession(workspaceEnabled);
 
   const context = useDesktopControl(auth.auth.signed_in);
   const activeTab = context.page;
@@ -43,7 +48,7 @@ export default function App() {
     endCall,
   } = callSession;
 
-  const announcer = usePlanAnnouncer(authState.signed_in, {
+  const announcer = usePlanAnnouncer(workspaceEnabled, {
     isActive,
     isSpeaking,
     isVoxSpeaking,
@@ -51,6 +56,7 @@ export default function App() {
   });
 
   useEffect(() => {
+    if (!showWorkspaceFeatures) return;
     const onKey = (e: KeyboardEvent) => {
       if (
         e.key === "Enter" &&
@@ -72,7 +78,14 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- handlers use latest state via closure refresh
-  }, [authState.signed_in, activeTab, isActive, isBusy, callState]);
+  }, [
+    showWorkspaceFeatures,
+    authState.signed_in,
+    activeTab,
+    isActive,
+    isBusy,
+    callState,
+  ]);
 
   async function handleGoogleSignIn() {
     await googleSignIn();
@@ -122,6 +135,7 @@ export default function App() {
       >
         <HomeShell
           activeTab={activeTab}
+          showWorkspaceFeatures={showWorkspaceFeatures}
           onTabChange={setActiveTab}
           accountId={authState.user_id ?? ""}
           accountLabel={authState.email ?? authState.user_id ?? "Signed in"}
@@ -139,12 +153,14 @@ export default function App() {
           onToggleCall={() => void toggleCall()}
           collections={[]}
         />
-        <PlanReadyPrompt
-          plan={announcer.prompt}
-          onTellMe={announcer.tellMe}
-          onView={announcer.view}
-          onDismiss={announcer.dismiss}
-        />
+        {showWorkspaceFeatures && (
+          <PlanReadyPrompt
+            plan={announcer.prompt}
+            onTellMe={announcer.tellMe}
+            onView={announcer.view}
+            onDismiss={announcer.dismiss}
+          />
+        )}
       </div>
       {showVerification && (
         <div className="absolute inset-0 z-50">

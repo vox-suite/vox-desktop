@@ -4,6 +4,7 @@ pub struct PublicConfig {
     pub supabase_url: String,
     pub supabase_anon_key: String,
     pub api_url: String,
+    pub connector_api_url: String,
     pub bridge_url: String,
     pub oauth_redirect_uri: String,
 }
@@ -47,6 +48,13 @@ impl PublicConfig {
         ])
         .unwrap();
 
+        let connector_api_url = first_nonempty(&[
+            &env::var("VOX_CONNECTOR_API_URL").unwrap_or_default(),
+            option_env!("VOX_CONNECTOR_API_URL").unwrap_or(""),
+            api_url.as_str(),
+        ])
+        .unwrap();
+
         let oauth_redirect_uri = first_nonempty(&[
             &env::var("VOX_OAUTH_REDIRECT_URI").unwrap_or_default(),
             option_env!("VOX_OAUTH_REDIRECT_URI").unwrap_or(""),
@@ -58,6 +66,7 @@ impl PublicConfig {
             supabase_url: supabase_url.trim_end_matches('/').to_string(),
             supabase_anon_key,
             api_url: api_url.trim_end_matches('/').to_string(),
+            connector_api_url: connector_api_url.trim_end_matches('/').to_string(),
             bridge_url: bridge_url.trim_end_matches('/').to_string(),
             oauth_redirect_uri,
         })

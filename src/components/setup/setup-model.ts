@@ -1,9 +1,4 @@
-import {
-  MarkerType,
-  type Edge,
-  type Node,
-  type XYPosition,
-} from "@xyflow/react";
+import type { Edge, Node, XYPosition } from "@xyflow/react";
 
 export const providers = ["spotify", "playstation"] as const;
 export const views = ["timeline", "pulse"] as const;
@@ -11,9 +6,49 @@ export type ProviderKind = (typeof providers)[number];
 export type ViewKind = (typeof views)[number];
 export type AddableKind = ProviderKind | ViewKind;
 export type NodeKind = "agent" | "orchestrator" | "database" | AddableKind;
-export type SetupNode = Node<{ kind: NodeKind }, "setup">;
-export type WireKind = "tools" | "storage" | "mapping" | "projection";
-export type SetupEdge = Edge<{ kind: WireKind; from: NodeKind; to: NodeKind }>;
+export const builtInKinds = ["agent", "orchestrator", "database"] as const;
+export const agentDialRadius = 162;
+const agentSize = 112;
+const tileWidth = 154;
+const tileHeight = 50;
+const rowStep = 66;
+const bankStep = 240;
+const coreX = agentDialRadius + tileWidth / 2 + 48;
+export const nodeFamily = {
+  agent: "core",
+  orchestrator: "core",
+  database: "core",
+  spotify: "app",
+  playstation: "app",
+  timeline: "module",
+  pulse: "module",
+} as const satisfies Record<NodeKind, "core" | "app" | "module">;
+
+export type SetupNode = Node<
+  {
+    kind: NodeKind;
+    parents: NodeKind[];
+    status?: "linked" | "unlinked" | "syncing" | "failed" | "unavailable";
+  },
+  "setup"
+>;
+export type CanvasLink = { from: NodeKind; to: NodeKind };
+export type WireKind =
+  "tools" | "storage" | "mapping" | "projection" | "manual";
+export type WireCategory = Exclude<WireKind, "projection">;
+export type SetupEdge = Edge<CanvasLink & { kind: WireKind; bypassY?: number }>;
+
+export function wireCategory(kind: WireKind): WireCategory {
+  return kind === "projection" ? "storage" : kind;
+}
+
+export function portSide(kind: NodeKind) {
+  return nodeFamily[kind] === "core" ? "right" : "left";
+}
+
+export function linkId(from: NodeKind, to: NodeKind) {
+  return `${from}-${to}`;
+}
 
 export const moduleInfo = {
   agent: {
@@ -39,7 +74,7 @@ export const moduleInfo = {
   },
   playstation: {
     title: "PlayStation",
-    subtitle: "PS5 and PS4 activity",
+    subtitle: "Console activity",
     detail:
       "Per-title playtime, play count, and the first and last played times when reported.",
   },
@@ -104,161 +139,199 @@ export type Recipe = {
   value: string;
 };
 
-const initialPositions: Record<NodeKind, XYPosition> = {
-  agent: { x: 0, y: 0 },
-  orchestrator: { x: 0, y: 164 },
-  database: { x: 0, y: 350 },
-  spotify: { x: 310, y: 110 },
-  playstation: { x: 310, y: 248 },
-  timeline: { x: 620, y: 110 },
-  pulse: { x: 620, y: 248 },
-};
+function viewParents(view: ViewKind, recipes: Recipe[]): ProviderKind[] {
+  return providers.filter((provider) =>
+    recipes.some(
+      (recipe) => recipe.provider === provider && recipe.destination === view,
+    ),
+  );
+}
 
-export function makeNode(
+function makeNode(
   kind: NodeKind,
-  position = initialPositions[kind],
+  position: XYPosition,
+  parents: NodeKind[] = [],
 ): SetupNode {
   return {
     id: kind,
     type: "setup",
     position,
-    data: { kind },
+    origin: [0.5, 0.5],
+    data: { kind, parents },
     ariaLabel: moduleInfo[kind].title,
+    width: kind === "agent" ? agentSize : tileWidth,
+    height: kind === "agent" ? agentSize : tileHeight,
     deletable: false,
   };
 }
 
-const coreKinds = ["agent", "orchestrator", "database"] as const;
+export function layoutNodes(
+  modules: AddableKind[],
+  recipes: Recipe[],
+): SetupNode[] {
+  const connectors = providers.filter((kind) => modules.includes(kind));
+  const destinations = views.filter((kind) => modules.includes(kind));
+  const bankY = (index: number, count: number) =>
+    (index - (count - 1) / 2) * rowStep;
 
-export function graphEdges(nodes: SetupNode[], recipes: Recipe[]): SetupEdge[] {
+  return [
+    makeNode("agent", { x: 0, y: 0 }),
+    makeNode("orchestrator", { x: coreX, y: -rowStep / 2 }),
+    makeNode("database", { x: coreX, y: rowStep / 2 }),
+    ...connectors.map((kind, index) =>
+      makeNode(
+        kind,
+        { x: coreX + bankStep, y: bankY(index, connectors.length) },
+        ["orchestrator"],
+      ),
+    ),
+    ...destinations.map((kind, index) =>
+      makeNode(
+        kind,
+        { x: coreX + bankStep * 2, y: bankY(index, destinations.length) },
+        viewParents(kind, recipes),
+      ),
+    ),
+  ];
+}
+
+export function graphEdges(
+  nodes: SetupNode[],
+  recipes: Recipe[],
+  links: CanvasLink[],
+): SetupEdge[] {
+  const byKind = new Map(nodes.map((node) => [node.data.kind, node.position]));
   const wire = (
-    source: NodeKind,
-    sourceHandle: string,
-    target: NodeKind,
-    targetHandle: string,
+    from: NodeKind,
+    to: NodeKind,
     ariaLabel: string,
     kind: WireKind,
-  ): SetupEdge => ({
-    id: `${source}-${target}`,
-    source,
-    target,
-    sourceHandle,
-    targetHandle,
-    ariaLabel,
-    data: { kind, from: source, to: target },
-    className:
-      kind === "mapping" || kind === "projection"
-        ? "setup-projection"
-        : undefined,
-    markerEnd: {
-      type: MarkerType.ArrowClosed,
-      color: "var(--canvas-wire)",
-      width: 14,
-      height: 14,
-    },
-    deletable: false,
-    interactionWidth: 28,
-  });
+  ): SetupEdge => {
+    const source = byKind.get(from);
+    const target = byKind.get(to);
+    const sourceX = source?.x ?? 0;
+    const targetX = target?.x ?? 0;
+    const left = Math.min(sourceX, targetX);
+    const right = Math.max(sourceX, targetX);
+    const sourceSide =
+      sourceX === targetX ? portSide(from) : sourceX < targetX ? "right" : "left";
+    const targetSide =
+      sourceX === targetX ? portSide(to) : sourceX < targetX ? "left" : "right";
+    const between = nodes.filter(
+      ({ position }) => position.x > left && position.x < right,
+    );
+    const goBelow = (source?.y ?? 0) + (target?.y ?? 0) >= 0;
+    const bypassY = between.length
+      ? goBelow
+        ? Math.max(...between.map(({ position }) => position.y)) + tileHeight / 2 + 24
+        : Math.min(...between.map(({ position }) => position.y)) - tileHeight / 2 - 24
+      : undefined;
+
+    return {
+      id: linkId(from, to),
+      source: from,
+      target: to,
+      sourceHandle: sourceSide === portSide(from) ? "port" : "passive",
+      targetHandle: targetSide === portSide(to) ? "port" : "passive",
+      ariaLabel,
+      data: { kind, from, to, bypassY },
+      className: `setup-wire-${kind}`,
+      type: "setup",
+      deletable: false,
+      interactionWidth: 18,
+    };
+  };
   const edges = [
-    wire(
-      "agent",
-      "down",
-      "orchestrator",
-      "top",
-      "Agent calls the orchestrator",
-      "tools",
-    ),
+    wire("agent", "orchestrator", "Agent calls the orchestrator", "tools"),
   ];
   for (const provider of providers) {
     if (!nodes.some((node) => node.id === provider)) continue;
     edges.push(
       wire(
         "orchestrator",
-        "right",
         provider,
-        "left",
         "Orchestrator calls connector tools",
         "tools",
       ),
       wire(
         provider,
-        "down",
         "database",
-        "right-in",
         "Connector stores records in the database",
         "storage",
       ),
     );
   }
   for (const view of views) {
-    const sources = providers.filter((provider) =>
-      recipes.some(
-        (recipe) => recipe.provider === provider && recipe.destination === view,
-      ),
-    );
+    const sources = viewParents(view, recipes);
     if (!sources.length) continue;
     edges.push(
       wire(
         view,
-        "down",
         "database",
-        "right-in",
         "View stores its projection in the database",
         "projection",
       ),
     );
-    for (const provider of sources)
+    for (const provider of sources) {
       edges.push(
         wire(
           provider,
-          "right",
           view,
-          "left",
           "Recipe maps connector records to the view",
           "mapping",
         ),
       );
+    }
+  }
+  for (const { from, to } of links) {
+    if (
+      !edges.some(
+        (edge) => edge.id === linkId(from, to) || edge.id === linkId(to, from),
+      )
+    ) {
+      edges.push(
+        wire(
+          from,
+          to,
+          `${moduleInfo[from].title} links to ${moduleInfo[to].title}`,
+          "manual",
+        ),
+      );
+    }
   }
   return edges;
 }
 
-type Draft = { nodes: SetupNode[]; recipes: Recipe[] };
+type Draft = { modules: AddableKind[]; recipes: Recipe[]; links: CanvasLink[] };
 
 export function draftKey(accountId: string) {
   return `vox.setup.v1:${accountId}`;
 }
 
 export function loadDraft(key: string): Draft {
-  const starter = {
-    nodes: coreKinds.map((kind) => makeNode(kind)),
-    recipes: [],
-  };
+  const starter: Draft = { modules: [], recipes: [], links: [] };
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return starter;
     const draft = JSON.parse(raw) as {
-      positions: Partial<Record<NodeKind, XYPosition>>;
+      modules?: string[];
+      positions?: Partial<Record<NodeKind, XYPosition>>;
       recipes: Recipe[];
+      links?: CanvasLink[];
     };
-    const optional = [...providers, ...views].filter(
-      (kind) => draft.positions[kind],
+    const saved = Array.isArray(draft.modules)
+      ? draft.modules
+      : Object.keys(draft.positions ?? {});
+    const modules = [...providers, ...views].filter((kind) =>
+      saved.includes(kind),
     );
-    const nodes = [...coreKinds, ...optional].map((kind) => {
-      const position = draft.positions[kind];
-      return makeNode(
-        kind,
-        position && Number.isFinite(position.x) && Number.isFinite(position.y)
-          ? position
-          : undefined,
-      );
-    });
     const recipes = draft.recipes.filter((recipe) => {
       const fields = sourceFields[recipe.provider];
       return (
         providers.includes(recipe.provider) &&
         views.includes(recipe.destination) &&
-        nodes.some((node) => node.id === recipe.provider) &&
-        nodes.some((node) => node.id === recipe.destination) &&
+        modules.includes(recipe.provider) &&
+        modules.includes(recipe.destination) &&
         typeof recipe.id === "string" &&
         typeof recipe.name === "string" &&
         fields.dates.includes(recipe.timestamp) &&
@@ -267,20 +340,22 @@ export function loadDraft(key: string): Draft {
           fields.numbers.includes(recipe.value))
       );
     });
-    return { nodes, recipes };
+    const nodeIds: readonly NodeKind[] = [...builtInKinds, ...modules];
+    const links = Array.isArray(draft.links)
+      ? draft.links.filter(
+          (link) =>
+            link &&
+            link.from !== link.to &&
+            nodeIds.includes(link.from) &&
+            nodeIds.includes(link.to),
+        )
+      : [];
+    return { modules, recipes, links };
   } catch {
     return starter;
   }
 }
 
-export function saveDraft(key: string, nodes: SetupNode[], recipes: Recipe[]) {
-  localStorage.setItem(
-    key,
-    JSON.stringify({
-      positions: Object.fromEntries(
-        nodes.map(({ id, position }) => [id, position]),
-      ),
-      recipes,
-    }),
-  );
+export function saveDraft(key: string, draft: Draft) {
+  localStorage.setItem(key, JSON.stringify(draft));
 }
