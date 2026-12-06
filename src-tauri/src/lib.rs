@@ -88,6 +88,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(auth)
+        .manage(live_link::CanvasConnection::default())
         .manage(SessionManager::new())
         .manage(vox_meeting_recorder::ownership::AudioOwnership::default())
         .manage(meeting_recording::RecordingState::default())
@@ -133,7 +134,9 @@ pub fn run() {
                 handle_oauth_callback_urls(&handle, &event.urls());
             });
 
-            tauri::async_runtime::spawn(device_link::run_supervisor(app.handle().clone()));
+            if !app.state::<AuthManager>().config().supabase_auth {
+                tauri::async_runtime::spawn(device_link::run_supervisor(app.handle().clone()));
+            }
             tauri::async_runtime::spawn(live_link::run_supervisor(app.handle().clone()));
             Ok(())
         })
@@ -185,6 +188,7 @@ pub fn run() {
             terminal::terminal_input,
             terminal::terminal_resize,
             auth::get_auth_state,
+            live_link::canvas_activity_connected,
             auth::sign_in_with_google,
             auth::sign_out,
             auth::link_phone,

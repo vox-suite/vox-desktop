@@ -32,34 +32,28 @@ export type SetupNode = Node<
   },
   "setup"
 >;
-export type CanvasLink = { from: NodeKind; to: NodeKind };
-export type WireKind =
-  "tools" | "storage" | "mapping" | "projection" | "manual";
-export type WireCategory = Exclude<WireKind, "projection">;
-export type SetupEdge = Edge<CanvasLink & { kind: WireKind; bypassY?: number }>;
-
-export function wireCategory(kind: WireKind): WireCategory {
-  return kind === "projection" ? "storage" : kind;
-}
+export type WireKind = "storage" | "mapping";
+export type SetupEdge = Edge<{
+  from: NodeKind;
+  to: NodeKind;
+  kind: WireKind;
+  bypassY?: number;
+}>;
 
 export function portSide(kind: NodeKind) {
   return nodeFamily[kind] === "core" ? "right" : "left";
-}
-
-export function linkId(from: NodeKind, to: NodeKind) {
-  return `${from}-${to}`;
 }
 
 export const moduleInfo = {
   agent: {
     title: "Vox Agent",
     subtitle: "Assistant",
-    detail: "Calls tools through the orchestrator.",
+    detail: "Agent tool calls will appear here when the orchestrator is connected.",
   },
   orchestrator: {
     title: "Orchestrator",
     subtitle: "Tool routing",
-    detail: "Routes tool calls to the connectors attached to this workspace.",
+    detail: "Connector tool routing is awaiting a runtime integration.",
   },
   database: {
     title: "Database",
@@ -179,11 +173,7 @@ export function layoutNodes(
     makeNode("orchestrator", { x: coreX, y: -rowStep / 2 }),
     makeNode("database", { x: coreX, y: rowStep / 2 }),
     ...connectors.map((kind, index) =>
-      makeNode(
-        kind,
-        { x: coreX + bankStep, y: bankY(index, connectors.length) },
-        ["orchestrator"],
-      ),
+      makeNode(kind, { x: coreX + bankStep, y: bankY(index, connectors.length) }),
     ),
     ...destinations.map((kind, index) =>
       makeNode(
@@ -198,7 +188,7 @@ export function layoutNodes(
 export function graphEdges(
   nodes: SetupNode[],
   recipes: Recipe[],
-  links: CanvasLink[],
+  linkedProviders: readonly ProviderKind[],
 ): SetupEdge[] {
   const byKind = new Map(nodes.map((node) => [node.data.kind, node.position]));
   const wire = (
@@ -228,7 +218,7 @@ export function graphEdges(
       : undefined;
 
     return {
-      id: linkId(from, to),
+      id: `${from}-${to}`,
       source: from,
       target: to,
       sourceHandle: sourceSide === portSide(from) ? "port" : "passive",
@@ -241,60 +231,19 @@ export function graphEdges(
       interactionWidth: 18,
     };
   };
-  const edges = [
-    wire("agent", "orchestrator", "Agent calls the orchestrator", "tools"),
-  ];
-  for (const provider of providers) {
-    if (!nodes.some((node) => node.id === provider)) continue;
-    edges.push(
-      wire(
-        "orchestrator",
-        provider,
-        "Orchestrator calls connector tools",
-        "tools",
-      ),
-      wire(
-        provider,
-        "database",
-        "Connector stores records in the database",
-        "storage",
-      ),
-    );
-  }
+  const edges = providers
+    .filter((provider) => byKind.has(provider) && linkedProviders.includes(provider))
+    .map((provider) => wire(provider, "database", "Connector stores records in the database", "storage"));
   for (const view of views) {
-    const sources = viewParents(view, recipes);
-    if (!sources.length) continue;
-    edges.push(
-      wire(
-        view,
-        "database",
-        "View stores its projection in the database",
-        "projection",
-      ),
-    );
-    for (const provider of sources) {
+    if (!byKind.has(view)) continue;
+    for (const provider of viewParents(view, recipes)) {
+      if (!byKind.has(provider)) continue;
       edges.push(
         wire(
           provider,
           view,
-          "Recipe maps connector records to the view",
+          "Saved recipe configuration",
           "mapping",
-        ),
-      );
-    }
-  }
-  for (const { from, to } of links) {
-    if (
-      !edges.some(
-        (edge) => edge.id === linkId(from, to) || edge.id === linkId(to, from),
-      )
-    ) {
-      edges.push(
-        wire(
-          from,
-          to,
-          `${moduleInfo[from].title} links to ${moduleInfo[to].title}`,
-          "manual",
         ),
       );
     }
@@ -302,14 +251,14 @@ export function graphEdges(
   return edges;
 }
 
-type Draft = { modules: AddableKind[]; recipes: Recipe[]; links: CanvasLink[] };
+type Draft = { modules: AddableKind[]; recipes: Recipe[] };
 
 export function draftKey(accountId: string) {
   return `vox.setup.v1:${accountId}`;
 }
 
 export function loadDraft(key: string): Draft {
-  const starter: Draft = { modules: [], recipes: [], links: [] };
+  const starter: Draft = { modules: [], recipes: [] };
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return starter;
@@ -317,7 +266,6 @@ export function loadDraft(key: string): Draft {
       modules?: string[];
       positions?: Partial<Record<NodeKind, XYPosition>>;
       recipes: Recipe[];
-      links?: CanvasLink[];
     };
     const saved = Array.isArray(draft.modules)
       ? draft.modules
@@ -340,17 +288,7 @@ export function loadDraft(key: string): Draft {
           fields.numbers.includes(recipe.value))
       );
     });
-    const nodeIds: readonly NodeKind[] = [...builtInKinds, ...modules];
-    const links = Array.isArray(draft.links)
-      ? draft.links.filter(
-          (link) =>
-            link &&
-            link.from !== link.to &&
-            nodeIds.includes(link.from) &&
-            nodeIds.includes(link.to),
-        )
-      : [];
-    return { modules, recipes, links };
+    return { modules, recipes };
   } catch {
     return starter;
   }

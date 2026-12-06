@@ -1,10 +1,10 @@
+import { useEffect, useState } from "react";
 import {
   BaseEdge,
   Handle,
   Position,
   getBezierPath,
   getSmoothStepPath,
-  type ConnectionLineComponentProps,
   type EdgeProps,
   type NodeProps,
 } from "@xyflow/react";
@@ -28,6 +28,7 @@ import {
   type NodeKind,
   type SetupNode,
 } from "./setup-model";
+import { subscribeCanvasEdge } from "./canvas-activity";
 
 const icons = {
   agent: AudioLines,
@@ -119,6 +120,7 @@ export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
         position={portPosition}
         id="port"
         className="setup-node-port"
+        isConnectable={false}
         aria-hidden
       />
     </Card>
@@ -126,6 +128,12 @@ export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
 }
 
 export function SetupWire(props: EdgeProps<SetupEdge>) {
+  const [activity, setActivity] = useState<string>();
+  const { source, target } = props;
+  useEffect(() => subscribeCanvasEdge(source, target, (id) => {
+    setActivity((current) => current ?? id);
+  }), [source, target]);
+
   const {
     id,
     interactionWidth,
@@ -153,40 +161,19 @@ export function SetupWire(props: EdgeProps<SetupEdge>) {
          H ${targetX - turn * 2}
          C ${targetX - turn} ${bypass}, ${targetX - turn} ${targetY}, ${targetX} ${targetY}`;
 
-  return <BaseEdge id={id} path={path} interactionWidth={interactionWidth} />;
-}
-
-export function SetupConnectionLine({
-  connectionLineStyle,
-  connectionStatus,
-  fromHandle,
-  fromPosition,
-  fromX,
-  fromY,
-  toHandle,
-  toPosition,
-  toX,
-  toY,
-}: ConnectionLineComponentProps<SetupNode>) {
-  // The full-card handle is measured from its center during a drag.
-  const sourceOffset = fromHandle.width / 2;
-  const targetOffset =
-    connectionStatus === "valid" && toHandle ? toHandle.width / 2 : 0;
-  const [path] = getBezierPath({
-    sourceX: fromX + (fromPosition === Position.Left ? -sourceOffset : sourceOffset),
-    sourceY: fromY,
-    sourcePosition: fromPosition,
-    targetX: toX + (toPosition === Position.Left ? -targetOffset : targetOffset),
-    targetY: toY,
-    targetPosition: toPosition,
-  });
-
   return (
-    <path
-      className="react-flow__connection-path"
-      d={path}
-      fill="none"
-      style={connectionLineStyle}
-    />
+    <>
+      <BaseEdge id={id} path={path} interactionWidth={interactionWidth} />
+      {activity && (
+        <path
+          key={activity}
+          className="setup-wire-write"
+          d={path}
+          pathLength={100}
+          aria-hidden
+          onAnimationEnd={() => setActivity(undefined)}
+        />
+      )}
+    </>
   );
 }

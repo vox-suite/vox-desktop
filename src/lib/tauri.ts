@@ -8,6 +8,7 @@ export type AuthState = {
   bridge_url: string;
   api_url: string;
   has_phone: boolean;
+  requires_phone?: boolean;
   phone_verified: boolean;
   user_name?: string | null;
   avatar_url?: string | null;

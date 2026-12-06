@@ -11,11 +11,13 @@ import { usePlanAnnouncer } from "@/hooks/use-plan-announcer";
 import { PlanReadyPrompt } from "@/components/shell/plan-ready-prompt";
 
 export default function App({
-  showWorkspaceFeatures = false,
+  showWorkspaceFeatures: workspaceRequested = false,
 }: {
   showWorkspaceFeatures?: boolean;
 }) {
   const auth = useAuth();
+  const showWorkspaceFeatures =
+    workspaceRequested && auth.auth.requires_phone !== false;
   const workspaceEnabled = showWorkspaceFeatures && auth.auth.signed_in;
   const callSession = useCallSession(workspaceEnabled);
 
@@ -110,7 +112,8 @@ export default function App({
     );
   }
 
-  if (!authState.has_phone) {
+  const requiresPhone = authState.requires_phone !== false;
+  if (requiresPhone && !authState.has_phone) {
     return (
       <PhoneEntryScreen
         busy={authBusy}
@@ -121,7 +124,7 @@ export default function App({
   }
 
   const showVerification =
-    !authState.phone_verified && verifySkippedFor !== authState.user_id;
+    requiresPhone && !authState.phone_verified && verifySkippedFor !== authState.user_id;
 
   return (
     <main

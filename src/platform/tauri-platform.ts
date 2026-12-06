@@ -131,6 +131,7 @@ export const tauriPlatform: Platform = {
       }),
   },
   live: {
+    canvasConnected: () => invoke<boolean>("canvas_activity_connected"),
     subscribe: (handler) => {
       let active = true;
       let unlisten: (() => void) | undefined;

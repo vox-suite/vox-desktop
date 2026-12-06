@@ -7,6 +7,7 @@ pub struct PublicConfig {
     pub connector_api_url: String,
     pub bridge_url: String,
     pub oauth_redirect_uri: String,
+    pub supabase_auth: bool,
 }
 
 fn first_nonempty(values: &[&str]) -> Option<String> {
@@ -62,6 +63,17 @@ impl PublicConfig {
         ])
         .unwrap();
 
+        let supabase_auth = match first_nonempty(&[
+            &env::var("VOX_AUTH_MODE").unwrap_or_default(),
+            option_env!("VOX_AUTH_MODE").unwrap_or(""),
+        ])
+        .as_deref()
+        {
+            Some("supabase") => true,
+            Some("legacy") | None => false,
+            _ => return Err("VOX_AUTH_MODE must be supabase or legacy".to_string()),
+        };
+
         Ok(Self {
             supabase_url: supabase_url.trim_end_matches('/').to_string(),
             supabase_anon_key,
@@ -69,6 +81,7 @@ impl PublicConfig {
             connector_api_url: connector_api_url.trim_end_matches('/').to_string(),
             bridge_url: bridge_url.trim_end_matches('/').to_string(),
             oauth_redirect_uri,
+            supabase_auth,
         })
     }
 }

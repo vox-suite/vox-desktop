@@ -18,6 +18,7 @@ export type LiveEvent = { type: string; [key: string]: unknown };
 
 export interface LivePort {
   subscribe(handler: (event: LiveEvent) => void): () => void;
+  canvasConnected?(): Promise<boolean>;
 }
 
 export interface BrowserPort {

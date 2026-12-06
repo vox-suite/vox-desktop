@@ -1,4 +1,4 @@
-import { agentDialRadius, type WireCategory } from "./setup-model";
+import { agentDialRadius, type WireKind } from "./setup-model";
 
 const radius = agentDialRadius;
 const ticks = Array.from({ length: 96 }, (_, index) => index * 3.75);
@@ -7,8 +7,8 @@ export function SetupDial({
   counts,
   highlighted,
 }: {
-  counts: { kind: WireCategory; count: number }[];
-  highlighted?: WireCategory;
+  counts: { kind: WireKind; count: number }[];
+  highlighted?: WireKind;
 }) {
   const visible = counts.filter(({ count }) => count > 0);
   const total = visible.reduce((sum, { count }) => sum + count, 0);

@@ -69,31 +69,22 @@ import type { Connector } from "@/components/connected-apps/types";
 import { useTheme } from "@/lib/theme";
 import { SetupDial } from "./setup-dial";
 import { SetupDither } from "./setup-dither";
-import {
-  ModuleIcon,
-  SetupConnectionLine,
-  SetupModuleNode,
-  SetupWire,
-} from "./setup-node";
+import { ModuleIcon, SetupModuleNode, SetupWire } from "./setup-node";
 import { RecipeEditor } from "./recipe-editor";
-import { useCoreConnectorAccounts } from "./core-connector-accounts";
+import { useCoreConnectorAccounts, type CoreAccount } from "./core-connector-accounts";
 import { CoreAccountPanel } from "./core-account-panel";
 import {
   builtInKinds,
   agentDialRadius,
   draftKey,
-  fieldNames,
   graphEdges,
   loadDraft,
   layoutNodes,
-  linkId,
   moduleInfo,
   nodeFamily,
   providers,
   saveDraft,
-  sourceFields,
   views,
-  wireCategory,
   type AddableKind,
   type NodeKind,
   type ProviderKind,
@@ -101,7 +92,6 @@ import {
   type SetupNode,
   type SetupEdge,
   type WireKind,
-  type WireCategory,
   type ViewKind,
 } from "./setup-model";
 import "./setup.css";
@@ -119,10 +109,8 @@ const stackFamilies = [
   { family: "module", label: "Vox modules", Icon: Blocks },
 ] as const;
 const legend = [
-  { kind: "tools", label: "Tools" },
   { kind: "storage", label: "Storage" },
   { kind: "mapping", label: "Recipes" },
-  { kind: "manual", label: "Links" },
 ] as const;
 
 function isAddableKind(kind: string): kind is AddableKind {
@@ -151,8 +139,6 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
   const [initial] = useState(() => loadDraft(key));
   const [modules, setModules] = useState(initial.modules);
   const [recipes, setRecipes] = useState(initial.recipes);
-  const [links, setLinks] = useState(initial.links);
-  const [linkSource, setLinkSource] = useState<NodeKind>();
   const [inspector, setInspector] = useState<Inspector>();
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -161,12 +147,11 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
   const accounts = useConnectorAccounts();
   const coreAccounts = useCoreConnectorAccounts(accountId);
   const [saveError, setSaveError] = useState(false);
-  const [wireFocus, setWireFocus] = useState<WireCategory>();
+  const [wireFocus, setWireFocus] = useState<WireKind>();
   const [announcement, setAnnouncement] = useState("");
   const [removal, setRemoval] = useState<{
     kind: AddableKind;
     count: number;
-    linkCount: number;
   }>();
   const graph = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLElement>(null);
@@ -194,18 +179,20 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
     [modules, recipes, activeNodeId, coreAccounts.data, coreAccounts.loadError],
   );
   const routes = useMemo(
-    () => graphEdges(nodes, recipes, links),
-    [nodes, recipes, links],
+    () => graphEdges(
+      nodes,
+      recipes,
+      coreAccounts.data?.accounts.map(({ provider }) => provider) ?? [],
+    ),
+    [nodes, recipes, coreAccounts.data],
   );
   const wireCounts = useMemo(() => {
-    const counts: Record<WireCategory, number> = {
-      tools: 0,
+    const counts: Record<WireKind, number> = {
       storage: 0,
       mapping: 0,
-      manual: 0,
     };
     for (const { data } of routes) {
-      if (data) counts[wireCategory(data.kind)]++;
+      if (data) counts[data.kind]++;
     }
     return legend.map((entry) => ({ ...entry, count: counts[entry.kind] }));
   }, [routes]);
@@ -218,7 +205,7 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
         ...edge,
         selected: inspector?.type === "edge" && edge.id === inspector.id,
         className:
-          highlighted && edge.data && wireCategory(edge.data.kind) !== highlighted
+          highlighted && edge.data && edge.data.kind !== highlighted
             ? `${edge.className} setup-wire-muted`
             : edge.className,
       })),
@@ -244,13 +231,13 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
   useEffect(() => {
     let error = false;
     try {
-      saveDraft(key, { modules, recipes, links });
+      saveDraft(key, { modules, recipes });
     } catch {
       error = true;
     }
     const frame = requestAnimationFrame(() => setSaveError(error));
     return () => cancelAnimationFrame(frame);
-  }, [key, modules, recipes, links]);
+  }, [key, modules, recipes]);
 
   const fitCanvas = useCallback(() => {
     const element = graph.current;
@@ -321,31 +308,6 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
     setInspector({ type: "node", id: kind });
   }
 
-  function connectNodes(from: NodeKind, to: NodeKind) {
-    if (from === to) return;
-    const id = linkId(from, to);
-    const reverseId = linkId(to, from);
-    const existing = edges.find(
-      (edge) => edge.id === id || edge.id === reverseId,
-    );
-    if (!existing) {
-      setLinks((current) =>
-        current.some(
-          (link) =>
-            (link.from === from && link.to === to) ||
-            (link.from === to && link.to === from),
-        )
-          ? current
-          : [...current, { from, to }],
-      );
-      setAnnouncement(
-        `${moduleInfo[from].title} linked to ${moduleInfo[to].title}.`,
-      );
-    }
-    setLinkSource(undefined);
-    setInspector({ type: "edge", id: existing?.id ?? id });
-  }
-
   function manageAccount(id: string) {
     setMarketplaceOpen(false);
     accounts.setMessage("");
@@ -368,9 +330,6 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
         (recipe) => recipe.provider !== kind && recipe.destination !== kind,
       ),
     );
-    setLinks((current) =>
-      current.filter((link) => link.from !== kind && link.to !== kind),
-    );
     setRemoval(undefined);
     closeInspector();
     setAnnouncement(`${moduleInfo[kind].title} removed from the canvas.`);
@@ -380,10 +339,7 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
     const count = recipes.filter(
       (recipe) => recipe.provider === kind || recipe.destination === kind,
     ).length;
-    const linkCount = links.filter(
-      (link) => link.from === kind || link.to === kind,
-    ).length;
-    if (count || linkCount) setRemoval({ kind, count, linkCount });
+    if (count) setRemoval({ kind, count });
     else remove(kind);
   }
 
@@ -579,34 +535,7 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
             }
             onPaneClick={clearSelection}
             connectionMode={ConnectionMode.Loose}
-            connectionLineComponent={SetupConnectionLine}
-            connectionDragThreshold={5}
-            connectionRadius={0}
-            connectOnClick={false}
-            isValidConnection={({ source, target }) => source !== target}
-            onConnect={({ source, target }) => {
-              const from = nodes.find((node) => node.id === source);
-              const to = nodes.find((node) => node.id === target);
-              if (from && to) connectNodes(from.data.kind, to.data.kind);
-            }}
-            onConnectEnd={(event, connection) => {
-              const source = connection.fromNode?.data.kind as
-                NodeKind | undefined;
-              const point =
-                "changedTouches" in event ? event.changedTouches[0] : event;
-              if (connection.isValid || !source || !point) return;
-              const element = document.elementFromPoint(
-                point.clientX,
-                point.clientY,
-              );
-              if (
-                element?.closest(".react-flow__pane") &&
-                !element.closest(".react-flow__node") &&
-                graph.current?.contains(element)
-              ) {
-                setLinkSource(source);
-              }
-            }}
+            nodesConnectable={false}
             nodesDraggable={false}
             edgesReconnectable={false}
             deleteKeyCode={null}
@@ -677,15 +606,14 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                {((selectedNode && isAddableKind(selectedNode.data.kind)) ||
-                  selectedEdge?.data?.kind === "manual") && (
+                {selectedNode && isAddableKind(selectedNode.data.kind) && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
                         type="button"
                         size="icon-sm"
                         variant="ghost"
-                        aria-label={selectedNode ? "Node actions" : "Connection actions"}
+                        aria-label="Node actions"
                       >
                         <Ellipsis />
                       </Button>
@@ -696,17 +624,11 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                         onSelect={() => {
                           if (selectedNode && isAddableKind(selectedNode.data.kind)) {
                             requestRemoval(selectedNode.data.kind);
-                          } else if (selectedEdge) {
-                            setLinks((current) =>
-                              current.filter((link) => linkId(link.from, link.to) !== selectedEdge.id),
-                            );
-                            setAnnouncement("Canvas link removed.");
-                            clearSelection();
                           }
                         }}
                       >
                         <Trash2 aria-hidden />
-                        {selectedNode ? "Remove from canvas" : "Remove link"}
+                        Remove from canvas
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -749,7 +671,6 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                     setAnnouncement("Recipe removed.");
                   }}
                   onSelect={select}
-                  onLink={setLinkSource}
                   coreAccounts={coreAccounts}
                 />
               )}
@@ -784,6 +705,7 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                 <LinkDetails
                   edge={selectedEdge}
                   recipes={recipes}
+                  accounts={coreAccounts.data?.accounts ?? []}
                   onSelect={select}
                 />
               )}
@@ -809,40 +731,6 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
         </span>
       </PageBody>
       <Dialog
-        open={!!linkSource}
-        onOpenChange={(open) => {
-          if (!open) setLinkSource(undefined);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              Link {linkSource && moduleInfo[linkSource].title}
-            </DialogTitle>
-            <DialogDescription>
-              Choose a destination node on this canvas.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-1">
-            {linkSource &&
-              nodes
-                .filter(({ data }) => data.kind !== linkSource)
-                .map(({ data: { kind } }) => (
-                  <Button
-                    key={kind}
-                    variant="ghost"
-                    className="w-full justify-start"
-                    onClick={() => connectNodes(linkSource, kind)}
-                  >
-                    <ModuleIcon kind={kind} />
-                    {moduleInfo[kind].title}
-                    <ArrowRight aria-hidden className="ml-auto" />
-                  </Button>
-                ))}
-          </div>
-        </DialogContent>
-      </Dialog>
-      <Dialog
         open={!!removal}
         onOpenChange={(open) => {
           if (!open) setRemoval(undefined);
@@ -854,16 +742,8 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
               Remove {removal && moduleInfo[removal.kind].title}?
             </DialogTitle>
             <DialogDescription>
-              This also removes{" "}
-              {[
-                removal?.count &&
-                  `${removal.count} saved ${removal.count === 1 ? "recipe" : "recipes"}`,
-                removal?.linkCount &&
-                  `${removal.linkCount} canvas ${removal.linkCount === 1 ? "link" : "links"}`,
-              ]
-                .filter(Boolean)
-                .join(" and ")}{" "}
-              from the canvas.
+              This also removes {removal?.count} saved{" "}
+              {removal?.count === 1 ? "recipe" : "recipes"} from the canvas.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1017,41 +897,34 @@ function AccountLibrary({
 }
 
 const wireTitles: Record<WireKind, string> = {
-  tools: "Tool access",
   storage: "Record storage",
-  mapping: "Recipe mapping",
-  projection: "View storage",
-  manual: "Canvas link",
+  mapping: "Recipe configuration",
 };
 
 const wireDescriptions: Record<WireKind, string> = {
-  tools: "The source can call tools exposed by the destination.",
-  storage: "The connector stores its own typed records in the database.",
-  mapping: "Saved recipes map records from the connector into the view.",
-  projection:
-    "The view stores its own entries or measurements in the database.",
-  manual: "A saved connection between these two nodes on your canvas.",
+  storage: "Core writes the connector’s typed records to Postgres on sync.",
+  mapping: "A saved recipe defines how to map connector records. This recipe is awaiting a runtime that can apply it.",
 };
 
 function LinkDetails({
   edge,
   recipes,
+  accounts,
   onSelect,
 }: {
   edge: SetupEdge;
   recipes: Recipe[];
+  accounts: CoreAccount[];
   onSelect: (kind: NodeKind) => void;
 }) {
   if (!edge.data) return null;
   const { kind, from, to } = edge.data;
-  const view = kind === "mapping" ? to : kind === "projection" ? from : null;
-  const mappedRecipes =
-    view &&
-    recipes.filter(
-      (recipe) =>
-        recipe.destination === view &&
-        (kind !== "mapping" || recipe.provider === from),
-    );
+  const mappedRecipes = kind === "mapping"
+    ? recipes.filter((recipe) => recipe.destination === to && recipe.provider === from)
+    : [];
+  const syncAccounts = kind === "storage"
+    ? accounts.filter((account) => account.provider === from)
+    : [];
   return (
     <div className="grid gap-4">
       <p className="text-xs leading-relaxed text-muted-foreground">
@@ -1083,7 +956,31 @@ function LinkDetails({
           </div>
         ))}
       </dl>
-      {view && mappedRecipes && (
+      {syncAccounts.length > 0 && (
+        <ul className="grid gap-2" aria-label="Storage activity">
+          {syncAccounts.map((account) => (
+            <li key={account.instance_id} className="grid gap-1 rounded-md border p-2.5 text-xs">
+              <span className="font-medium">{account.display_name || account.account_id}</span>
+              <span role="status" className="text-muted-foreground">
+                {account.sync_state === "running" && "Sync in progress"}
+                {account.sync_state === "failed" && "Sync failed"}
+                {account.sync_state === "never" && "Waiting for first sync"}
+                {account.sync_state === "succeeded" &&
+                  `${account.sync_counts?.changed ?? 0} records changed on last sync`}
+              </span>
+              {account.last_record_change_at && (
+                <span className="text-muted-foreground">
+                  Last record change{" "}
+                  <time dateTime={account.last_record_change_at}>
+                    {new Date(account.last_record_change_at).toLocaleString()}
+                  </time>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {mappedRecipes.length > 0 && (
         <div className="grid gap-2 rounded-md border p-2.5">
           <h4 className="text-xs font-semibold">Recipes</h4>
           <ul className="grid gap-1 text-sm">
@@ -1091,15 +988,10 @@ function LinkDetails({
               <li key={recipe.id}>{recipe.name}</li>
             ))}
           </ul>
-          <Button variant="outline" size="sm" onClick={() => onSelect(view)}>
+          <Button variant="outline" size="sm" onClick={() => onSelect(to)}>
             Edit recipes
           </Button>
         </div>
-      )}
-      {kind === "manual" && nodeFamily[from] === "app" && nodeFamily[to] === "module" && (
-        <Button variant="outline" size="sm" onClick={() => onSelect(to)}>
-          Configure recipes
-        </Button>
       )}
     </div>
   );
@@ -1113,7 +1005,6 @@ function ModuleDetails({
   onSave,
   onRemoveRecipe,
   onSelect,
-  onLink,
   coreAccounts,
 }: {
   kind: NodeKind;
@@ -1123,7 +1014,6 @@ function ModuleDetails({
   onSave: (recipe: Recipe) => void;
   onRemoveRecipe: (id: string) => void;
   onSelect: (kind: NodeKind) => void;
-  onLink: (kind: NodeKind) => void;
   coreAccounts: ReturnType<typeof useCoreConnectorAccounts>;
 }) {
   const info = moduleInfo[kind];
@@ -1140,63 +1030,27 @@ function ModuleDetails({
           <Separator />
         </>
       )}
-      <section className="grid gap-2" aria-label="Routing">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Routing</h3>
-          <Button variant="outline" size="sm" onClick={() => onLink(kind)}>
-            <Link2 aria-hidden /> Link to…
-          </Button>
-        </div>
-        {(isProvider || isView) && (
-          <dl className="grid gap-1.5 rounded-lg bg-muted/40 p-2">
-            <dt className="px-1 text-xs text-muted-foreground">
-              {parents.length > 1 ? "Parents" : "Parent"}
-            </dt>
-            <dd className="grid gap-1">
-              {parents.length
-                ? parents.map((parent) => (
-                  <Button
-                    key={parent}
-                    variant="ghost"
-                    size="sm"
-                    className="h-8 justify-start gap-2 px-1 [&>[data-slot=icon-tile]]:size-6 [&_img]:size-3.5"
-                    onClick={() => onSelect(parent)}
-                  >
-                    <ModuleIcon kind={parent} />
-                    {moduleInfo[parent].title}
-                    <ArrowRight aria-hidden className="ml-auto text-muted-foreground" />
-                  </Button>
-                ))
-                : <span className="px-1 text-xs text-muted-foreground">Choose a source in a recipe</span>}
-            </dd>
-          </dl>
-        )}
-      </section>
-      {isProvider && (
-          <Accordion
-            type="single"
-            collapsible
-            className="setup-detail-disclosure"
-          >
-            <AccordionItem value="fields">
-              <AccordionTrigger>Available fields</AccordionTrigger>
-              <AccordionContent>
-                <dl className="grid gap-2 text-xs">
-                  {sourceFields[kind as ProviderKind].outputs.map((field) => (
-                    <div
-                      key={field}
-                      className="flex items-baseline justify-between gap-2 border-b pb-1.5 last:border-b-0"
-                    >
-                      <dt>{fieldNames[field]}</dt>
-                      <dd className="text-right font-mono text-muted-foreground">
-                        {field}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
+      {isView && (
+        <dl className="grid gap-1.5 rounded-lg bg-muted/40 p-2">
+          <dt className="px-1 text-xs text-muted-foreground">Recipe sources</dt>
+          <dd className="grid gap-1">
+            {parents.length
+              ? parents.map((parent) => (
+                <Button
+                  key={parent}
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 justify-start gap-2 px-1 [&>[data-slot=icon-tile]]:size-6 [&_img]:size-3.5"
+                  onClick={() => onSelect(parent)}
+                >
+                  <ModuleIcon kind={parent} />
+                  {moduleInfo[parent].title}
+                  <ArrowRight aria-hidden className="ml-auto text-muted-foreground" />
+                </Button>
+              ))
+              : <span className="px-1 text-xs text-muted-foreground">Choose a source in a recipe</span>}
+          </dd>
+        </dl>
       )}
       {isView && (
         <Accordion

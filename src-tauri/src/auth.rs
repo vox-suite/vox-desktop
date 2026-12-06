@@ -42,6 +42,7 @@ pub struct AuthState {
     pub bridge_url: String,
     pub api_url: String,
     pub has_phone: bool,
+    pub requires_phone: bool,
     pub phone_verified: bool,
     pub user_name: Option<String>,
     pub avatar_url: Option<String>,
@@ -51,7 +52,6 @@ pub struct AuthState {
 struct SupabaseTokenResponse {
     access_token: String,
     refresh_token: String,
-    #[allow(dead_code)]
     expires_in: Option<i64>,
     user: Option<SupabaseUser>,
 }
@@ -60,6 +60,8 @@ struct SupabaseTokenResponse {
 struct SupabaseUser {
     id: String,
     email: Option<String>,
+    #[serde(default)]
+    is_anonymous: bool,
     #[serde(default)]
     user_metadata: Option<serde_json::Value>,
 }
@@ -177,7 +179,7 @@ impl AuthManager {
     pub fn new() -> Result<Self, String> {
         let config = PublicConfig::load()?;
         let session = match load_session() {
-            Ok(s) => s,
+            Ok(s) => s.filter(|session| config.supabase_auth || !session.vox_token.is_empty()),
             Err(err) => {
                 eprintln!("Warning: failed to load session on startup: {err}");
                 None
@@ -222,6 +224,7 @@ impl AuthManager {
             bridge_url: self.config.bridge_url.clone(),
             api_url: self.config.api_url.clone(),
             has_phone: session.as_ref().map(|s| s.has_phone).unwrap_or(false),
+            requires_phone: !self.config.supabase_auth,
             phone_verified: session.as_ref().map(|s| s.phone_verified).unwrap_or(false),
             user_name,
             avatar_url,
@@ -245,10 +248,10 @@ impl AuthManager {
             return;
         }
         match load_session() {
-            Ok(Some(session)) => {
+            Ok(Some(session)) if self.config.supabase_auth || !session.vox_token.is_empty() => {
                 *guard = Some(session);
             }
-            Ok(None) => {}
+            Ok(_) => {}
             Err(err) => {
                 eprintln!("Warning: pull_session_from_store failed: {err}");
             }
@@ -342,6 +345,9 @@ impl AuthManager {
                 .filter(|v| !v.is_empty())
                 .cloned(),
         ) {
+            if self.config.supabase_auth {
+                return Err("Google sign-in did not return a PKCE authorization code".into());
+            }
             SupabaseTokenResponse {
                 access_token,
                 refresh_token,
@@ -612,6 +618,29 @@ impl AuthManager {
     }
 
     async fn establish_session(&self, tokens: SupabaseTokenResponse) -> Result<AuthState, String> {
+        if self.config.supabase_auth {
+            let user = fetch_supabase_user(&self.config, &tokens.access_token).await?;
+            if user.is_anonymous || uuid::Uuid::parse_str(&user.id).map_or(true, |id| id.is_nil()) {
+                return Err("Sign in with a verified Supabase account".into());
+            }
+            let (user_name, avatar_url) = parse_user_metadata_val(user.user_metadata.as_ref());
+            return self.persist_session(StoredSession {
+                access_token: tokens.access_token,
+                refresh_token: tokens.refresh_token,
+                user_id: user.id,
+                email: user.email,
+                vox_token: String::new(),
+                expires_at: tokens
+                    .expires_in
+                    .and_then(chrono::TimeDelta::try_seconds)
+                    .and_then(|ttl| chrono::Utc::now().checked_add_signed(ttl))
+                    .map(|expiry| expiry.to_rfc3339()),
+                has_phone: false,
+                phone_verified: false,
+                user_name,
+                avatar_url,
+            });
+        }
         let (user_id, email, mut user_name, mut avatar_url) = match tokens.user {
             Some(user) => {
                 let (name, avatar) = parse_user_metadata_val(user.user_metadata.as_ref());
@@ -636,7 +665,7 @@ impl AuthManager {
 
         let exchange = exchange_with_core(&self.config, &tokens.access_token).await?;
 
-        let session = StoredSession {
+        self.persist_session(StoredSession {
             access_token: tokens.access_token,
             refresh_token: tokens.refresh_token,
             user_id: exchange.user_id.to_string(),
@@ -647,8 +676,10 @@ impl AuthManager {
             phone_verified: exchange.phone_verified,
             user_name,
             avatar_url,
-        };
+        })
+    }
 
+    fn persist_session(&self, session: StoredSession) -> Result<AuthState, String> {
         save_session(&session)?;
         if let Ok(mut guard) = self.session.lock() {
             *guard = Some(session);

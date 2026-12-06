@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import { platform } from "@/platform";
 import type { ProviderKind } from "./setup-model";
+import { publishCanvasActivity } from "./canvas-activity";
 
 export type CoreAccount = {
   instance_id: string;
@@ -13,6 +14,8 @@ export type CoreAccount = {
   last_attempt_at: string | null;
   last_synced_at: string | null;
   sync_counts: { fetched: number; changed: number; skipped: number } | null;
+  last_record_change_id?: string | null;
+  last_record_change_at?: string | null;
 };
 
 type AccountIndex = {
@@ -64,6 +67,7 @@ export function useCoreConnectorAccounts(accountId: string) {
     }
   });
   const [data, setData] = useState<AccountIndex | null>(null);
+  const [liveConnected, setLiveConnected] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -105,6 +109,30 @@ export function useCoreConnectorAccounts(accountId: string) {
 
   const hasRunningSync =
     data?.accounts.some((account) => account.sync_state === "running") ?? false;
+  const hasLinkedAccount = Boolean(data?.accounts.length);
+
+  useEffect(() => {
+    let active = true;
+    let receivedStatus = false;
+    const live = platform().live;
+    const unsubscribe = live.subscribe((event) => {
+      if (event.type === "canvas_stream" && typeof event.connected === "boolean") {
+        receivedStatus = true;
+        setLiveConnected(event.connected);
+        if (event.connected) void reload();
+      } else if (!document.hidden) {
+        if (event.type === "connector_status") void reload();
+        else publishCanvasActivity(event);
+      }
+    });
+    void live.canvasConnected?.().then((connected) => {
+      if (active && !receivedStatus) setLiveConnected(connected);
+    }).catch(() => {});
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [reload]);
 
   useEffect(() => {
     const requests = revision.current;
@@ -118,11 +146,11 @@ export function useCoreConnectorAccounts(accountId: string) {
   }, [reload]);
 
   useEffect(() => {
-    if (!pending && !hasRunningSync) return;
+    if (!pending && (!hasLinkedAccount || liveConnected)) return;
     let active = true;
     let checking = false;
     const poll = async () => {
-      if (checking) return;
+      if (checking || document.hidden) return;
       checking = true;
       try {
         if (pending) {
@@ -150,15 +178,15 @@ export function useCoreConnectorAccounts(accountId: string) {
         checking = false;
       }
     };
-    const timer = window.setInterval(() => void poll(), 2000);
-    const onFocus = () => void poll();
+    const timer = window.setInterval(() => void poll(), pending || hasRunningSync ? 2000 : 5000);
+    const onFocus = () => { if (pending) void poll(); };
     window.addEventListener("focus", onFocus);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [pending, hasRunningSync, reload, savePending]);
+  }, [pending, hasLinkedAccount, hasRunningSync, liveConnected, reload, savePending]);
 
   async function run(operation: () => Promise<void>) {
     if (busyRef.current) return false;

@@ -24,6 +24,9 @@ async fn core_request(
 ) -> Result<Value, String> {
     let session = auth.current_session().ok_or("Not signed in")?;
     let config = auth.config();
+    if config.supabase_auth {
+        return Err("This feature requires the legacy Vox backend".into());
+    }
     let url = format!("{}{}", config.api_url.trim_end_matches('/'), path);
     let mut req = http_client()
         .request(method, &url)
@@ -67,15 +70,8 @@ fn valid_path(path: &str) -> bool {
         && !path.contains(['?', '#', '\\'])
 }
 
-async fn connector_request(
-    auth: &AuthManager,
-    method: reqwest::Method,
-    path: &str,
-    body: Option<Value>,
-    timeout: Duration,
-) -> Result<Value, String> {
-    let base = url::Url::parse(&auth.config().connector_api_url)
-        .map_err(|_| "Invalid connector API URL")?;
+pub(crate) fn connector_endpoint(base: &str, path: &str) -> Result<url::Url, String> {
+    let base = url::Url::parse(base).map_err(|_| "Invalid connector API URL")?;
     let loopback = match base.host() {
         Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
         Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
@@ -90,7 +86,18 @@ async fn connector_request(
     {
         return Err("Invalid connector API URL".into());
     }
-    let url = base.join(path).map_err(|_| "Invalid connector request")?;
+    base.join(path)
+        .map_err(|_| "Invalid connector request".into())
+}
+
+async fn connector_request(
+    auth: &AuthManager,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<Value>,
+    timeout: Duration,
+) -> Result<Value, String> {
+    let url = connector_endpoint(&auth.config().connector_api_url, path)?;
     static CLIENT: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
     let client = CLIENT
         .get_or_init(|| {

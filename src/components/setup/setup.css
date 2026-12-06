@@ -123,26 +123,14 @@
   outline-offset: 2px;
 }
 
-.setup-wire-tools,
-[data-wire="tools"] {
-  --setup-wire-accent: var(--canvas-wire-tools);
-}
-
 .setup-wire-storage,
-.setup-wire-projection,
-[data-wire="storage"],
-[data-wire="projection"] {
+[data-wire="storage"] {
   --setup-wire-accent: var(--canvas-wire-storage);
 }
 
 .setup-wire-mapping,
 [data-wire="mapping"] {
   --setup-wire-accent: var(--canvas-wire-mapping);
-}
-
-.setup-wire-manual,
-[data-wire="manual"] {
-  --setup-wire-accent: var(--canvas-wire-manual);
 }
 
 .setup-graph .react-flow__edge-path {
@@ -153,9 +141,34 @@
   stroke-linejoin: round;
 }
 
-.setup-graph .setup-wire-storage .react-flow__edge-path,
-.setup-graph .setup-wire-projection .react-flow__edge-path {
+.setup-graph .setup-wire-storage .react-flow__edge-path {
   stroke-opacity: 0.48;
+}
+
+.setup-wire-write {
+  fill: none;
+  stroke: var(--canvas-wire-storage);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  pointer-events: none;
+  animation: setup-write-fade 1.6s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .setup-wire-write {
+    stroke-dasharray: 12 100;
+    animation: setup-write-flow 1.6s ease-out forwards;
+  }
+}
+
+@keyframes setup-write-fade {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes setup-write-flow {
+  from { stroke-dashoffset: 12; opacity: 1; }
+  to { stroke-dashoffset: -100; opacity: 0; }
 }
 
 .setup-graph .setup-wire-mapping .react-flow__edge-path {
@@ -284,10 +297,7 @@
   border: 0;
   border-radius: inherit;
   background: transparent;
-  cursor: crosshair;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
+  pointer-events: none;
 }
 
 .setup-graph .react-flow__handle.setup-node-passive {
@@ -327,16 +337,6 @@
 
 .setup-node-port[data-handlepos="right"] {
   --setup-port-x: 100%;
-}
-
-.setup-node-port.valid {
-  outline: 2px solid var(--canvas-selection);
-  outline-offset: 2px;
-}
-
-.setup-node-port:hover::after,
-.setup-node-port.valid::after {
-  border-color: var(--canvas-selection);
 }
 
 .setup-inspector {

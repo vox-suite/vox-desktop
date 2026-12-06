@@ -127,9 +127,6 @@
     var(--canvas-surface)
   );
   --canvas-selection: var(--vox-sky);
-  --canvas-wire-tools: var(--canvas-wire);
   --canvas-wire-storage: var(--vox-sky);
   --canvas-wire-mapping: var(--vox-teal);
-  --canvas-wire-projection: var(--canvas-wire-storage);
-  --canvas-wire-manual: var(--vox-gold);
 }
