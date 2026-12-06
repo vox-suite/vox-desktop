@@ -299,7 +299,7 @@ export function AppSidebar({
       <div className="mx-4 border-t border-ink/5 group-data-[collapsible=icon]:mx-2" />
 
       <SidebarContent>
-        <SidebarGroup className="px-3 pt-2 group-data-[collapsible=icon]:px-2">
+        <SidebarGroup className="ps-3 pe-(--vox-content-gutter) pt-2 group-data-[collapsible=icon]:ps-2">
           {showWorkspaceFeatures && (
             <SidebarGroupLabel className="mb-1 h-5 text-[10px] font-normal uppercase tracking-widest text-muted-foreground/60">
               Workspace

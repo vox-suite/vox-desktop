@@ -203,7 +203,7 @@ export function HomeShell({
             ? undefined
             : ({ "--sidebar-width": "12.25rem" } as CSSProperties)
         }
-        className="relative min-h-0 flex-1 overflow-hidden bg-sidebar"
+        className="vox-shell relative min-h-0 flex-1 overflow-hidden bg-sidebar"
       >
         <AppSidebar
           activeTab={activeTab}

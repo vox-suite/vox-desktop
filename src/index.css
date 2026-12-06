@@ -86,9 +86,12 @@ a,
    unmasked (covers the whole card, not just one corner) and dimmer (the
    masked, soft-light version read as too bright/white on the widgets). */
 
+.vox-shell {
+  --vox-content-gutter: 8px;
+}
+
 .vox-content-frame,
 .vox-connections-inset {
-  --vox-content-gutter: 8px;
   z-index: 10;
   min-inline-size: 0;
   margin: var(--vox-content-gutter);
