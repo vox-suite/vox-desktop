@@ -4,6 +4,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ActivityImport } from "./activity-import";
+import { GithubRepositories } from "./github-repositories";
 import { PlaystationNpsso } from "@/components/connected-apps/playstation-npsso";
 import type {
   CoreAccount,
@@ -24,6 +26,7 @@ const failures: Record<string, string> = {
   provider_unavailable: "This provider is unavailable on Core.",
   interrupted: "The sync was interrupted. Run it again.",
   sync_failed: "The sync failed. Try again.",
+  invalid_input: "Check the file format or connector setup and try again.",
 };
 
 export function CoreAccountPanel({
@@ -46,12 +49,14 @@ export function CoreAccountPanel({
     startOAuth,
     cancelOAuth,
     linkDevRev,
+    linkGithub,
     linkPlayStation,
     sync,
   } = service;
   const accounts =
     data?.accounts.filter((account) => account.provider === provider) ?? [];
   const title = moduleInfo[provider].title;
+  const isImport = provider === "youtube" || provider === "strava";
   const available = !!data?.providers[provider] && !loadError;
   const needsLink = accounts.some(
     (account) => account.sync_error === "reconnect_required",
@@ -147,19 +152,24 @@ export function CoreAccountPanel({
               {failures[account.sync_error] ?? failures.sync_failed}
             </p>
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={
-              !available ||
-              busy ||
-              account.sync_state === "running" ||
-              account.sync_error === "reconnect_required"
-            }
-            onClick={() => void sync(account.instance_id)}
-          >
-            <RefreshCw aria-hidden /> Sync now
-          </Button>
+          {provider === "github" && available && (
+            <GithubRepositories account={account} service={service} />
+          )}
+          {!isImport && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={
+                !available ||
+                busy ||
+                account.sync_state === "running" ||
+                account.sync_error === "reconnect_required"
+              }
+              onClick={() => void sync(account.instance_id)}
+            >
+              <RefreshCw aria-hidden /> Sync now
+            </Button>
+          )}
         </div>
       ))}
       {isOAuthProvider(provider) && pending?.provider === provider && (
@@ -187,19 +197,38 @@ export function CoreAccountPanel({
           <ExternalLink aria-hidden />
         </Button>
       )}
-      {provider === "devrev" && available && (
+      {provider === "steam" && available && (
+        <p className="text-xs text-muted-foreground">
+          Set Steam Game details to Public and allow playtime to be shown.
+        </p>
+      )}
+      {isImport && available && (
+        <ActivityImport
+          key={provider}
+          provider={provider}
+          service={service}
+          running={accounts.some((account) => account.sync_state === "running")}
+        />
+      )}
+      {(provider === "devrev" || provider === "github") && available && (
         <form
           className="grid gap-2"
           onSubmit={(event) => {
             event.preventDefault();
             if (pat.trim())
-              void linkDevRev(pat).then((linked) => {
+              void (
+                provider === "github"
+                  ? linkGithub(pat.trim())
+                  : linkDevRev(pat.trim())
+              ).then((linked) => {
                 if (linked) setPat("");
               });
           }}
         >
           <label className="grid gap-1.5 text-xs">
-            DevRev personal access token
+            {provider === "github"
+              ? "GitHub fine-grained personal access token"
+              : "DevRev personal access token"}
             <Input
               type="password"
               value={pat}
@@ -209,8 +238,14 @@ export function CoreAccountPanel({
               required
             />
           </label>
+          {provider === "github" && (
+            <p className="text-xs text-muted-foreground">
+              Grant access to the repositories you want to sync with read-only
+              Contents and Pull requests permissions.
+            </p>
+          )}
           <Button type="submit" disabled={busy || !pat.trim()}>
-            {accounts.length ? "Update DevRev token" : "Link DevRev"}
+            {accounts.length ? `Update ${title} token` : `Link ${title}`}
           </Button>
         </form>
       )}

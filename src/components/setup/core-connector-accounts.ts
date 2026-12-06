@@ -7,7 +7,10 @@ import {
   type OAuthProvider,
   type ProviderKind,
 } from "./setup-model";
-import { publishCanvasActivity } from "./canvas-activity";
+import {
+  clearBufferedCanvasActivity,
+  publishCanvasActivity,
+} from "./canvas-activity";
 
 export type CoreAccount = {
   instance_id: string;
@@ -21,6 +24,11 @@ export type CoreAccount = {
   sync_counts: { fetched: number; changed: number; skipped: number } | null;
   last_record_change_id?: string | null;
   last_record_change_at?: string | null;
+};
+
+export type GithubRepositories = {
+  repositories: { id: number; full_name: string; private: boolean }[];
+  selected: string[];
 };
 
 type PendingLink = { provider: OAuthProvider; id: string };
@@ -49,12 +57,16 @@ function statusCode(error: unknown) {
 
 function requestMessage(error: unknown) {
   switch (statusCode(error)) {
+    case "400":
+      return "Check the connector input and try again.";
     case "401":
       return "Sign in again to access your connector accounts.";
     case "404":
       return "This connector service is unavailable on the configured Core server.";
     case "409":
       return "This request is no longer available or is already running.";
+    case "413":
+      return "The import file is too large.";
     case "422":
       return "The provider rejected the authorization. Link your account again.";
     case "429":
@@ -150,8 +162,9 @@ export function useCoreConnectorAccounts(accountId: string) {
     return () => {
       active = false;
       unsubscribe();
+      clearBufferedCanvasActivity();
     };
-  }, [reload]);
+  }, [reload, accountId]);
 
   useEffect(() => {
     const requests = revision.current;
@@ -271,6 +284,30 @@ export function useCoreConnectorAccounts(accountId: string) {
       run(async () => {
         await request("POST", "/devrev/link", { pat });
         setMessage("DevRev connected.");
+      }),
+    linkGithub: (pat: string) =>
+      run(async () => {
+        await request("POST", "/github/link", { pat });
+        setMessage("GitHub connected. Choose repositories to backfill.");
+      }),
+    githubRepositories: async (instance: string) => {
+      try {
+        return await request<GithubRepositories>(
+          "GET",
+          `/${instance}/github-repositories`,
+        );
+      } catch (error) {
+        throw new Error(requestMessage(error), { cause: error });
+      }
+    },
+    saveGithubRepositories: (instance: string, selected: string[]) =>
+      run(async () => {
+        await request("POST", `/${instance}/github-repositories`, { selected });
+      }),
+    importActivity: (provider: "youtube" | "strava", contents: string) =>
+      run(async () => {
+        await request("POST", `/${provider}/import`, { contents });
+        setMessage("Import started.");
       }),
     sync: (instance: string) =>
       run(async () => {

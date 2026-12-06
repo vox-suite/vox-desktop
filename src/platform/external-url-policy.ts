@@ -8,6 +8,7 @@ const HELP_DESTINATIONS = new Set([
 const AUTH_DESTINATIONS = new Set([
   "https://accounts.google.com/o/oauth2/v2/auth",
   "https://accounts.spotify.com/authorize",
+  "https://steamcommunity.com/openid/login",
   "https://mcp.swiggy.com/auth/authorize",
 ]);
 

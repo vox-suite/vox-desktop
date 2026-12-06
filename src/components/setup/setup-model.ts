@@ -6,8 +6,17 @@ export const providers = [
   "google_calendar",
   "gmail",
   "devrev",
+  "github",
+  "steam",
+  "youtube",
+  "strava",
 ] as const;
-export const oauthProviders = ["spotify", "google_calendar", "gmail"] as const;
+export const oauthProviders = [
+  "spotify",
+  "google_calendar",
+  "gmail",
+  "steam",
+] as const;
 export type OAuthProvider = (typeof oauthProviders)[number];
 
 export function isOAuthProvider(provider: unknown): provider is OAuthProvider {
@@ -39,6 +48,10 @@ export const nodeFamily = {
   google_calendar: "app",
   gmail: "app",
   devrev: "app",
+  github: "app",
+  steam: "app",
+  youtube: "app",
+  strava: "app",
   timeline: "module",
   pulse: "module",
 } as const satisfies Record<NodeKind, "core" | "app" | "module">;
@@ -109,6 +122,28 @@ export const moduleInfo = {
     detail:
       "Sync identifiers, work types, and timestamps for items assigned to you.",
   },
+  github: {
+    title: "GitHub",
+    subtitle: "Commits and pull requests",
+    detail:
+      "Backfill your activity in selected repositories, with commit and PR titles and lines added or removed.",
+  },
+  steam: {
+    title: "Steam",
+    subtitle: "Games and playtime",
+    detail:
+      "Sync game playtime and last played dates from your public Steam Game details.",
+  },
+  youtube: {
+    title: "YouTube",
+    subtitle: "Watch history",
+    detail: "Import videos and their watch dates from Google Takeout.",
+  },
+  strava: {
+    title: "Strava",
+    subtitle: "Workouts",
+    detail: "Import workouts, times, and distances from your Strava archive.",
+  },
   timeline: {
     title: "Timeline",
     subtitle: "Activity entries",
@@ -161,6 +196,49 @@ export const sourceFields = {
     numbers: [] as string[],
     outputs: ["title", "modified_at", "created_at", "kind"],
   },
+  github: {
+    resource: "activity",
+    dates: ["occurred_at"],
+    numbers: ["additions", "deletions"],
+    outputs: [
+      "title",
+      "occurred_at",
+      "kind",
+      "repository",
+      "additions",
+      "deletions",
+    ],
+  },
+  steam: {
+    resource: "games",
+    dates: ["last_played_at"],
+    numbers: ["play_duration_seconds", "recent_play_duration_seconds"],
+    outputs: [
+      "title",
+      "last_played_at",
+      "play_duration_seconds",
+      "recent_play_duration_seconds",
+    ],
+  },
+  youtube: {
+    resource: "watch_history",
+    dates: ["watched_at"],
+    numbers: [] as string[],
+    outputs: ["title", "watched_at", "youtube_url"],
+  },
+  strava: {
+    resource: "activities",
+    dates: ["started_at"],
+    numbers: ["distance_m", "moving_time_s", "elapsed_time_s"],
+    outputs: [
+      "title",
+      "started_at",
+      "kind",
+      "distance_m",
+      "moving_time_s",
+      "elapsed_time_s",
+    ],
+  },
 } satisfies Record<
   ProviderKind,
   { resource: string; dates: string[]; numbers: string[]; outputs: string[] }
@@ -182,6 +260,15 @@ export const fieldNames: Record<string, string> = {
   received_at: "Received at",
   modified_at: "Modified at",
   created_at: "Created at",
+  occurred_at: "Occurred at",
+  watched_at: "Watched at",
+  started_at: "Started at",
+  additions: "Lines added",
+  deletions: "Lines removed",
+  recent_play_duration_seconds: "Recent playtime (seconds)",
+  distance_m: "Distance (meters)",
+  moving_time_s: "Moving time (seconds)",
+  elapsed_time_s: "Elapsed time (seconds)",
 };
 
 export type Recipe = {

@@ -40,6 +40,9 @@
           "url": "https://accounts.spotify.com/authorize?*"
         },
         {
+          "url": "https://steamcommunity.com/openid/login?*"
+        },
+        {
           "url": "https://mcp.swiggy.com/auth/authorize?*"
         },
         {

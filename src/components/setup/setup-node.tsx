@@ -12,22 +12,29 @@ import {
   Activity,
   AudioLines,
   CalendarDays,
-  BriefcaseBusiness,
-  Mail,
   Database,
+  Gamepad2,
+  GitBranch,
   Route,
+  type LucideIcon,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { IconTile } from "@/components/ui/icon-tile";
 import { VoxLogo } from "@/components/vox-logo";
+import devrevLogo from "@/assets/brands/devrev.svg";
+import gmailLogo from "@/assets/brands/gmail.svg";
+import googleCalendarLogo from "@/assets/brands/google-calendar.svg";
+import youtubeLogo from "@/assets/brands/youtube.svg";
 import spotifyLogo from "@/assets/brands/spotify.svg";
 import playstationLogo from "@/assets/brands/playstation.svg";
 import {
+  isProvider,
   moduleInfo,
   nodeFamily,
   portSide,
   type SetupEdge,
   type NodeKind,
+  type ProviderKind,
   type SetupNode,
 } from "./setup-model";
 import { subscribeCanvasEdge } from "./canvas-activity";
@@ -38,9 +45,18 @@ const icons = {
   database: Database,
   timeline: CalendarDays,
   pulse: Activity,
-  google_calendar: CalendarDays,
-  gmail: Mail,
-  devrev: BriefcaseBusiness,
+};
+
+const providerIcons: Record<ProviderKind, string | LucideIcon> = {
+  spotify: spotifyLogo,
+  playstation: playstationLogo,
+  google_calendar: googleCalendarLogo,
+  gmail: gmailLogo,
+  devrev: devrevLogo,
+  youtube: youtubeLogo,
+  github: GitBranch,
+  steam: Gamepad2,
+  strava: Activity,
 };
 
 const statusText = {
@@ -52,10 +68,19 @@ const statusText = {
 } satisfies Record<NonNullable<SetupNode["data"]["status"]>, string>;
 
 export function ModuleIcon({ kind }: { kind: NodeKind }) {
-  if (kind === "spotify" || kind === "playstation") {
+  if (isProvider(kind)) {
+    const Icon = providerIcons[kind];
     return (
       <IconTile>
-        <img alt="" src={kind === "spotify" ? spotifyLogo : playstationLogo} />
+        {typeof Icon === "string" ? (
+          <img
+            alt=""
+            className={kind === "devrev" ? "dark:invert" : undefined}
+            src={Icon}
+          />
+        ) : (
+          <Icon />
+        )}
       </IconTile>
     );
   }
@@ -65,9 +90,7 @@ export function ModuleIcon({ kind }: { kind: NodeKind }) {
       ? "routing"
       : kind === "database"
         ? "storage"
-        : kind === "google_calendar" || kind === "gmail" || kind === "devrev"
-          ? "neutral"
-          : kind;
+        : kind;
   return (
     <IconTile tone={tone}>
       <Icon />
