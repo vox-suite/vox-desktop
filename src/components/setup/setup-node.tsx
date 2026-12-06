@@ -12,6 +12,8 @@ import {
   Activity,
   AudioLines,
   CalendarDays,
+  BriefcaseBusiness,
+  Mail,
   Database,
   Route,
 } from "lucide-react";
@@ -36,6 +38,9 @@ const icons = {
   database: Database,
   timeline: CalendarDays,
   pulse: Activity,
+  google_calendar: CalendarDays,
+  gmail: Mail,
+  devrev: BriefcaseBusiness,
 };
 
 const statusText = {
@@ -60,7 +65,9 @@ export function ModuleIcon({ kind }: { kind: NodeKind }) {
       ? "routing"
       : kind === "database"
         ? "storage"
-        : kind;
+        : kind === "google_calendar" || kind === "gmail" || kind === "devrev"
+          ? "neutral"
+          : kind;
   return (
     <IconTile tone={tone}>
       <Icon />
@@ -72,7 +79,8 @@ export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
   const { kind, parents, status } = data;
   const family = nodeFamily[kind];
   const info = moduleInfo[kind];
-  const portPosition = portSide(kind) === "left" ? Position.Left : Position.Right;
+  const portPosition =
+    portSide(kind) === "left" ? Position.Left : Position.Right;
   const subtitle = status
     ? statusText[status]
     : parents.length && family === "module"
@@ -109,7 +117,9 @@ export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
       )}
       <Handle
         type="source"
-        position={portPosition === Position.Left ? Position.Right : Position.Left}
+        position={
+          portPosition === Position.Left ? Position.Right : Position.Left
+        }
         id="passive"
         className="setup-node-passive"
         isConnectable={false}
@@ -130,9 +140,13 @@ export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
 export function SetupWire(props: EdgeProps<SetupEdge>) {
   const [activity, setActivity] = useState<string>();
   const { source, target } = props;
-  useEffect(() => subscribeCanvasEdge(source, target, (id) => {
-    setActivity((current) => current ?? id);
-  }), [source, target]);
+  useEffect(
+    () =>
+      subscribeCanvasEdge(source, target, (id) => {
+        setActivity((current) => current ?? id);
+      }),
+    [source, target],
+  );
 
   const {
     id,
@@ -146,7 +160,9 @@ export function SetupWire(props: EdgeProps<SetupEdge>) {
   } = props;
   const facing =
     sourcePosition !== targetPosition &&
-    (sourcePosition === Position.Right ? sourceX <= targetX : sourceX >= targetX);
+    (sourcePosition === Position.Right
+      ? sourceX <= targetX
+      : sourceX >= targetX);
   const direction = sourceX < targetX ? 1 : -1;
   const turn = 22 * direction;
   const bypass = props.data?.bypassY;

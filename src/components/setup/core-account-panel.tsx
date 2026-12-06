@@ -3,12 +3,13 @@ import { CircleAlert, ExternalLink, Loader2, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { PlaystationNpsso } from "@/components/connected-apps/playstation-npsso";
 import type {
   CoreAccount,
   useCoreConnectorAccounts,
 } from "./core-connector-accounts";
-import { moduleInfo, type ProviderKind } from "./setup-model";
+import { isOAuthProvider, moduleInfo, type ProviderKind } from "./setup-model";
 
 const syncState: Record<CoreAccount["sync_state"], string> = {
   never: "Never synced",
@@ -33,6 +34,7 @@ export function CoreAccountPanel({
   service: ReturnType<typeof useCoreConnectorAccounts>;
 }) {
   const [npsso, setNpsso] = useState("");
+  const [pat, setPat] = useState("");
   const [showLink, setShowLink] = useState(false);
   const {
     data,
@@ -41,13 +43,15 @@ export function CoreAccountPanel({
     message,
     pending,
     reload,
-    startSpotify,
-    cancelSpotify,
+    startOAuth,
+    cancelOAuth,
+    linkDevRev,
     linkPlayStation,
     sync,
   } = service;
   const accounts =
     data?.accounts.filter((account) => account.provider === provider) ?? [];
+  const title = moduleInfo[provider].title;
   const available = !!data?.providers[provider] && !loadError;
   const needsLink = accounts.some(
     (account) => account.sync_error === "reconnect_required",
@@ -85,7 +89,9 @@ export function CoreAccountPanel({
       )}
       {data && !loadError && !available && (
         <p className="text-sm text-muted-foreground">
-          This provider is unavailable on Core.
+          {provider === "playstation"
+            ? "PlayStation setup requires a Sony client configured on the Vox server."
+            : `${title} setup is disabled on the Vox server.`}
         </p>
       )}
       {message && (
@@ -156,30 +162,57 @@ export function CoreAccountPanel({
           </Button>
         </div>
       ))}
-      {provider === "spotify" && pending && (
+      {isOAuthProvider(provider) && pending?.provider === provider && (
         <div className="grid gap-2 rounded-md border p-2">
           <p role="status" className="text-sm text-muted-foreground">
-            Finish linking Spotify in your browser.
+            Finish linking {title} in your browser.
           </p>
           <Button
             variant="outline"
             size="sm"
             disabled={busy}
-            onClick={() => void cancelSpotify()}
+            onClick={() => void cancelOAuth()}
           >
             Cancel setup
           </Button>
         </div>
       )}
-      {provider === "spotify" && !pending && available && (
-        <Button disabled={busy} onClick={() => void startSpotify()}>
+      {isOAuthProvider(provider) && !pending && available && (
+        <Button disabled={busy} onClick={() => void startOAuth(provider)}>
           {needsLink
-            ? "Reconnect Spotify"
+            ? `Reconnect ${title}`
             : accounts.length
-              ? "Link another Spotify account"
-              : "Link Spotify"}{" "}
+              ? `Link another ${title} account`
+              : `Link ${title}`}{" "}
           <ExternalLink aria-hidden />
         </Button>
+      )}
+      {provider === "devrev" && available && (
+        <form
+          className="grid gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (pat.trim())
+              void linkDevRev(pat).then((linked) => {
+                if (linked) setPat("");
+              });
+          }}
+        >
+          <label className="grid gap-1.5 text-xs">
+            DevRev personal access token
+            <Input
+              type="password"
+              value={pat}
+              onChange={(event) => setPat(event.target.value)}
+              autoComplete="off"
+              maxLength={8192}
+              required
+            />
+          </label>
+          <Button type="submit" disabled={busy || !pat.trim()}>
+            {accounts.length ? "Update DevRev token" : "Link DevRev"}
+          </Button>
+        </form>
       )}
       {provider === "playstation" &&
         available &&

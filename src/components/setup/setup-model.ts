@@ -1,6 +1,22 @@
 import type { Edge, Node, XYPosition } from "@xyflow/react";
 
-export const providers = ["spotify", "playstation"] as const;
+export const providers = [
+  "spotify",
+  "playstation",
+  "google_calendar",
+  "gmail",
+  "devrev",
+] as const;
+export const oauthProviders = ["spotify", "google_calendar", "gmail"] as const;
+export type OAuthProvider = (typeof oauthProviders)[number];
+
+export function isOAuthProvider(provider: unknown): provider is OAuthProvider {
+  return oauthProviders.some((kind) => kind === provider);
+}
+
+export function isProvider(kind: string): kind is ProviderKind {
+  return providers.some((provider) => provider === kind);
+}
 export const views = ["timeline", "pulse"] as const;
 export type ProviderKind = (typeof providers)[number];
 export type ViewKind = (typeof views)[number];
@@ -20,6 +36,9 @@ export const nodeFamily = {
   database: "core",
   spotify: "app",
   playstation: "app",
+  google_calendar: "app",
+  gmail: "app",
+  devrev: "app",
   timeline: "module",
   pulse: "module",
 } as const satisfies Record<NodeKind, "core" | "app" | "module">;
@@ -48,7 +67,8 @@ export const moduleInfo = {
   agent: {
     title: "Vox Agent",
     subtitle: "Assistant",
-    detail: "Agent tool calls will appear here when the orchestrator is connected.",
+    detail:
+      "Agent tool calls will appear here when the orchestrator is connected.",
   },
   orchestrator: {
     title: "Orchestrator",
@@ -71,6 +91,23 @@ export const moduleInfo = {
     subtitle: "Console activity",
     detail:
       "Per-title playtime, play count, and the first and last played times when reported.",
+  },
+  google_calendar: {
+    title: "Google Calendar",
+    subtitle: "Calendar events",
+    detail:
+      "Sync event titles, timing, status, and location from your primary calendar.",
+  },
+  gmail: {
+    title: "Gmail",
+    subtitle: "Message metadata",
+    detail: "Sync recent subjects, sender, timestamps, and labels.",
+  },
+  devrev: {
+    title: "DevRev",
+    subtitle: "Assigned work",
+    detail:
+      "Sync identifiers, work types, and timestamps for items assigned to you.",
   },
   timeline: {
     title: "Timeline",
@@ -106,6 +143,24 @@ export const sourceFields = {
       "play_count",
     ],
   },
+  google_calendar: {
+    resource: "events",
+    dates: ["start_at", "end_at"],
+    numbers: [] as string[],
+    outputs: ["title", "start_at", "end_at", "status"],
+  },
+  gmail: {
+    resource: "messages",
+    dates: ["received_at"],
+    numbers: [] as string[],
+    outputs: ["title", "received_at", "sender", "labels"],
+  },
+  devrev: {
+    resource: "assigned_work",
+    dates: ["modified_at", "created_at"],
+    numbers: [] as string[],
+    outputs: ["title", "modified_at", "created_at", "kind"],
+  },
 } satisfies Record<
   ProviderKind,
   { resource: string; dates: string[]; numbers: string[]; outputs: string[] }
@@ -122,6 +177,11 @@ export const fieldNames: Record<string, string> = {
   play_duration_seconds: "Total playtime (seconds)",
   play_count: "Play count",
   count: "Count records",
+  start_at: "Starts at",
+  end_at: "Ends at",
+  received_at: "Received at",
+  modified_at: "Modified at",
+  created_at: "Created at",
 };
 
 export type Recipe = {
@@ -173,7 +233,10 @@ export function layoutNodes(
     makeNode("orchestrator", { x: coreX, y: -rowStep / 2 }),
     makeNode("database", { x: coreX, y: rowStep / 2 }),
     ...connectors.map((kind, index) =>
-      makeNode(kind, { x: coreX + bankStep, y: bankY(index, connectors.length) }),
+      makeNode(kind, {
+        x: coreX + bankStep,
+        y: bankY(index, connectors.length),
+      }),
     ),
     ...destinations.map((kind, index) =>
       makeNode(
@@ -204,7 +267,11 @@ export function graphEdges(
     const left = Math.min(sourceX, targetX);
     const right = Math.max(sourceX, targetX);
     const sourceSide =
-      sourceX === targetX ? portSide(from) : sourceX < targetX ? "right" : "left";
+      sourceX === targetX
+        ? portSide(from)
+        : sourceX < targetX
+          ? "right"
+          : "left";
     const targetSide =
       sourceX === targetX ? portSide(to) : sourceX < targetX ? "left" : "right";
     const between = nodes.filter(
@@ -213,8 +280,12 @@ export function graphEdges(
     const goBelow = (source?.y ?? 0) + (target?.y ?? 0) >= 0;
     const bypassY = between.length
       ? goBelow
-        ? Math.max(...between.map(({ position }) => position.y)) + tileHeight / 2 + 24
-        : Math.min(...between.map(({ position }) => position.y)) - tileHeight / 2 - 24
+        ? Math.max(...between.map(({ position }) => position.y)) +
+          tileHeight / 2 +
+          24
+        : Math.min(...between.map(({ position }) => position.y)) -
+          tileHeight / 2 -
+          24
       : undefined;
 
     return {
@@ -232,20 +303,22 @@ export function graphEdges(
     };
   };
   const edges = providers
-    .filter((provider) => byKind.has(provider) && linkedProviders.includes(provider))
-    .map((provider) => wire(provider, "database", "Connector stores records in the database", "storage"));
+    .filter(
+      (provider) => byKind.has(provider) && linkedProviders.includes(provider),
+    )
+    .map((provider) =>
+      wire(
+        provider,
+        "database",
+        "Connector stores records in the database",
+        "storage",
+      ),
+    );
   for (const view of views) {
     if (!byKind.has(view)) continue;
     for (const provider of viewParents(view, recipes)) {
       if (!byKind.has(provider)) continue;
-      edges.push(
-        wire(
-          provider,
-          view,
-          "Saved recipe configuration",
-          "mapping",
-        ),
-      );
+      edges.push(wire(provider, view, "Saved recipe configuration", "mapping"));
     }
   }
   return edges;

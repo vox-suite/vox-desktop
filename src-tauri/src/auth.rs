@@ -56,6 +56,32 @@ struct SupabaseTokenResponse {
     user: Option<SupabaseUser>,
 }
 
+fn refresh_requires_sign_in(code: &str) -> bool {
+    matches!(
+        code,
+        "refresh_token_not_found"
+            | "refresh_token_already_used"
+            | "session_expired"
+            | "session_not_found"
+            | "invalid_grant"
+    )
+}
+
+#[cfg(test)]
+mod refresh_tests {
+    use super::refresh_requires_sign_in;
+
+    #[test]
+    fn only_terminal_refresh_errors_require_a_new_sign_in() {
+        assert!(refresh_requires_sign_in("refresh_token_not_found"));
+        assert!(refresh_requires_sign_in("refresh_token_already_used"));
+        assert!(refresh_requires_sign_in("session_expired"));
+        assert!(!refresh_requires_sign_in("over_request_rate_limit"));
+        assert!(!refresh_requires_sign_in("request_timeout"));
+        assert!(!refresh_requires_sign_in(""));
+    }
+}
+
 #[derive(Deserialize)]
 struct SupabaseUser {
     id: String,
@@ -166,6 +192,7 @@ struct PendingOauth {
 pub struct AuthManager {
     config: PublicConfig,
     session: Mutex<Option<StoredSession>>,
+    reauth_required: AtomicBool,
     oauth_in_progress: AtomicBool,
     pending_oauth: Mutex<Option<PendingOauth>>,
     /// Serializes callback handling so duplicate macOS Opened/on_open_url events
@@ -188,6 +215,7 @@ impl AuthManager {
         Ok(Self {
             config,
             session: Mutex::new(session),
+            reauth_required: AtomicBool::new(false),
             oauth_in_progress: AtomicBool::new(false),
             pending_oauth: Mutex::new(None),
             oauth_finish: tokio::sync::Mutex::new(()),
@@ -197,8 +225,7 @@ impl AuthManager {
     }
 
     pub fn state(&self) -> AuthState {
-        self.pull_session_from_store();
-        let session = self.session.lock().ok().and_then(|guard| guard.clone());
+        let session = self.current_session();
         let (user_name, avatar_url) = session
             .as_ref()
             .map(|s| {
@@ -237,7 +264,13 @@ impl AuthManager {
 
     pub fn current_session(&self) -> Option<StoredSession> {
         self.pull_session_from_store();
-        self.session.lock().ok().and_then(|guard| guard.clone())
+        self.session.lock().ok().and_then(|guard| {
+            if self.reauth_required.load(Ordering::Relaxed) {
+                None
+            } else {
+                guard.clone()
+            }
+        })
     }
 
     fn pull_session_from_store(&self) {
@@ -487,6 +520,24 @@ impl AuthManager {
         }
     }
 
+    fn require_new_sign_in(&self, rejected: &StoredSession) {
+        let Ok(current) = self.session.lock() else {
+            return;
+        };
+        if !current
+            .as_ref()
+            .is_some_and(|session| session.refresh_token == rejected.refresh_token)
+        {
+            return;
+        }
+        self.reauth_required.store(true, Ordering::Relaxed);
+        drop(current);
+        let handle = self.app.lock().ok().and_then(|guard| guard.clone());
+        if let Some(handle) = handle {
+            let _ = handle.emit("auth-state", self.state());
+        }
+    }
+
     pub fn sign_out(&self) -> Result<AuthState, String> {
         if let Some(session) = self.current_session() {
             crate::device_cache::clear_user(&session.user_id);
@@ -608,7 +659,29 @@ impl AuthManager {
             .await
             .map_err(|e| format!("session refresh failed: {e}"))?;
         if !response.status().is_success() {
-            return Err(format!("session refresh rejected: {}", response.status()));
+            let status = response.status();
+            if self.config.supabase_auth && status.is_client_error() {
+                let invalid_header = response
+                    .headers()
+                    .get("x-sb-error-code")
+                    .and_then(|value| value.to_str().ok())
+                    .is_some_and(refresh_requires_sign_in);
+                let invalid_body = !invalid_header
+                    && response
+                        .json::<serde_json::Value>()
+                        .await
+                        .ok()
+                        .is_some_and(|body| {
+                            ["code", "error_code", "error"].iter().any(|key| {
+                                body[*key].as_str().is_some_and(refresh_requires_sign_in)
+                            })
+                        });
+                if invalid_header || invalid_body {
+                    self.require_new_sign_in(&session);
+                    return Err("Your session expired. Sign in again.".into());
+                }
+            }
+            return Err(format!("session refresh rejected: {status}"));
         }
         let tokens = response
             .json::<SupabaseTokenResponse>()
@@ -683,6 +756,7 @@ impl AuthManager {
         save_session(&session)?;
         if let Ok(mut guard) = self.session.lock() {
             *guard = Some(session);
+            self.reauth_required.store(false, Ordering::Relaxed);
         }
         Ok(self.state())
     }

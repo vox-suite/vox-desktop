@@ -81,6 +81,7 @@ import {
   loadDraft,
   layoutNodes,
   moduleInfo,
+  isProvider,
   nodeFamily,
   providers,
   saveDraft,
@@ -126,7 +127,7 @@ function connectorStatus(
   kind: NodeKind,
   snapshot: ReturnType<typeof useCoreConnectorAccounts>["data"],
 ): SetupNode["data"]["status"] {
-  if (!snapshot || (kind !== "spotify" && kind !== "playstation")) return;
+  if (!snapshot || !isProvider(kind)) return;
   const matches = snapshot.accounts.filter((account) => account.provider === kind);
   if (matches.some((account) => account.sync_state === "running")) return "syncing";
   if (matches.some((account) => account.sync_state === "failed")) return "failed";
@@ -1063,6 +1064,7 @@ function ModuleDetails({
             <AccordionTrigger>Recipes</AccordionTrigger>
             <AccordionContent>
               <RecipeEditor
+                key={kind}
                 available={available}
                 destination={kind as ViewKind}
                 recipes={recipes.filter(

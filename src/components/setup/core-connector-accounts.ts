@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import { platform } from "@/platform";
-import type { ProviderKind } from "./setup-model";
+import {
+  isOAuthProvider,
+  moduleInfo,
+  type OAuthProvider,
+  type ProviderKind,
+} from "./setup-model";
 import { publishCanvasActivity } from "./canvas-activity";
 
 export type CoreAccount = {
@@ -17,6 +22,8 @@ export type CoreAccount = {
   last_record_change_id?: string | null;
   last_record_change_at?: string | null;
 };
+
+type PendingLink = { provider: OAuthProvider; id: string };
 
 type AccountIndex = {
   providers: Record<ProviderKind, boolean>;
@@ -59,9 +66,15 @@ function requestMessage(error: unknown) {
 
 export function useCoreConnectorAccounts(accountId: string) {
   const key = `vox.spotify-link.v1:${accountId}`;
-  const [pending, setPending] = useState<string | null>(() => {
+  const [pending, setPending] = useState<PendingLink | null>(() => {
     try {
-      return localStorage.getItem(key);
+      const raw = localStorage.getItem(key);
+      if (!raw) return null;
+      if (/^[0-9a-f-]{36}$/i.test(raw)) return { provider: "spotify", id: raw };
+      const saved = JSON.parse(raw);
+      return isOAuthProvider(saved?.provider) && typeof saved?.id === "string"
+        ? saved
+        : null;
     } catch {
       return null;
     }
@@ -95,10 +108,10 @@ export function useCoreConnectorAccounts(accountId: string) {
   }, []);
 
   const savePending = useCallback(
-    (setup: string | null) => {
+    (setup: PendingLink | null) => {
       setPending(setup);
       try {
-        if (setup) localStorage.setItem(key, setup);
+        if (setup) localStorage.setItem(key, JSON.stringify(setup));
         else localStorage.removeItem(key);
       } catch {
         // The active canvas can still track a setup for this session.
@@ -116,7 +129,10 @@ export function useCoreConnectorAccounts(accountId: string) {
     let receivedStatus = false;
     const live = platform().live;
     const unsubscribe = live.subscribe((event) => {
-      if (event.type === "canvas_stream" && typeof event.connected === "boolean") {
+      if (
+        event.type === "canvas_stream" &&
+        typeof event.connected === "boolean"
+      ) {
         receivedStatus = true;
         setLiveConnected(event.connected);
         if (event.connected) void reload();
@@ -125,9 +141,12 @@ export function useCoreConnectorAccounts(accountId: string) {
         else publishCanvasActivity(event);
       }
     });
-    void live.canvasConnected?.().then((connected) => {
-      if (active && !receivedStatus) setLiveConnected(connected);
-    }).catch(() => {});
+    void live
+      .canvasConnected?.()
+      .then((connected) => {
+        if (active && !receivedStatus) setLiveConnected(connected);
+      })
+      .catch(() => {});
     return () => {
       active = false;
       unsubscribe();
@@ -156,15 +175,15 @@ export function useCoreConnectorAccounts(accountId: string) {
         if (pending) {
           const state = await request<{ status: string }>(
             "GET",
-            `/spotify/setup/${pending}`,
+            `/${pending.provider}/setup/${pending.id}`,
           );
           if (!active) return;
           if (state.status !== "pending" && state.status !== "exchanging") {
             savePending(null);
             setMessage(
               state.status === "authorized"
-                ? "Spotify connected."
-                : "Spotify setup ended. Start again to connect.",
+                ? `${moduleInfo[pending.provider].title} connected.`
+                : "Setup ended. Start again to connect.",
             );
           }
         }
@@ -172,21 +191,33 @@ export function useCoreConnectorAccounts(accountId: string) {
       } catch (error) {
         if (active && pending && statusCode(error) === "404") {
           savePending(null);
-          setMessage("Spotify setup expired. Start again to connect.");
+          setMessage("Setup expired. Start again to connect.");
         }
       } finally {
         checking = false;
       }
     };
-    const timer = window.setInterval(() => void poll(), pending || hasRunningSync ? 2000 : 5000);
-    const onFocus = () => { if (pending) void poll(); };
+    const timer = window.setInterval(
+      () => void poll(),
+      pending || hasRunningSync ? 2000 : 5000,
+    );
+    const onFocus = () => {
+      if (pending) void poll();
+    };
     window.addEventListener("focus", onFocus);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [pending, hasLinkedAccount, hasRunningSync, liveConnected, reload, savePending]);
+  }, [
+    pending,
+    hasLinkedAccount,
+    hasRunningSync,
+    liveConnected,
+    reload,
+    savePending,
+  ]);
 
   async function run(operation: () => Promise<void>) {
     if (busyRef.current) return false;
@@ -213,28 +244,33 @@ export function useCoreConnectorAccounts(accountId: string) {
     busy,
     pending,
     reload,
-    startSpotify: () =>
+    startOAuth: (provider: OAuthProvider) =>
       run(async () => {
         const browser = platform().browser;
         if (!browser) throw new Error("Browser unavailable");
         const setup = await request<{ id: string; url: string }>(
           "POST",
-          "/spotify/start",
+          `/${provider}/start`,
         );
-        savePending(setup.id);
+        savePending({ id: setup.id, provider });
         await browser.openExternal(setup.url);
       }),
-    cancelSpotify: () =>
+    cancelOAuth: () =>
       run(async () => {
         if (!pending) return;
-        await request("DELETE", `/spotify/setup/${pending}`);
+        await request("DELETE", `/${pending.provider}/setup/${pending.id}`);
         savePending(null);
-        setMessage("Spotify setup cancelled.");
+        setMessage("Setup cancelled.");
       }),
     linkPlayStation: (npsso: string) =>
       run(async () => {
         await request("POST", "/playstation/link", { npsso });
         setMessage("PlayStation connected.");
+      }),
+    linkDevRev: (pat: string) =>
+      run(async () => {
+        await request("POST", "/devrev/link", { pat });
+        setMessage("DevRev connected.");
       }),
     sync: (instance: string) =>
       run(async () => {

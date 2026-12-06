@@ -610,6 +610,171 @@
   padding-inline: 2px;
 }
 
+.recipe-form,
+.recipe-saved {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--vox-surface-raised);
+}
+
+.recipe-saved {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 3px;
+  padding: 9px;
+}
+
+.recipe-saved-copy {
+  display: grid;
+  gap: 5px;
+  overflow-wrap: break-word;
+}
+
+.recipe-saved-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+}
+
+.recipe-saved-route > svg {
+  inline-size: 11px;
+  block-size: 11px;
+  color: var(--canvas-wire-mapping);
+}
+
+.recipe-form {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+}
+
+.recipe-diagram {
+  display: grid;
+  gap: 7px;
+}
+
+.recipe-mapping-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr);
+  align-items: center;
+}
+
+.recipe-endpoint {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  align-self: stretch;
+  gap: 3px;
+  padding: 9px;
+  border: 1px solid color-mix(in oklab, var(--recipe-endpoint-accent) 30%, var(--border));
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--recipe-endpoint-accent) 8%, var(--vox-surface));
+}
+
+.recipe-endpoint[data-endpoint="source"] {
+  --recipe-endpoint-accent: var(--vox-teal);
+}
+
+.recipe-endpoint[data-endpoint="destination"] {
+  --recipe-endpoint-accent: var(--vox-violet);
+}
+
+.recipe-endpoint [data-slot="icon-tile"] {
+  margin-block-end: 2px;
+  inline-size: 26px;
+  block-size: 26px;
+}
+
+.recipe-endpoint-name {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.recipe-resource {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.recipe-wire {
+  display: grid;
+  place-items: center;
+  color: var(--canvas-wire-mapping);
+}
+
+.recipe-wire svg {
+  inline-size: 17px;
+  block-size: 17px;
+}
+
+.recipe-field,
+.recipe-choices label {
+  display: flex;
+  align-items: center;
+  min-block-size: 30px;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--vox-surface);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.recipe-field[data-target] {
+  align-self: stretch;
+  border-inline-start-color: var(--canvas-wire-mapping);
+}
+
+.recipe-choices {
+  display: grid;
+  min-inline-size: 0;
+  gap: 4px;
+}
+
+.recipe-choices legend {
+  margin-block-end: 5px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.recipe-choices label {
+  gap: 5px;
+  cursor: pointer;
+}
+
+.recipe-choices input {
+  flex: none;
+  accent-color: var(--vox-teal);
+}
+
+.recipe-choices label:has(:checked) {
+  border-color: color-mix(in oklab, var(--vox-teal) 62%, var(--border));
+}
+
+.recipe-choices label:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.recipe-saved-route [data-slot="icon-tile"],
+.recipe-choices [data-slot="icon-tile"] {
+  inline-size: 20px;
+  block-size: 20px;
+  flex: none;
+}
+
+.recipe-saved-route [data-slot="icon-tile"] img,
+.recipe-choices [data-slot="icon-tile"] img {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
 .setup-account-record {
   padding: 11px 0;
   border-block-start: 1px solid var(--border);
