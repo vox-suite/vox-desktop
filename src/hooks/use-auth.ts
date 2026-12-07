@@ -20,7 +20,6 @@ export function useAuth() {
   const [authLoading, setAuthLoading] = useState(true);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
-  const [phoneJustLinked, setPhoneJustLinked] = useState(false);
 
   useEffect(() => {
     void api.centerWindow().catch(() => undefined);
@@ -133,7 +132,6 @@ export function useAuth() {
     try {
       const next = await api.linkPhone(phoneNumber);
       setAuth(next);
-      setPhoneJustLinked(true);
     } catch (err) {
       setAuthError(invokeErrorMessage(err));
     } finally {
@@ -141,24 +139,13 @@ export function useAuth() {
     }
   }
 
-  async function startPhoneVerification() {
-    return api.startPhoneVerification();
-  }
-
-  async function confirmPhoneVerification(code: string) {
-    setAuth(await api.confirmPhoneVerification(code));
-  }
-
   return {
     auth,
     authLoading,
     authBusy,
     authError,
-    phoneJustLinked,
     googleSignIn,
     signOut,
     linkPhone,
-    startPhoneVerification,
-    confirmPhoneVerification,
   };
 }

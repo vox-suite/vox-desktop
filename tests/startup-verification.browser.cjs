@@ -28,28 +28,15 @@ const {
       "http://127.0.0.1:1421/screenshots.html?screen=verification",
     );
     await expect(
-      page.getByRole("heading", { name: "Verify your number" }),
+      page.getByRole("button", { name: "Home", exact: true }),
     ).toBeVisible();
-    const map = page.locator(".vox-map-host");
-    await expect(map.locator("canvas")).toBeAttached();
-    const original = await map.locator("canvas").elementHandle();
-    await expect(map).toHaveAttribute("data-ready", "false");
-    await expect(map.locator("canvas")).toHaveCSS("visibility", "hidden");
-    await page
-      .getByRole("button", { name: "Verify later", exact: true })
-      .click();
     await expect(
       page.getByRole("heading", { name: "Verify your number" }),
     ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Home", exact: true }),
-    ).toBeVisible();
-    if (
-      !(await original.evaluate(
-        (el) => el === document.querySelector(".vox-map-host canvas"),
-      ))
-    )
-      throw Error("Map remounted across verification");
+    const map = page.locator(".vox-map-host");
+    await expect(map.locator("canvas")).toBeAttached();
+    await expect(map).toHaveAttribute("data-ready", "false");
+    await expect(map.locator("canvas")).toHaveCSS("visibility", "hidden");
     const color = await map.evaluate(
       (el) => getComputedStyle(el).backgroundColor,
     );
@@ -60,7 +47,7 @@ const {
     await expect(map.locator("canvas")).toHaveCSS("visibility", "visible");
     expect(errors).toEqual([]);
     console.log(
-      "PASS: verification preserves map instance; light loading host stays themed; canvas appears after themed render",
+      "PASS: unverified accounts open Home directly; the map reveals after themed render",
     );
   } finally {
     await browser.close();

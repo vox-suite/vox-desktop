@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { HomeShell } from "@/components/home-shell";
 import { PhoneEntryScreen } from "@/components/phone-entry-screen";
-import { PhoneVerifyScreen } from "@/components/phone-verify-screen";
 import { useDesktopControl } from "@/hooks/use-desktop-control";
 import { desktopStore } from "@/features/desktop-control/store";
 import { SignInScreen } from "@/components/sign-in-screen";
@@ -22,7 +21,6 @@ export default function App({
   const context = useDesktopControl(auth.auth.signed_in);
   const activeTab = context.page;
   const setActiveTab = desktopStore.navigate.bind(desktopStore);
-  const [verifySkippedFor, setVerifySkippedFor] = useState<string | null>(null);
 
   const {
     auth: authState,
@@ -32,9 +30,6 @@ export default function App({
     googleSignIn,
     signOut,
     linkPhone,
-    phoneJustLinked,
-    startPhoneVerification,
-    confirmPhoneVerification,
   } = auth;
   const {
     callState,
@@ -113,50 +108,31 @@ export default function App({
     );
   }
 
-  const showVerification =
-    requiresPhone && !authState.phone_verified && verifySkippedFor !== authState.user_id;
-
   return (
     <main
       className="relative h-full w-full overflow-hidden bg-background"
       tabIndex={0}
     >
-      <div
-        className="h-full"
-        inert={showVerification}
-        aria-hidden={showVerification || undefined}
-      >
-        <HomeShell
-          activeTab={activeTab}
-          showWorkspaceFeatures={showWorkspaceFeatures}
-          onTabChange={setActiveTab}
-          accountId={authState.user_id ?? ""}
-          accountLabel={authState.email ?? authState.user_id ?? "Signed in"}
-          userName={
-            authState.user_name ??
-            (authState.email ? authState.email.replace(/@.*/, "") : "User")
-          }
-          avatarUrl={authState.avatar_url ?? null}
-          onSignOut={() => void signOut()}
-          isActive={isActive}
-          voxSpeaking={isVoxSpeaking}
-          micLevel={micLevel}
-          callState={callState}
-          callError={callError}
-          onToggleCall={() => void toggleCall()}
-          collections={[]}
-        />
-      </div>
-      {showVerification && (
-        <div className="absolute inset-0 z-50">
-          <PhoneVerifyScreen
-            autoSend={phoneJustLinked}
-            onSend={startPhoneVerification}
-            onConfirm={confirmPhoneVerification}
-            onSkip={() => setVerifySkippedFor(authState.user_id)}
-          />
-        </div>
-      )}
+      <HomeShell
+        activeTab={activeTab}
+        showWorkspaceFeatures={showWorkspaceFeatures}
+        onTabChange={setActiveTab}
+        accountId={authState.user_id ?? ""}
+        accountLabel={authState.email ?? authState.user_id ?? "Signed in"}
+        userName={
+          authState.user_name ??
+          (authState.email ? authState.email.replace(/@.*/, "") : "User")
+        }
+        avatarUrl={authState.avatar_url ?? null}
+        onSignOut={() => void signOut()}
+        isActive={isActive}
+        voxSpeaking={isVoxSpeaking}
+        micLevel={micLevel}
+        callState={callState}
+        callError={callError}
+        onToggleCall={() => void toggleCall()}
+        collections={[]}
+      />
     </main>
   );
 }
