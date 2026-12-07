@@ -1,6 +1,9 @@
 import {
+  Activity,
+  Boxes,
   CalendarDays,
   Gamepad2,
+  GitBranch,
   Lightbulb,
   Mail,
   MapPin,
@@ -8,6 +11,7 @@ import {
   Plug,
   Youtube,
 } from "lucide-react";
+import devrevLogo from "@/assets/brands/devrev.svg";
 import googleCalendarLogo from "@/assets/brands/google-calendar.svg";
 import gmailLogo from "@/assets/brands/gmail.svg";
 import playstationLogo from "@/assets/brands/playstation.svg";
@@ -21,6 +25,15 @@ import type { BrandConfig, Connector } from "./types";
 import { brandToken, token } from "@/lib/theme";
 
 export const BRANDS: Record<string, BrandConfig> = {
+  devrev: {
+    icon: Boxes,
+    logo: devrevLogo,
+    bare: true,
+    color: token("slate"),
+    tagline: "Assigned work",
+  },
+  github: { icon: GitBranch, color: token("slate"), tagline: "Commits and pull requests" },
+  strava: { icon: Activity, color: token("orange"), tagline: "Workout activity" },
   gmail: {
     icon: Mail,
     logo: gmailLogo,

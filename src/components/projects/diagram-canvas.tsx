@@ -67,7 +67,7 @@ function Scene({ data }: NodeProps<Node<SceneData>>) {
     const style = document.createElement("style");
     style.textContent =
       data.rendered.css +
-      ":host{--canvas:var(--vox-surface-raised);--panel:var(--vox-surface-raised);--mask:var(--vox-surface-raised);background:transparent;display:block}svg{background:transparent!important;display:block;width:100%;height:100%;font-family:'Geist Mono',monospace}svg [data-node-id]{cursor:pointer}svg [data-node-id]:focus{outline:2px solid var(--vox-cyan);outline-offset:3px}svg [data-edge-from]{cursor:pointer}svg [data-edge-from]:focus{outline:1px solid var(--vox-mint)}";
+      ":host{--canvas:var(--vox-surface-raised);--panel:var(--vox-surface-raised);--mask:var(--vox-surface-raised);background:transparent;display:block}svg{background:transparent!important;display:block;width:100%;height:100%;font-family:var(--font-mono)}svg [data-node-id]{cursor:pointer}svg [data-node-id]:focus{outline:2px solid var(--vox-cyan);outline-offset:3px}svg [data-edge-from]{cursor:pointer}svg [data-edge-from]:focus{outline:1px solid var(--vox-mint)}";
     root.replaceChildren(style);
     const template = document.createElement("template");
     template.innerHTML = svg;
@@ -196,7 +196,7 @@ function PinnedLegend({ rendered }: { rendered: RenderedDiagram }) {
     const style = document.createElement("style");
     style.textContent =
       rendered.css +
-      ":host{--canvas:transparent;--panel:transparent;--mask:transparent;background:transparent}svg{background:transparent!important;display:block;width:100%;height:auto;font-family:'Geist Mono',monospace}";
+      ":host{--canvas:transparent;--panel:transparent;--mask:transparent;background:transparent}svg{background:transparent!important;display:block;width:100%;height:auto;font-family:var(--font-mono)}";
     root.append(style, svg);
     element.hidden = false;
     const bounds = legend.getBBox();

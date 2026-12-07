@@ -60,7 +60,11 @@ import {
   type SidebarVoiceProps,
 } from "./sidebar-voice-controls";
 import { ResizeHandle } from "./resize-handle";
-import { connectionsTitle, type ShellTab } from "./shell-tabs";
+import {
+  connectionsTitle,
+  isShellTabAvailable,
+  type ShellTab,
+} from "./shell-tabs";
 
 const CONTROLS = [
   { title: "Close", color: "bg-destructive", action: windowControls.close },
@@ -307,11 +311,8 @@ export function AppSidebar({
           )}
           <SidebarGroupContent>
             <SidebarMenu className="gap-1">
-              {NAV_ITEMS.filter(
-                (item) =>
-                  showWorkspaceFeatures ||
-                  item.id === "agent" ||
-                  item.id === "connections",
+              {NAV_ITEMS.filter((item) =>
+                isShellTabAvailable(item.id, showWorkspaceFeatures),
               ).map((item) => (
                 <SidebarMenuItem key={item.id}>
                   <SidebarMenuButton

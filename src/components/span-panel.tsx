@@ -29,7 +29,7 @@ export function SpanPanel({
         className="z-30 isolate w-full gap-0 overflow-visible border-line bg-modal sm:max-w-lg [&_[data-slot=sheet-close]]:top-6"
       >
         <PanelEdgeBlur selector="[data-span-panel]" edge="left" />
-        <div className="vox-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {span ? (
             <PanelBody
               key={span.id}

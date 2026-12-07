@@ -61,7 +61,7 @@ body[data-screen="home"] .vox-location-card__eyebrow::after {
   border-bottom: 1px solid var(--vox-border);
 }
 .capture-range > span {
-  font: 10px monospace;
+  font: 10px var(--font-mono);
   letter-spacing: 1.2px;
   color: var(--vox-text-muted);
   margin-right: 8px;

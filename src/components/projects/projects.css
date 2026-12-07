@@ -430,7 +430,7 @@
     var(--vox-surface-accent)
   );
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--node-color) 12%, transparent);
-  font-family: "Geist Mono", monospace;
+  font-family: var(--font-mono);
   color: var(--vox-text);
 }
 .project-architecture-node.is-selected {
@@ -497,7 +497,7 @@
   left: 14px;
   padding: 3px 6px;
   background: var(--vox-surface-raised);
-  font-family: "Geist Mono", monospace;
+  font-family: var(--font-mono);
   color: var(--vox-text-muted);
   font-size: 9px;
 }
@@ -509,7 +509,7 @@
   border-radius: 3px;
   background: color-mix(in srgb, var(--vox-panel) 94.9%, transparent);
   color: var(--vox-text-muted);
-  font-family: "Geist Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 9px;
   max-width: 210px;
   white-space: nowrap;
@@ -528,7 +528,7 @@
   padding: 12px 20px;
   border-top: 1px solid var(--vox-border);
   background: var(--vox-surface-raised);
-  font-family: "Geist Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 10px;
   color: var(--vox-text-muted);
 }
@@ -1079,7 +1079,6 @@
 .project-agent-response {
   max-height: 160px;
   overflow-y: auto;
-  scrollbar-width: thin;
   margin-top: 4px;
   font-size: 9px;
   line-height: 1.65;

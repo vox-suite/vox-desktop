@@ -162,8 +162,7 @@ export function PulseHeart({ speed = 1 }: { speed?: number }) {
       viewBox="0 0 560 570"
       role="img"
       aria-label="A wireframe heart with a heartbeat line through it and metrics for music, gaming, spending, activity and sleep"
-      className="w-full"
-      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+      className="w-full font-mono"
     >
       <ellipse
         cx={fx}
@@ -258,7 +257,7 @@ export function PulseHeart({ speed = 1 }: { speed?: number }) {
                 y={c.ly - 8}
 
                 fontSize="11"
-                fontFamily="Inter, sans-serif"
+                className="font-sans"
                 fontWeight="500"
                 style={{ fill: LABEL }}
               >

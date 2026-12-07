@@ -43,8 +43,6 @@
   overflow-y: auto;
   min-height: 0;
   padding: 4px 24px 24px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
 }
 .timeline-composer-label {
   display: flex;

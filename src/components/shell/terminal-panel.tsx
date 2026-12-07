@@ -26,7 +26,6 @@ export function TerminalPanel() {
     const t = new Terminal({
       allowTransparency: true,
       cursorBlink: true,
-      fontFamily: "ui-monospace, Menlo, Consolas, monospace",
       fontSize: 13,
     });
     const f = new FitAddon();
@@ -46,6 +45,18 @@ export function TerminalPanel() {
       if (host.current?.offsetParent) f.fit();
     });
     observer.observe(host.current!);
+    const fontFamily = getComputedStyle(host.current!)
+      .getPropertyValue("--font-mono")
+      .trim();
+    // Let xterm measure the loaded font before changing its cell size.
+    void document.fonts.load(`${t.options.fontSize}px ${fontFamily}`).then(
+      () => {
+        if (term.current !== t) return;
+        t.options.fontFamily = fontFamily;
+        if (host.current?.offsetParent) f.fit();
+      },
+      () => {},
+    );
     const unlisten = Promise.all([
       listen<string>("terminal-data", (e) => t.write(decode(e.payload))),
       listen("terminal-exit", () => {
@@ -58,6 +69,7 @@ export function TerminalPanel() {
       data.dispose();
       resize.dispose();
       void unlisten.then((fns) => fns.forEach((fn) => fn()));
+      term.current = null;
       t.dispose();
     };
   }, []);

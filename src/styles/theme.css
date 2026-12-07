@@ -2,11 +2,13 @@
 
 @custom-variant dark (&:is([data-theme="dark"] *));
 
-@theme inline {
+@theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --font-heading: "Space Grotesk", var(--font-sans);
+}
 
+@theme inline {
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -75,14 +77,38 @@
   --shadow-lift: var(--vox-shadow-lift);
 }
 
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size-adjust: from-font;
+  }
+
+  :where(h1, h2, h3, h4, h5, h6, [role="heading"], [data-slot="card-title"]) {
+    font-family: var(--font-heading);
+  }
+
+  :where(code, kbd, samp, pre) {
+    font-family: var(--font-mono);
+  }
+}
+
 /* Elevation follows the theme: deep in dark, soft in light */
 :root {
+  --vox-content-gutter: 8px;
+  --vox-scrollbar-size: 4px;
+  --vox-scrollbar-thumb: color-mix(in srgb, var(--vox-slate) 44%, transparent);
+  --vox-scrollbar-thumb-hover: color-mix(
+    in srgb,
+    var(--vox-scrollbar-thumb) 80%,
+    var(--vox-ink)
+  );
   --vox-shadow-float: 0 16px 64px
     color-mix(in srgb, var(--vox-shade) 55%, transparent);
   --vox-shadow-lift: 0 20px 40px -20px
     color-mix(in srgb, var(--vox-shade) 80%, transparent);
 }
 [data-theme="light"] {
+  --vox-scrollbar-thumb: color-mix(in srgb, var(--vox-ink) 50%, transparent);
   --vox-shadow-float: 0 16px 48px
     color-mix(in srgb, var(--vox-shade) 14%, transparent);
   --vox-shadow-lift: 0 20px 40px -24px

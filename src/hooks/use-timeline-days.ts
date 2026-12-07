@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { dayKey, timelineDays } from "@/features/timeline/day-store";
 import type { TimelineDaySummary, TimelineEntry } from "@/features/timeline/api";
 import { platform } from "@/platform";
@@ -41,13 +41,25 @@ export function useTimelineDays(
   const keys = useMemo(() => days.map(dayKey), [days]);
   const signature = `${scope}:${keys[0]}:${keys[keys.length - 1]}:${keys.length}:${prefetch}`;
   const epoch = timelineDays.epoch;
+  const request = `${signature}:${epoch}`;
+  const [failure, setFailure] = useState<{ request: string; message: string }>();
+  const rangeError = failure?.request === request ? failure.message : "";
 
   useEffect(() => {
     if (!enabled) return;
-    if (prefetch) void timelineDays.prefetch(scope, keys);
-    else void timelineDays.loadRange(scope, keys);
+    let active = true;
+    const load = prefetch ? timelineDays.prefetch(scope, keys) : timelineDays.loadRange(scope, keys);
+    void load.then(
+      () => {
+        if (active) setFailure((current) => current?.request === request ? undefined : current);
+      },
+      (error: unknown) => {
+        if (active) setFailure({ request, message: error instanceof Error ? error.message : String(error) });
+      },
+    );
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, signature, epoch]);
+  }, [enabled, request]);
 
   return useMemo(() => {
     void version;
@@ -56,7 +68,7 @@ export function useTimelineDays(
     const entries: TimelineEntry[] = [];
     const frontiers: TimelineFrontier[] = [];
     let loading = false;
-    let error = "";
+    let error = rangeError;
     for (const key of keys) {
       const summary = timelineDays.count(scope, key);
       if (summary) counts.set(key, summary);
@@ -73,10 +85,10 @@ export function useTimelineDays(
         if (last) frontiers.push({ day: key, ms: new Date(last).getTime() });
       }
     }
-    const countsLoading = !timelineDays.hasLoadedCounts(scope, keys[0], keys[keys.length - 1]);
+    const countsLoading = !rangeError && !timelineDays.hasLoadedCounts(scope, keys[0], keys[keys.length - 1]);
     return { counts, entries, frontiers, loading, error, countsLoading };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, signature]);
+  }, [version, signature, rangeError]);
 }
 
 export const loadMoreDay = (scope: string, day: string) => void timelineDays.loadMore(scope, day);

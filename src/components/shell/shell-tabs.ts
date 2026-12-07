@@ -1,3 +1,17 @@
-export type { DesktopPage as ShellTab } from "@/features/desktop-control/types";
+import type { DesktopPage } from "@/features/desktop-control/types";
+
+export type ShellTab = DesktopPage;
 
 export const connectionsTitle = "Connections";
+
+export function isShellTabAvailable(
+  tab: ShellTab,
+  showWorkspaceFeatures: boolean,
+) {
+  return (
+    showWorkspaceFeatures ||
+    tab === "agent" ||
+    tab === "connections" ||
+    tab === "timeline"
+  );
+}

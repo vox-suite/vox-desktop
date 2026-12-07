@@ -148,7 +148,7 @@ function Callout({
           x={ex}
           y={ey - 17}
           fontSize="11"
-          fontFamily="Inter, sans-serif"
+          className="font-sans"
           fontWeight="500"
           style={{ fill: LABEL }}
         >
@@ -185,7 +185,7 @@ function Figure({
       aria-label={label}
       fill="none"
       strokeLinecap="round"
-      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+      className="font-mono"
     >
       {children}
     </svg>
@@ -819,7 +819,7 @@ export function TimelineFigure({ loading = false }: { loading?: boolean }) {
               y={py - 12.6}
               textAnchor="middle"
               fontSize="7.5"
-              fontFamily="Inter, sans-serif"
+              className="font-sans"
               fontWeight="600"
               style={{ fill: token("on-accent") }}
             >
@@ -862,7 +862,7 @@ export function TimelineFigure({ loading = false }: { loading?: boolean }) {
         transform={faceMatrix(P, [-132, 41, top + 6.2], "front")}
         textAnchor="middle"
         fontSize="9"
-        fontFamily="Inter, sans-serif"
+        className="font-sans"
         fontWeight="600"
         style={{ fill: token("sky") }}
       >
@@ -2132,7 +2132,7 @@ export function AgentsFigure({
           return `matrix(0.866 0.5 -0.866 0.5 ${fmt(ox)} ${fmt(oy)})`;
         })()}
         fontSize="5.5"
-        fontFamily="Inter, sans-serif"
+        className="font-sans"
         fontWeight="700"
         letterSpacing="1.6"
         textAnchor="middle"

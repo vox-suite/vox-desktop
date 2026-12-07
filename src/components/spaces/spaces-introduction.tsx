@@ -231,8 +231,7 @@ export function PlanStack({ speed = 1 }: { speed?: number }) {
       viewBox="0 0 560 570"
       role="img"
       aria-label="Exploded view of a plan: vision, web research, context and plan stacked as layers"
-      className="w-full"
-      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+      className="w-full font-mono"
     >
       <defs>
         <marker
@@ -341,7 +340,7 @@ export function PlanStack({ speed = 1 }: { speed?: number }) {
                 y={cy - 45}
 
                 fontSize="11"
-                fontFamily="Inter, sans-serif"
+                className="font-sans"
                 fontWeight="500"
                 style={{ fill: alpha("ink", 90) }}
               >

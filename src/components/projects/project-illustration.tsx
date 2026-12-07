@@ -277,7 +277,7 @@ export function ProjectIllustration() {
         <Module key={m.type} {...m} />
       ))}
       <g
-        fontFamily="Inter, sans-serif"
+        className="font-sans"
         fontSize="10.5"
         style={{ fill: alpha("ink", 90) }}
       >

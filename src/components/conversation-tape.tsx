@@ -30,6 +30,7 @@ export function ConversationTape({
     const el = canvas.current;
     const ctx = el?.getContext("2d");
     if (!el || !ctx) return;
+    const font = `600 7px ${getComputedStyle(el).fontFamily}`;
     const history: { you: number; vox: number }[] = [];
     let vox = 0;
     let raf = 0;
@@ -73,7 +74,7 @@ export function ConversationTape({
       ctx.globalAlpha = 0.35;
       ctx.fillRect(LABEL_W, mid - 0.25, w - LABEL_W, 0.5);
       ctx.globalAlpha = 1;
-      ctx.font = "600 7px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.font = font;
       ctx.textBaseline = "middle";
       ctx.fillStyle = youColor;
       ctx.fillText("YOU", 0, mid - 6);
@@ -116,7 +117,7 @@ export function ConversationTape({
             ? "Listening to you"
             : "Conversation idle"
       }
-      className="block w-full"
+      className="block w-full font-mono"
       style={{ height }}
     />
   );

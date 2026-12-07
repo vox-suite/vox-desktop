@@ -29,7 +29,11 @@ import { AgentPane } from "@/components/shell/agent-pane";
 import { ActivityLogs } from "@/components/activity-logs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
-import { connectionsTitle, type ShellTab } from "@/components/shell/shell-tabs";
+import {
+  connectionsTitle,
+  isShellTabAvailable,
+  type ShellTab,
+} from "@/components/shell/shell-tabs";
 import { UpdatesView } from "@/components/updates-view";
 import { TimelineView } from "@/components/timeline-view";
 import { useMissionMap } from "@/hooks/use-mission-map";
@@ -95,10 +99,9 @@ export function HomeShell({
   onToggleCall: () => void;
   collections: Collection[];
 }) {
-  const activeTab =
-    showWorkspaceFeatures || requestedTab === "connections"
-      ? requestedTab
-      : "agent";
+  const activeTab = isShellTabAvailable(requestedTab, showWorkspaceFeatures)
+    ? requestedTab
+    : "agent";
   const [signOutConfirm, setSignOutConfirm] = useState(false);
   const requestSignOut = () => {
     if (hasUnsavedMeetingNotes(accountId ?? accountLabel))
