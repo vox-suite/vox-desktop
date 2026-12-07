@@ -64,13 +64,94 @@ export type SetupNode = Node<
   },
   "setup"
 >;
-export type WireKind = "storage" | "mapping";
+export type WireKind = "storage" | "invocation";
+export const operationLabels = {
+  read: "Read",
+  write: "Write",
+  delete: "Delete",
+  invoke: "Invoke",
+} as const;
+export type Operation = keyof typeof operationLabels;
+export const operations = Object.keys(operationLabels) as Operation[];
+
+export type PermissionEdge = {
+  id: string;
+  from: NodeKind;
+  to: NodeKind;
+  kind: WireKind;
+  operations: Operation[];
+  purpose: string;
+  resource: string | null;
+  instance_id: string | null;
+};
+
+export type Topology = {
+  coverage: "partial" | "complete";
+  edges: PermissionEdge[];
+};
+
+type ServerEdge = Omit<PermissionEdge, "from" | "to" | "kind" | "operations"> & {
+  from: string;
+  to: string;
+  kind: string;
+  operations: string[];
+};
+
 export type SetupEdge = Edge<{
   from: NodeKind;
   to: NodeKind;
   kind: WireKind;
+  operations: Operation[];
+  rules: PermissionEdge[];
   bypassY?: number;
 }>;
+
+function isNodeKind(value: unknown): value is NodeKind {
+  return typeof value === "string" && Object.hasOwn(nodeFamily, value);
+}
+
+function isServerEdge(value: unknown): value is ServerEdge {
+  if (!value || typeof value !== "object") return false;
+  const edge = value as Record<string, unknown>;
+  return (
+    typeof edge.id === "string" && Boolean(edge.id) &&
+    typeof edge.from === "string" && Boolean(edge.from) &&
+    typeof edge.to === "string" && Boolean(edge.to) &&
+    typeof edge.kind === "string" && Boolean(edge.kind) &&
+    Array.isArray(edge.operations) && edge.operations.length > 0 &&
+    edge.operations.every((operation: unknown) =>
+      typeof operation === "string" && Boolean(operation),
+    ) &&
+    typeof edge.purpose === "string" && Boolean(edge.purpose.trim()) &&
+    (edge.resource === null || typeof edge.resource === "string") &&
+    (edge.instance_id === null || typeof edge.instance_id === "string")
+  );
+}
+
+export function parseTopology(value: unknown): Topology {
+  const topology = value as { coverage?: unknown; edges?: unknown } | null;
+  if ((topology?.coverage !== "partial" && topology?.coverage !== "complete") ||
+    !Array.isArray(topology.edges) || !topology.edges.every(isServerEdge) ||
+    new Set(topology.edges.map(({ id }) => id)).size !== topology.edges.length
+  ) {
+    throw new Error("Invalid Connections topology response");
+  }
+  const edges: PermissionEdge[] = [];
+  let coverage: Topology["coverage"] = topology.coverage;
+  for (const edge of topology.edges) {
+    const { from, to, kind } = edge;
+    const recognized = operations.filter((operation) => edge.operations.includes(operation));
+    if (!isNodeKind(from) || !isNodeKind(to) ||
+      (kind !== "storage" && kind !== "invocation") || !recognized.length
+    ) {
+      coverage = "partial";
+      continue;
+    }
+    if (recognized.length !== edge.operations.length) coverage = "partial";
+    edges.push({ ...edge, from, to, kind, operations: recognized });
+  }
+  return { coverage, edges };
+}
 
 export function portSide(kind: NodeKind) {
   return nodeFamily[kind] === "core" ? "right" : "left";
@@ -80,13 +161,12 @@ export const moduleInfo = {
   agent: {
     title: "Vox Agent",
     subtitle: "Assistant",
-    detail:
-      "Agent tool calls will appear here when the orchestrator is connected.",
+    detail: "Sends authorized tool calls through the Orchestrator.",
   },
   orchestrator: {
     title: "Orchestrator",
     subtitle: "Tool routing",
-    detail: "Connector tool routing is awaiting a runtime integration.",
+    detail: "Dispatches tools within the permissions granted to the Agent.",
   },
   database: {
     title: "Database",
@@ -280,14 +360,6 @@ export type Recipe = {
   value: string;
 };
 
-function viewParents(view: ViewKind, recipes: Recipe[]): ProviderKind[] {
-  return providers.filter((provider) =>
-    recipes.some(
-      (recipe) => recipe.provider === provider && recipe.destination === view,
-    ),
-  );
-}
-
 function makeNode(
   kind: NodeKind,
   position: XYPosition,
@@ -308,7 +380,7 @@ function makeNode(
 
 export function layoutNodes(
   modules: AddableKind[],
-  recipes: Recipe[],
+  permissions: readonly PermissionEdge[],
 ): SetupNode[] {
   const connectors = providers.filter((kind) => modules.includes(kind));
   const destinations = views.filter((kind) => modules.includes(kind));
@@ -329,7 +401,7 @@ export function layoutNodes(
       makeNode(
         kind,
         { x: coreX + bankStep * 2, y: bankY(index, destinations.length) },
-        viewParents(kind, recipes),
+        [...new Set(permissions.filter(({ to }) => to === kind).map(({ from }) => from))],
       ),
     ),
   ];
@@ -337,20 +409,27 @@ export function layoutNodes(
 
 export function graphEdges(
   nodes: SetupNode[],
-  recipes: Recipe[],
-  linkedProviders: readonly ProviderKind[],
+  permissions: readonly PermissionEdge[],
 ): SetupEdge[] {
   const byKind = new Map(nodes.map((node) => [node.data.kind, node.position]));
-  const wire = (
-    from: NodeKind,
-    to: NodeKind,
-    ariaLabel: string,
-    kind: WireKind,
-  ): SetupEdge => {
-    const source = byKind.get(from);
-    const target = byKind.get(to);
-    const sourceX = source?.x ?? 0;
-    const targetX = target?.x ?? 0;
+  const groups = new Map<string, PermissionEdge[]>();
+  for (const rule of permissions) {
+    if (!byKind.has(rule.from) || !byKind.has(rule.to)) continue;
+    const id = `${rule.from}-${rule.to}-${rule.kind}`;
+    const group = groups.get(id);
+    if (group) group.push(rule);
+    else groups.set(id, [rule]);
+  }
+
+  return Array.from(groups, ([id, rules]): SetupEdge => {
+    const { from, to, kind } = rules[0];
+    const granted = operations.filter((operation) =>
+      rules.some((rule) => rule.operations.includes(operation)),
+    );
+    const source = byKind.get(from)!;
+    const target = byKind.get(to)!;
+    const sourceX = source.x;
+    const targetX = target.x;
     const left = Math.min(sourceX, targetX);
     const right = Math.max(sourceX, targetX);
     const sourceSide =
@@ -364,7 +443,7 @@ export function graphEdges(
     const between = nodes.filter(
       ({ position }) => position.x > left && position.x < right,
     );
-    const goBelow = (source?.y ?? 0) + (target?.y ?? 0) >= 0;
+    const goBelow = source.y + target.y >= 0;
     const bypassY = between.length
       ? goBelow
         ? Math.max(...between.map(({ position }) => position.y)) +
@@ -376,39 +455,19 @@ export function graphEdges(
       : undefined;
 
     return {
-      id: `${from}-${to}`,
+      id,
       source: from,
       target: to,
       sourceHandle: sourceSide === portSide(from) ? "port" : "passive",
       targetHandle: targetSide === portSide(to) ? "port" : "passive",
-      ariaLabel,
-      data: { kind, from, to, bypassY },
+      ariaLabel: `${moduleInfo[from].title} to ${moduleInfo[to].title}, ${granted.map((operation) => operationLabels[operation]).join(", ")}`,
+      data: { kind, from, to, operations: granted, rules, bypassY },
       className: `setup-wire-${kind}`,
       type: "setup",
       deletable: false,
       interactionWidth: 18,
     };
-  };
-  const edges = providers
-    .filter(
-      (provider) => byKind.has(provider) && linkedProviders.includes(provider),
-    )
-    .map((provider) =>
-      wire(
-        provider,
-        "database",
-        "Connector stores records in the database",
-        "storage",
-      ),
-    );
-  for (const view of views) {
-    if (!byKind.has(view)) continue;
-    for (const provider of viewParents(view, recipes)) {
-      if (!byKind.has(provider)) continue;
-      edges.push(wire(provider, view, "Saved recipe configuration", "mapping"));
-    }
-  }
-  return edges;
+  });
 }
 
 type Draft = { modules: AddableKind[]; recipes: Recipe[] };

@@ -4,8 +4,10 @@ import { platform } from "@/platform";
 import {
   isOAuthProvider,
   moduleInfo,
+  parseTopology,
   type OAuthProvider,
   type ProviderKind,
+  type Topology,
 } from "./setup-model";
 import {
   clearBufferedCanvasActivity,
@@ -38,6 +40,10 @@ type AccountIndex = {
   accounts: CoreAccount[];
 };
 
+type TopologyState =
+  | { status: "loading" | "unavailable" }
+  | { status: "ready"; snapshot: Topology };
+
 const base = "/v1/connector-accounts";
 const request = <T>(
   method: "GET" | "POST" | "DELETE",
@@ -50,6 +56,12 @@ const request = <T>(
     body,
     timeoutMs: method === "POST" ? 75_000 : 12_000,
   });
+
+export async function askAgent(message: string) {
+  const result = await request<{ reply: unknown }>("POST", "/agent/chat", { message });
+  if (typeof result?.reply !== "string") throw new Error("Invalid Agent reply");
+  return result.reply;
+}
 
 function statusCode(error: unknown) {
   return /failed: (\d{3})/.exec(errorMessage(error))?.[1];
@@ -92,15 +104,28 @@ export function useCoreConnectorAccounts(accountId: string) {
     }
   });
   const [data, setData] = useState<AccountIndex | null>(null);
+  const [topology, setTopology] = useState<TopologyState>({ status: "loading" });
   const [liveConnected, setLiveConnected] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const revision = useRef({ request: 0 });
+  const topologyRevision = useRef(0);
+
+  const reloadTopology = useCallback(async () => {
+    const current = ++topologyRevision.current;
+    try {
+      const snapshot = parseTopology(await request<unknown>("GET", "/topology"));
+      if (topologyRevision.current === current) setTopology({ status: "ready", snapshot });
+    } catch {
+      if (topologyRevision.current === current) setTopology({ status: "unavailable" });
+    }
+  }, []);
 
   const reload = useCallback(async () => {
     const current = ++revision.current.request;
+    void reloadTopology();
     try {
       const snapshot = await request<AccountIndex>("GET");
       if (
@@ -117,7 +142,7 @@ export function useCoreConnectorAccounts(accountId: string) {
       if (revision.current.request === current)
         setLoadError(requestMessage(error));
     }
-  }, []);
+  }, [reloadTopology]);
 
   const savePending = useCallback(
     (setup: PendingLink | null) => {
@@ -168,14 +193,20 @@ export function useCoreConnectorAccounts(accountId: string) {
 
   useEffect(() => {
     const requests = revision.current;
+    const permissionRequests = topologyRevision;
     void Promise.resolve().then(reload);
     const onFocus = () => void reload();
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void reloadTopology();
+    }, 15_000);
     window.addEventListener("focus", onFocus);
     return () => {
       ++requests.request;
+      ++permissionRequests.current;
+      window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [reload]);
+  }, [reload, reloadTopology]);
 
   useEffect(() => {
     if (!pending && (!hasLinkedAccount || liveConnected)) return;
@@ -252,6 +283,7 @@ export function useCoreConnectorAccounts(accountId: string) {
 
   return {
     data,
+    topology,
     loadError,
     message,
     busy,

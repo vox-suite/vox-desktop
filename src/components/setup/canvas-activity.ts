@@ -1,8 +1,19 @@
 import type { LiveEvent } from "@/platform";
-import { isProvider } from "./setup-model";
+import type { Operation, PermissionEdge } from "./setup-model";
+
+type CanvasActivity = {
+  id: string;
+  edgeId: string;
+  instanceId: string | null;
+  operation: Operation;
+};
 
 const updates = new EventTarget();
-const recent = new Map<string, { id: string; receivedAt: number }>();
+const recent = new Map<string, { activity: CanvasActivity; receivedAt: number }>();
+const storageOperations = {
+  "storage.write": "write",
+  "storage.delete": "delete",
+} as const;
 
 export function clearBufferedCanvasActivity() {
   recent.clear();
@@ -13,31 +24,44 @@ export function publishCanvasActivity(event: LiveEvent) {
     event.type === "canvas_activity" &&
     typeof event.from === "string" &&
     typeof event.to === "string" &&
-    typeof event.id === "string"
+    typeof event.id === "string" &&
+    typeof event.edge_id === "string" &&
+    typeof event.instance_id === "string" &&
+    (event.operation === "storage.write" || event.operation === "storage.delete")
   ) {
     const route = JSON.stringify([event.from, event.to]);
-    if (isProvider(event.from) && event.to === "database")
-      recent.set(route, { id: event.id, receivedAt: performance.now() });
-    updates.dispatchEvent(new CustomEvent(route, { detail: event.id }));
+    const activity: CanvasActivity = {
+      id: event.id,
+      edgeId: event.edge_id,
+      instanceId: event.instance_id,
+      operation: storageOperations[event.operation],
+    };
+    recent.set(route, { activity, receivedAt: performance.now() });
+    updates.dispatchEvent(new CustomEvent(route, { detail: activity }));
   }
 }
 
 export function subscribeCanvasEdge(
-  from: string,
-  to: string,
-  onActivity: (id: string) => void,
+  rules: PermissionEdge[],
+  onActivity: (activity: CanvasActivity) => void,
 ) {
+  const { from, to } = rules[0];
   const route = JSON.stringify([from, to]);
-  const listener = (event: Event) => {
+  const consume = (activity: CanvasActivity) => {
+    if (!rules.some((rule) =>
+      rule.id === activity.edgeId &&
+      rule.instance_id === activity.instanceId &&
+      rule.operations.includes(activity.operation)
+    )) return;
     recent.delete(route);
-    onActivity((event as CustomEvent<string>).detail);
+    onActivity(activity);
   };
+  const listener = (event: Event) => consume((event as CustomEvent<CanvasActivity>).detail);
   updates.addEventListener(route, listener);
   // An initial import can commit before its account status renders the edge.
   const buffered = recent.get(route);
-  recent.delete(route);
   if (buffered && performance.now() - buffered.receivedAt < 3_000) {
-    onActivity(buffered.id);
+    consume(buffered.activity);
   }
   return () => updates.removeEventListener(route, listener);
 }

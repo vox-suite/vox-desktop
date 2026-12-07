@@ -32,6 +32,7 @@ import {
   moduleInfo,
   nodeFamily,
   portSide,
+  type Operation,
   type SetupEdge,
   type NodeKind,
   type ProviderKind,
@@ -161,15 +162,20 @@ export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
 }
 
 export function SetupWire(props: EdgeProps<SetupEdge>) {
-  const [activity, setActivity] = useState<string>();
-  const { source, target } = props;
-  useEffect(
-    () =>
-      subscribeCanvasEdge(source, target, (id) => {
-        setActivity((current) => current ?? id);
-      }),
-    [source, target],
-  );
+  const [activity, setActivity] = useState<{ id: string; edgeId: string; operation: Operation }>();
+  const { data } = props;
+  const rules = data?.rules;
+  useEffect(() => {
+    if (!rules?.length) return;
+    return subscribeCanvasEdge(rules, (event) => {
+      setActivity((current) => current ?? event);
+    });
+  }, [rules]);
+  useEffect(() => {
+    if (!activity) return;
+    const timer = window.setTimeout(() => setActivity(undefined), 1_600);
+    return () => window.clearTimeout(timer);
+  }, [activity]);
 
   const {
     id,
@@ -199,18 +205,35 @@ export function SetupWire(props: EdgeProps<SetupEdge>) {
          C ${sourceX + turn} ${sourceY}, ${sourceX + turn} ${bypass}, ${sourceX + turn * 2} ${bypass}
          H ${targetX - turn * 2}
          C ${targetX - turn} ${bypass}, ${targetX - turn} ${targetY}, ${targetX} ${targetY}`;
+  const shown = data?.operations ?? [];
+  const segmentLength = 100 / shown.length;
+  const active = activity && rules?.some((rule) =>
+    rule.id === activity.edgeId && rule.operations.includes(activity.operation),
+  );
 
   return (
     <>
-      <BaseEdge id={id} path={path} interactionWidth={interactionWidth} />
-      {activity && (
+      <BaseEdge id={id} path={path} interactionWidth={interactionWidth} style={{ stroke: "transparent" }} />
+      {shown.map((operation, index) => (
         <path
-          key={activity}
-          className="setup-wire-write"
+          key={operation}
+          className="setup-wire-permission"
+          data-wire={operation}
+          d={path}
+          pathLength={100}
+          strokeDasharray={`${segmentLength} ${100 - segmentLength}`}
+          strokeDashoffset={-index * segmentLength}
+          aria-hidden
+        />
+      ))}
+      {active && (
+        <path
+          key={activity.id}
+          className="setup-wire-activity"
+          data-wire={activity.operation}
           d={path}
           pathLength={100}
           aria-hidden
-          onAnimationEnd={() => setActivity(undefined)}
         />
       )}
     </>

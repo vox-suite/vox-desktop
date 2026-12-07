@@ -5,9 +5,11 @@ import {
   useRef,
   useState,
   type DragEvent,
+  type FormEvent,
 } from "react";
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowRight,
   Blocks,
   X,
@@ -35,6 +37,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -46,6 +49,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
+  DialogClose,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -71,7 +75,7 @@ import { SetupDial } from "./setup-dial";
 import { SetupDither } from "./setup-dither";
 import { ModuleIcon, SetupModuleNode, SetupWire } from "./setup-node";
 import { RecipeEditor } from "./recipe-editor";
-import { useCoreConnectorAccounts, type CoreAccount } from "./core-connector-accounts";
+import { askAgent, useCoreConnectorAccounts, type CoreAccount } from "./core-connector-accounts";
 import { CoreAccountPanel } from "./core-account-panel";
 import {
   builtInKinds,
@@ -81,6 +85,8 @@ import {
   loadDraft,
   layoutNodes,
   moduleInfo,
+  operationLabels,
+  operations,
   isProvider,
   nodeFamily,
   providers,
@@ -88,6 +94,8 @@ import {
   views,
   type AddableKind,
   type NodeKind,
+  type Operation,
+  type PermissionEdge,
   type ProviderKind,
   type Recipe,
   type SetupNode,
@@ -109,10 +117,7 @@ const stackFamilies = [
   { family: "app", label: "App connectors", Icon: Plug },
   { family: "module", label: "Vox modules", Icon: Blocks },
 ] as const;
-const legend = [
-  { kind: "storage", label: "Storage" },
-  { kind: "mapping", label: "Recipes" },
-] as const;
+const noPermissions: readonly PermissionEdge[] = [];
 
 function isAddableKind(kind: string): kind is AddableKind {
   return addedKinds.includes(kind);
@@ -147,8 +152,19 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
   const addNodeButton = useRef<HTMLButtonElement>(null);
   const accounts = useConnectorAccounts();
   const coreAccounts = useCoreConnectorAccounts(accountId);
+  const { topology } = coreAccounts;
+  const permissions = topology.status === "ready" ? topology.snapshot.edges : noPermissions;
+  const linkedAccounts = coreAccounts.data?.accounts;
+  const serverModules = useMemo(() => new Set([
+    ...(linkedAccounts?.map(({ provider }) => provider) ?? []),
+    ...permissions.flatMap(({ from, to }) => [from, to]).filter(isAddableKind),
+  ]), [linkedAccounts, permissions]);
+  const visibleModules = useMemo(
+    () => [...new Set([...modules, ...serverModules])],
+    [modules, serverModules],
+  );
   const [saveError, setSaveError] = useState(false);
-  const [wireFocus, setWireFocus] = useState<WireKind>();
+  const [wireFocus, setWireFocus] = useState<Operation>();
   const [announcement, setAnnouncement] = useState("");
   const [removal, setRemoval] = useState<{
     kind: AddableKind;
@@ -166,7 +182,7 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
   const activeNodeId = inspector?.type === "node" ? inspector.id : undefined;
   const nodes = useMemo(
     () =>
-      layoutNodes(modules, recipes).map((node) => ({
+      layoutNodes(visibleModules, permissions).map((node) => ({
         ...node,
         data: {
           ...node.data,
@@ -177,36 +193,30 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
         },
         selected: node.id === activeNodeId,
       })),
-    [modules, recipes, activeNodeId, coreAccounts.data, coreAccounts.loadError],
+    [visibleModules, permissions, activeNodeId, coreAccounts.data, coreAccounts.loadError],
   );
   const routes = useMemo(
-    () => graphEdges(
-      nodes,
-      recipes,
-      coreAccounts.data?.accounts.map(({ provider }) => provider) ?? [],
-    ),
-    [nodes, recipes, coreAccounts.data],
+    () => graphEdges(nodes, permissions),
+    [nodes, permissions],
   );
-  const wireCounts = useMemo(() => {
-    const counts: Record<WireKind, number> = {
-      storage: 0,
-      mapping: 0,
-    };
-    for (const { data } of routes) {
-      if (data) counts[data.kind]++;
-    }
-    return legend.map((entry) => ({ ...entry, count: counts[entry.kind] }));
-  }, [routes]);
+  const wireCounts = useMemo(() => operations.map((kind) => ({
+    kind,
+    label: operationLabels[kind],
+    count: routes.filter(({ data }) => data?.operations.includes(kind)).length,
+  })), [routes]);
   const highlighted = wireCounts.some(({ kind, count }) => kind === wireFocus && count)
     ? wireFocus
     : undefined;
+  const agentCanInvoke = permissions.some(({ from, to, operations }) =>
+    from === "agent" && to === "orchestrator" && operations.includes("invoke")
+  );
   const edges = useMemo(
     () =>
       routes.map((edge) => ({
         ...edge,
         selected: inspector?.type === "edge" && edge.id === inspector.id,
         className:
-          highlighted && edge.data && edge.data.kind !== highlighted
+          highlighted && edge.data && !edge.data.operations.includes(highlighted)
             ? `${edge.className} setup-wire-muted`
             : edge.className,
       })),
@@ -275,7 +285,7 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [fitCanvas, viewportInitialized, modules]);
+  }, [fitCanvas, viewportInitialized, visibleModules.length]);
 
   const onNodesChange: OnNodesChange<SetupNode> = (changes) => {
     const selected = changes.find(
@@ -396,7 +406,16 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
           }}
         >
           <header className="setup-console-heading" ref={heading}>
-            <h1>{connectionsTitle}</h1>
+            <div>
+              <h1>{connectionsTitle}</h1>
+              <p className="setup-topology-status" role="status">
+                {topology.status === "loading" && "Loading backend permissions…"}
+                {topology.status === "unavailable" && "Backend permissions unavailable"}
+                {topology.status === "ready" && (topology.snapshot.coverage === "partial"
+                  ? "Live permissions · partial coverage"
+                  : "Live permissions")}
+              </p>
+            </div>
             <Dialog open={marketplaceOpen} onOpenChange={setMarketplaceOpen}>
               <DialogTrigger asChild>
                 <Button
@@ -413,18 +432,51 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                 <DialogContent
                   className="setup-marketplace no-drag"
                   overlayClassName="setup-marketplace-overlay"
+                  showCloseButton={false}
+                  onOpenAutoFocus={(event) => {
+                    if (search.current) {
+                      event.preventDefault();
+                      search.current.focus();
+                    }
+                  }}
                 >
-                  <DialogHeader className="setup-marketplace-heading">
-                    <DialogTitle>Add a node</DialogTitle>
-                    <DialogDescription className="sr-only">
-                      Browse app connectors and Vox modules.
-                    </DialogDescription>
-                  </DialogHeader>
                   <Tabs
                     defaultValue="apps"
                     orientation="vertical"
                     className="setup-marketplace-tabs"
                   >
+                    <div className="setup-marketplace-sidebar">
+                      <DialogHeader className="setup-marketplace-heading">
+                        <DialogClose asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label="Back to Connections"
+                          >
+                            <ArrowLeft aria-hidden />
+                          </Button>
+                        </DialogClose>
+                        <DialogTitle>Add a node</DialogTitle>
+                        <DialogDescription className="sr-only">
+                          Browse app connectors, Vox modules, and accounts.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <TabsList
+                        aria-label="Marketplace categories"
+                        className="setup-marketplace-tablist"
+                      >
+                        <TabsTrigger value="apps">
+                          <Plug aria-hidden /> App connectors
+                        </TabsTrigger>
+                        <TabsTrigger value="vox">
+                          <Blocks aria-hidden /> Vox modules
+                        </TabsTrigger>
+                        <TabsTrigger value="accounts">
+                          <UsersRound aria-hidden /> Accounts
+                        </TabsTrigger>
+                      </TabsList>
+                    </div>
                     <div className="setup-marketplace-search relative">
                       <Search
                         aria-hidden
@@ -454,20 +506,6 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                         </Button>
                       )}
                     </div>
-                    <TabsList
-                      aria-label="Marketplace categories"
-                      className="setup-marketplace-tablist"
-                    >
-                      <TabsTrigger value="apps">
-                        <Plug aria-hidden /> App connectors
-                      </TabsTrigger>
-                      <TabsTrigger value="vox">
-                        <Blocks aria-hidden /> Vox modules
-                      </TabsTrigger>
-                      <TabsTrigger value="accounts">
-                        <UsersRound aria-hidden /> Accounts
-                      </TabsTrigger>
-                    </TabsList>
                     <TabsContent value="apps" className="setup-marketplace-content">
                       <Library
                         category="apps"
@@ -497,22 +535,22 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                     </TabsContent>
                   </Tabs>
                   {!selectedAccount && (accounts.pending || accounts.message) && (
-                    <div className="setup-marketplace-status">
+                    <DialogFooter variant="compact">
                       <StatusMessage
                         message={accounts.message || "Waiting for connection. Finish authorization in your browser."}
-                        className="flex items-center gap-2 text-xs"
+                        className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground [&>svg]:size-3.5"
                       />
                       {accounts.pending && (
                         <Button
                           variant="ghost"
-                          size="sm"
+                          size="xs"
                           disabled={accounts.busy}
                           onClick={() => void accounts.cancelSetup()}
                         >
                           Cancel setup
                         </Button>
                       )}
-                    </div>
+                    </DialogFooter>
                   )}
                 </DialogContent>
               )}
@@ -607,7 +645,7 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                {selectedNode && isAddableKind(selectedNode.data.kind) && (
+                {selectedNode && isAddableKind(selectedNode.data.kind) && !serverModules.has(selectedNode.data.kind) && (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
@@ -663,22 +701,26 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                           )
                         : [...current, recipe],
                     );
-                    setAnnouncement(`Recipe ${recipe.name} saved.`);
+                    setAnnouncement(`Recipe draft ${recipe.name} saved.`);
                   }}
                   onRemoveRecipe={(id) => {
                     setRecipes((current) =>
                       current.filter((recipe) => recipe.id !== id),
                     );
-                    setAnnouncement("Recipe removed.");
+                    setAnnouncement("Recipe draft removed.");
                   }}
                   onSelect={select}
                   coreAccounts={coreAccounts}
                 />
               )}
+              {selectedNode?.id === "agent" && agentCanInvoke && <AgentPrompt />}
+              {selectedNode?.id === "agent" && topology.status === "ready" && !agentCanInvoke && (
+                <p className="text-xs text-muted-foreground">Agent dispatch is unavailable.</p>
+              )}
               {selectedNode?.id === "agent" && (
                 <section className="mt-4 grid gap-2" aria-labelledby="connection-types-title">
                   <h3 id="connection-types-title" className="text-xs font-semibold">
-                    Connection types
+                    Permissions
                   </h3>
                   <ul className="setup-connection-types" role="list">
                     {wireCounts.map(({ kind, label, count }) => (
@@ -705,7 +747,6 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
               {selectedEdge && (
                 <LinkDetails
                   edge={selectedEdge}
-                  recipes={recipes}
                   accounts={coreAccounts.data?.accounts ?? []}
                   onSelect={select}
                 />
@@ -899,38 +940,25 @@ function AccountLibrary({
 
 const wireTitles: Record<WireKind, string> = {
   storage: "Record storage",
-  mapping: "Recipe configuration",
-};
-
-const wireDescriptions: Record<WireKind, string> = {
-  storage: "Core writes the connector’s typed records to Postgres on sync.",
-  mapping: "A saved recipe defines how to map connector records. This recipe is awaiting a runtime that can apply it.",
+  invocation: "Tool invocation",
 };
 
 function LinkDetails({
   edge,
-  recipes,
   accounts,
   onSelect,
 }: {
   edge: SetupEdge;
-  recipes: Recipe[];
   accounts: CoreAccount[];
   onSelect: (kind: NodeKind) => void;
 }) {
   if (!edge.data) return null;
-  const { kind, from, to } = edge.data;
-  const mappedRecipes = kind === "mapping"
-    ? recipes.filter((recipe) => recipe.destination === to && recipe.provider === from)
-    : [];
-  const syncAccounts = kind === "storage"
-    ? accounts.filter((account) => account.provider === from)
-    : [];
+  const { kind, from, to, rules } = edge.data;
+  const syncAccounts = accounts.filter(({ instance_id }) =>
+    rules.some((rule) => rule.instance_id === instance_id),
+  );
   return (
     <div className="grid gap-4">
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {wireDescriptions[kind]}
-      </p>
       <dl className="setup-link-route" data-wire={kind}>
         {(
           [
@@ -957,6 +985,38 @@ function LinkDetails({
           </div>
         ))}
       </dl>
+      <ul className="grid gap-2" aria-label="Effective permissions">
+        {rules.map((rule) => {
+          const account = syncAccounts.find(({ instance_id }) => instance_id === rule.instance_id);
+          return (
+            <li key={rule.id} className="grid gap-2 rounded-md border p-2.5 text-xs">
+              <ul className="setup-operation-labels" aria-label="Allowed operations">
+                {rule.operations.map((operation) => (
+                  <li key={operation} data-wire={operation}>{operationLabels[operation]}</li>
+                ))}
+              </ul>
+              <dl className="grid gap-1">
+                <div>
+                  <dt className="text-muted-foreground">Purpose</dt>
+                  <dd>{rule.purpose}</dd>
+                </div>
+                {rule.resource && (
+                  <div>
+                    <dt className="text-muted-foreground">Resource</dt>
+                    <dd className="break-all font-mono">{rule.resource}</dd>
+                  </div>
+                )}
+                {rule.instance_id && (
+                  <div>
+                    <dt className="text-muted-foreground">Account</dt>
+                    <dd className="break-all">{account?.display_name || account?.account_id || rule.instance_id}</dd>
+                  </div>
+                )}
+              </dl>
+            </li>
+          );
+        })}
+      </ul>
       {syncAccounts.length > 0 && (
         <ul className="grid gap-2" aria-label="Storage activity">
           {syncAccounts.map((account) => (
@@ -981,20 +1041,45 @@ function LinkDetails({
           ))}
         </ul>
       )}
-      {mappedRecipes.length > 0 && (
-        <div className="grid gap-2 rounded-md border p-2.5">
-          <h4 className="text-xs font-semibold">Recipes</h4>
-          <ul className="grid gap-1 text-sm">
-            {mappedRecipes.map((recipe) => (
-              <li key={recipe.id}>{recipe.name}</li>
-            ))}
-          </ul>
-          <Button variant="outline" size="sm" onClick={() => onSelect(to)}>
-            Edit recipes
-          </Button>
-        </div>
-      )}
     </div>
+  );
+}
+
+function AgentPrompt() {
+  const [message, setMessage] = useState("");
+  const [reply, setReply] = useState("");
+  const [error, setError] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending || !message.trim()) return;
+    setSending(true);
+    setReply("");
+    setError(false);
+    try {
+      setReply(await askAgent(message.trim()));
+    } catch {
+      setError(true);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <form className="grid gap-2" onSubmit={(event) => void submit(event)}>
+      <label className="grid gap-1 text-xs font-medium">
+        Message Vox Agent
+        <Textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2_000} required />
+      </label>
+      <Button type="submit" variant="outline" size="sm" className="justify-self-start" disabled={sending || !message.trim()}>
+        {sending ? "Sending…" : "Send"}
+      </Button>
+      <div role="status" className="whitespace-pre-wrap break-words text-sm">
+        {reply}
+        {error && "Vox Agent could not respond. Try again."}
+      </div>
+    </form>
   );
 }
 
@@ -1031,12 +1116,11 @@ function ModuleDetails({
           <Separator />
         </>
       )}
-      {isView && (
+      {isView && parents.length > 0 && (
         <dl className="grid gap-1.5 rounded-lg bg-muted/40 p-2">
-          <dt className="px-1 text-xs text-muted-foreground">Recipe sources</dt>
+          <dt className="px-1 text-xs text-muted-foreground">Active sources</dt>
           <dd className="grid gap-1">
-            {parents.length
-              ? parents.map((parent) => (
+            {parents.map((parent) => (
                 <Button
                   key={parent}
                   variant="ghost"
@@ -1048,8 +1132,7 @@ function ModuleDetails({
                   {moduleInfo[parent].title}
                   <ArrowRight aria-hidden className="ml-auto text-muted-foreground" />
                 </Button>
-              ))
-              : <span className="px-1 text-xs text-muted-foreground">Choose a source in a recipe</span>}
+              ))}
           </dd>
         </dl>
       )}
@@ -1061,8 +1144,9 @@ function ModuleDetails({
           className="setup-detail-disclosure"
         >
           <AccordionItem value="recipes">
-            <AccordionTrigger>Recipes</AccordionTrigger>
+            <AccordionTrigger>Recipe drafts</AccordionTrigger>
             <AccordionContent>
+              <p className="mb-2 text-xs text-muted-foreground">Drafts are saved on this device.</p>
               <RecipeEditor
                 key={kind}
                 available={available}
@@ -1084,7 +1168,7 @@ function ModuleDetails({
 export default function SetupCanvas(props: { accountId: string }) {
   return (
     <ReactFlowProvider>
-      <SetupWorkbench {...props} />
+      <SetupWorkbench key={props.accountId} {...props} />
     </ReactFlowProvider>
   );
 }
