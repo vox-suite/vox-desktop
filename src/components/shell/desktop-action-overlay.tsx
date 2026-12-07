@@ -8,12 +8,8 @@ export function DesktopActionOverlay() {
   const pending = Object.values(actions).filter(
     (action) =>
       action.phase === "started" &&
-      ![
-        "navigate",
-        "terminal_panel",
-        "list_spaces",
-        "list_pulse_measurements",
-      ].includes(action.action),
+      action.action !== "navigate" &&
+      action.action !== "terminal_panel",
   );
   if (!pending.length) return null;
   return (

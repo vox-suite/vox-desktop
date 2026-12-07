@@ -1,18 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DesktopControlStore } from "../src/features/desktop-control/store.ts";
+import {
+  DesktopControlStore,
+  desktopStore,
+} from "../src/features/desktop-control/store.ts";
 import { applyAppCommand } from "../src/features/desktop-control/commands.ts";
-test("changed selection rejects stale command without executing", async () => {
+import { executeDesktopCommand } from "../src/features/desktop-control/execute.ts";
+test("changed page rejects stale command without executing", async () => {
   const store = new DesktopControlStore();
   const revision = store.snapshot().revision;
-  store.patch({ page: "spaces", spaceId: "space-1", selectedItemId: "node-1" });
+  store.navigate("timeline");
   let executed = false;
   const result = await applyAppCommand(
     {
       commandId: "a",
       expiresAt: "2099-01-01T00:00:00Z",
       expectedRevision: revision,
-      action: "update_node",
+      action: "timeline_filter",
       arguments: {},
     },
     store,
@@ -32,12 +36,12 @@ test("duplicate command returns original result without repeating mutation", asy
     commandId: "b",
     expiresAt: "2099-01-01T00:00:00Z",
     expectedRevision: null,
-    action: "create_space",
-    arguments: { intent: "Trip" },
+    action: "terminal_panel",
+    arguments: { open: true },
   };
   const execute = async () => {
     calls++;
-    return { spaceId: "created" };
+    return { open: true };
   };
   const [a, b] = await Promise.all([
     applyAppCommand(command, store, execute),
@@ -88,7 +92,62 @@ test("expired or unknown commands never execute", async () => {
   );
   assert.equal(calls, 0);
 });
-test('sign-out clears resource context from the previous account',()=>{
- const store=new DesktopControlStore();store.patch({resourceDetails:{title:'Private trip'},spaceId:'old-space'});
- store.reset();assert.equal(store.snapshot().resourceDetails,undefined);assert.equal(store.snapshot().spaceId,null);
+test("sign-out clears the previous account's Timeline context", () => {
+  const store = new DesktopControlStore();
+  store.patch({
+    page: "timeline",
+    timeline: {
+      startAt: "2026-10-01",
+      endAt: "2026-10-02",
+      timezone: "UTC",
+      spendingOnly: true,
+      merchant: "Private merchant",
+      category: null,
+    },
+  });
+  store.reset();
+  assert.equal(store.snapshot().page, "agent");
+  assert.equal(store.snapshot().timeline, null);
+});
+
+test("retired feature commands cannot invoke Desktop handlers", async () => {
+  const store = new DesktopControlStore();
+  const retired = ["draw_diagram", "create_space", "list_pulse_measurements"];
+  for (const action of retired) {
+    const result = await applyAppCommand(
+      {
+        commandId: action,
+        expiresAt: "2099-01-01T00:00:00Z",
+        expectedRevision: null,
+        action,
+        arguments: {},
+      },
+      store,
+      async () => {
+        assert.fail(`Retired action ${action} reached a handler`);
+      },
+    );
+    assert.equal(result.error, "unsupported");
+  }
+});
+
+test("remote Timeline filtering acknowledges the view change without event records", async () => {
+  try {
+    const result = await applyAppCommand(
+      {
+        commandId: "display-timeline",
+        expiresAt: "2099-01-01T00:00:00Z",
+        expectedRevision: null,
+        action: "timeline_filter",
+        arguments: { range: "today", timezone: "Asia/Kolkata" },
+      },
+      desktopStore,
+      executeDesktopCommand,
+    );
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.output, { page: "timeline", filterApplied: true });
+    assert.equal(result.context.timeline?.timezone, "Asia/Kolkata");
+  } finally {
+    desktopStore.reset();
+  }
 });

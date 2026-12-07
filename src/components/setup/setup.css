@@ -90,7 +90,7 @@
 }
 
 .setup-dial-segment {
-  stroke: var(--setup-wire-accent);
+  stroke: var(--setup-wire-accent, var(--canvas-wire-storage));
   stroke-opacity: 0.32;
 }
 
@@ -150,9 +150,18 @@
   --setup-wire-accent: var(--vox-violet);
 }
 
+[data-wire="publish"],
+[data-wire="projection"] {
+  --setup-wire-accent: var(--vox-gold);
+}
+
+[data-wire="subscribe"] {
+  --setup-wire-accent: var(--vox-sky);
+}
+
 .setup-wire-permission {
   fill: none;
-  stroke: var(--setup-wire-accent);
+  stroke: var(--setup-wire-accent, var(--canvas-wire-storage));
   stroke-width: 2;
   stroke-linecap: round;
   pointer-events: none;
@@ -160,7 +169,7 @@
 
 .setup-wire-activity {
   fill: none;
-  stroke: var(--setup-wire-accent);
+  stroke: var(--setup-wire-accent, var(--canvas-wire-storage));
   stroke-width: 2.6;
   stroke-linecap: round;
   pointer-events: none;

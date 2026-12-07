@@ -9,9 +9,6 @@ const shots = [
   ["event-detail", "detail"],
   ["voice-filter", "filter"],
   ["connected-apps", "apps"],
-  ["insights", "insights"],
-  ["plans", "plans"],
-  ["project", "project"],
   ["home", "home"],
 ];
 
@@ -62,31 +59,10 @@ async function prepare(page, screen) {
     });
     await page.waitForTimeout(500);
   }
-  if (screen === "filter") await page.getByText("$299.99", { exact: true }).waitFor();
+  if (screen === "filter")
+    await page.getByText("$299.99", { exact: true }).waitFor();
   if (screen === "apps") {
     await page.getByText("Gmail", { exact: true }).first().waitFor();
-    await page.waitForFunction(
-      () => document.querySelectorAll(".capture-switches").length === 8,
-    );
-  }
-  if (screen === "insights") {
-    await page
-      .getByText("$595 this week · $676 previous week · 12% less", { exact: true })
-      .waitFor();
-    await page.waitForFunction(
-      () => document.querySelectorAll(".pulse-chart").length === 4,
-    );
-  }
-  if (screen === "plans") {
-    await page.getByText("Your finished Saturday plan", { exact: true }).waitFor();
-    await page.waitForTimeout(1000);
-    await page.locator(".react-flow__controls-zoomout").click();
-    await page.locator(".react-flow__controls-zoomout").click();
-    await page.waitForTimeout(700);
-  }
-  if (screen === "project") {
-    await page.getByText("Context", { exact: true }).waitFor();
-    await page.getByText("React web client", { exact: true }).waitFor();
   }
   if (screen === "home") {
     await page.waitForFunction(() =>
@@ -110,9 +86,14 @@ async function freezeCanvases(page, screen) {
     const box = await canvas.boundingBox();
     if (!box || box.width < 16 || box.height < 16) continue;
     const big = box.width > 400 || box.height > 400;
-    if (big && screen !== "home" && screen !== "plans") continue;
+    if (big && screen !== "home") continue;
     const shot = big
-      ? await canvas.screenshot({ type: "jpeg", quality: screen === "plans" ? 55 : 70, scale: "css", animations: "disabled" })
+      ? await canvas.screenshot({
+          type: "jpeg",
+          quality: 70,
+          scale: "css",
+          animations: "disabled",
+        })
       : await canvas.screenshot({ type: "png", animations: "disabled" });
     const mime = big ? "image/jpeg" : "image/png";
     await canvas.evaluate(
@@ -126,7 +107,10 @@ async function freezeCanvases(page, screen) {
 
 (async () => {
   await fs.mkdir(output, { recursive: true });
-  const script = await fs.readFile(path.join(__dirname, "dom-to-svg.js"), "utf8");
+  const script = await fs.readFile(
+    path.join(__dirname, "dom-to-svg.js"),
+    "utf8",
+  );
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
     viewport: { width: 1920, height: 1080 },
@@ -140,9 +124,12 @@ async function freezeCanvases(page, screen) {
   try {
     for (const [file, screen] of shots) {
       if (only && !only.includes(screen)) continue;
-      await page.goto(`http://localhost:1420/screenshots.html?screen=${screen}`, {
-        waitUntil: "domcontentloaded",
-      });
+      await page.goto(
+        `http://localhost:1420/screenshots.html?screen=${screen}`,
+        {
+          waitUntil: "domcontentloaded",
+        },
+      );
       await page.getByText("Alex Morgan", { exact: true }).waitFor();
       await prepare(page, screen);
       await freezeCanvases(page, screen);

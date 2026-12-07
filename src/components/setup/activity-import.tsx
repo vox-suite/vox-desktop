@@ -4,33 +4,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { useCoreConnectorAccounts } from "./core-connector-accounts";
 
-const formats = {
-  youtube: {
-    file: "watch-history.json",
-    accept: ".json",
-    source: "Google Takeout",
-    maxMiB: 24,
-  },
-  strava: {
-    file: "activities.csv",
-    accept: ".csv",
-    source: "your English-language Strava account archive",
-    maxMiB: 16,
-  },
-};
+import type { ModuleDefinition, ModuleSetup } from "./setup-model";
 
 export function ActivityImport({
-  provider,
+  module,
+  setup,
   service,
   running,
 }: {
-  provider: keyof typeof formats;
+  module: ModuleDefinition;
+  setup: ModuleSetup;
   service: ReturnType<typeof useCoreConnectorAccounts>;
   running: boolean;
 }) {
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
-  const { file, accept, source, maxMiB } = formats[provider];
+  const limit = setup.max_bytes ?? 16 * 1024 * 1024;
   return (
     <form
       className="grid gap-2"
@@ -40,18 +29,16 @@ export function ActivityImport({
         const form = event.currentTarget;
         const upload = new FormData(form).get("activity");
         if (!(upload instanceof File)) return;
-        if (
-          upload.size === 0 ||
-          upload.size > maxMiB * 1024 * 1024 ||
-          !upload.name.toLowerCase().endsWith(accept)
-        ) {
-          setError(`Choose a ${accept} file up to ${maxMiB} MiB.`);
+        if (upload.size === 0 || upload.size > limit) {
+          setError(
+            `Choose a nonempty file up to ${Math.floor(limit / (1024 * 1024))} MiB.`,
+          );
           return;
         }
         setError("");
         setReading(true);
         try {
-          if (await service.importActivity(provider, await upload.text()))
+          if (await service.importActivity(module.id, await upload.text()))
             form.reset();
         } catch {
           setError("Vox could not read the selected file.");
@@ -61,18 +48,15 @@ export function ActivityImport({
       }}
     >
       <label className="grid gap-1.5 text-xs">
-        {file}
+        {setup.label || "Activity file"}
         <Input
           name="activity"
           type="file"
-          accept={accept}
+          accept={setup.accept ?? undefined}
           required
           onChange={() => setError("")}
         />
       </label>
-      <p className="text-xs text-muted-foreground">
-        Choose {file} from {source}.
-      </p>
       {error && (
         <p role="alert" className="text-xs text-destructive">
           {error}

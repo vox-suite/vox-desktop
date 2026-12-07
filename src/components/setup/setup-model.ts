@@ -1,84 +1,58 @@
 import type { Edge, Node, XYPosition } from "@xyflow/react";
 
-export const providers = [
-  "spotify",
-  "playstation",
-  "google_calendar",
-  "gmail",
-  "devrev",
-  "github",
-  "steam",
-  "youtube",
-  "strava",
-] as const;
-export const oauthProviders = [
-  "spotify",
-  "google_calendar",
-  "gmail",
-  "steam",
-] as const;
-export type OAuthProvider = (typeof oauthProviders)[number];
-
-export function isOAuthProvider(provider: unknown): provider is OAuthProvider {
-  return oauthProviders.some((kind) => kind === provider);
-}
-
-export function isProvider(kind: string): kind is ProviderKind {
-  return providers.some((provider) => provider === kind);
-}
-export const views = ["timeline", "pulse"] as const;
-export type ProviderKind = (typeof providers)[number];
-export type ViewKind = (typeof views)[number];
-export type AddableKind = ProviderKind | ViewKind;
-export type NodeKind = "agent" | "orchestrator" | "database" | AddableKind;
-export const builtInKinds = ["agent", "orchestrator", "database"] as const;
-export const agentDialRadius = 162;
-const agentSize = 112;
-const tileWidth = 154;
-const tileHeight = 50;
-const rowStep = 66;
-const bankStep = 240;
-const coreX = agentDialRadius + tileWidth / 2 + 48;
-export const nodeFamily = {
-  agent: "core",
-  orchestrator: "core",
-  database: "core",
-  spotify: "app",
-  playstation: "app",
-  google_calendar: "app",
-  gmail: "app",
-  devrev: "app",
-  github: "app",
-  steam: "app",
-  youtube: "app",
-  strava: "app",
-  timeline: "module",
-  pulse: "module",
-} as const satisfies Record<NodeKind, "core" | "app" | "module">;
-
-export type SetupNode = Node<
-  {
-    kind: NodeKind;
-    parents: NodeKind[];
-    status?: "linked" | "unlinked" | "syncing" | "failed" | "unavailable";
-  },
-  "setup"
->;
-export type WireKind = "storage" | "invocation";
-export const operationLabels = {
+export type Operation = string;
+export const operationLabels: Record<string, string> = {
   read: "Read",
   write: "Write",
   delete: "Delete",
   invoke: "Invoke",
-} as const;
-export type Operation = keyof typeof operationLabels;
-export const operations = Object.keys(operationLabels) as Operation[];
+  publish: "Publish",
+  subscribe: "Subscribe",
+};
+
+export function operationLabel(operation: Operation) {
+  return Object.hasOwn(operationLabels, operation)
+    ? operationLabels[operation]
+    : operation.replaceAll("_", " ");
+}
+
+export type ModuleSetup = {
+  kind: string;
+  field?: string | null;
+  label?: string | null;
+  accept?: string | null;
+  help?: string | null;
+  help_url?: string | null;
+  help_url_label?: string | null;
+  addons?: string[] | null;
+  max_bytes?: number | null;
+};
+
+export type ModuleDefinition = {
+  id: string;
+  label: string;
+  description: string;
+  kind: "core" | "connector" | "module";
+  available: boolean;
+  instance_id?: string | null;
+  setup: ModuleSetup | null;
+  resources: { name: string; fields: Record<string, { type: string }> }[];
+  exports: {
+    id: string;
+    resource: string;
+    schema?: string;
+    fields: string[];
+    purpose: string;
+  }[];
+  inputs: { id: string; schema: string; purpose: string }[];
+  slots: { id: string; capacity: number }[];
+};
 
 export type PermissionEdge = {
   id: string;
-  from: NodeKind;
-  to: NodeKind;
-  kind: WireKind;
+  from: string;
+  to: string;
+  kind: string;
   operations: Operation[];
   purpose: string;
   resource: string | null;
@@ -87,321 +61,288 @@ export type PermissionEdge = {
 
 export type Topology = {
   coverage: "partial" | "complete";
+  modules: ModuleDefinition[];
   edges: PermissionEdge[];
 };
 
-type ServerEdge = Omit<PermissionEdge, "from" | "to" | "kind" | "operations"> & {
-  from: string;
-  to: string;
-  kind: string;
-  operations: string[];
-};
+export type SetupNode = Node<
+  {
+    module: ModuleDefinition;
+    status?: "linked" | "unlinked" | "syncing" | "failed" | "unavailable";
+  },
+  "setup"
+>;
 
 export type SetupEdge = Edge<{
-  from: NodeKind;
-  to: NodeKind;
-  kind: WireKind;
+  from: ModuleDefinition;
+  to: ModuleDefinition;
+  kind: string;
   operations: Operation[];
   rules: PermissionEdge[];
   bypassY?: number;
 }>;
 
-function isNodeKind(value: unknown): value is NodeKind {
-  return typeof value === "string" && Object.hasOwn(nodeFamily, value);
+function nonempty(value: unknown): value is string {
+  return typeof value === "string" && Boolean(value.trim());
 }
 
-function isServerEdge(value: unknown): value is ServerEdge {
-  if (!value || typeof value !== "object") return false;
-  const edge = value as Record<string, unknown>;
+function object(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function id(value: unknown): value is string {
+  return typeof value === "string" && /^[a-z][a-z0-9_-]*$/.test(value);
+}
+
+function nullableString(value: unknown) {
+  return value == null || typeof value === "string";
+}
+
+function validSetup(value: unknown) {
+  if (value === null) return true;
+  if (!object(value)) return false;
+  if (!id(value.kind)) return false;
   return (
-    typeof edge.id === "string" && Boolean(edge.id) &&
-    typeof edge.from === "string" && Boolean(edge.from) &&
-    typeof edge.to === "string" && Boolean(edge.to) &&
-    typeof edge.kind === "string" && Boolean(edge.kind) &&
-    Array.isArray(edge.operations) && edge.operations.length > 0 &&
-    edge.operations.every((operation: unknown) =>
-      typeof operation === "string" && Boolean(operation),
+    (value.kind !== "credential" || id(value.field)) &&
+    [
+      value.field,
+      value.label,
+      value.accept,
+      value.help,
+      value.help_url,
+      value.help_url_label,
+    ].every(nullableString) &&
+    (value.addons == null ||
+      (Array.isArray(value.addons) && value.addons.every(id))) &&
+    (value.max_bytes == null ||
+      (typeof value.max_bytes === "number" &&
+        Number.isSafeInteger(value.max_bytes) &&
+        value.max_bytes > 0))
+  );
+}
+
+function isModule(value: unknown): value is ModuleDefinition {
+  return (
+    object(value) &&
+    id(value.id) &&
+    nonempty(value.label) &&
+    typeof value.description === "string" &&
+    (value.kind === "core" ||
+      value.kind === "connector" ||
+      value.kind === "module") &&
+    typeof value.available === "boolean" &&
+    nullableString(value.instance_id) &&
+    validSetup(value.setup) &&
+    Array.isArray(value.resources) &&
+    value.resources.every(
+      (resource: unknown) =>
+        object(resource) &&
+        id(resource.name) &&
+        object(resource.fields) &&
+        Object.values(resource.fields).every(
+          (field) => object(field) && nonempty(field.type),
+        ),
     ) &&
-    typeof edge.purpose === "string" && Boolean(edge.purpose.trim()) &&
-    (edge.resource === null || typeof edge.resource === "string") &&
-    (edge.instance_id === null || typeof edge.instance_id === "string")
+    Array.isArray(value.exports) &&
+    value.exports.every(
+      (port: unknown) =>
+        object(port) &&
+        id(port.id) &&
+        id(port.resource) &&
+        nullableString(port.schema) &&
+        nonempty(port.purpose) &&
+        Array.isArray(port.fields) &&
+        port.fields.every(id),
+    ) &&
+    Array.isArray(value.inputs) &&
+    value.inputs.every(
+      (port: unknown) =>
+        object(port) &&
+        id(port.id) &&
+        nonempty(port.schema) &&
+        nonempty(port.purpose),
+    ) &&
+    Array.isArray(value.slots) &&
+    value.slots.every(
+      (slot: unknown) =>
+        object(slot) &&
+        id(slot.id) &&
+        typeof slot.capacity === "number" &&
+        Number.isSafeInteger(slot.capacity) &&
+        slot.capacity > 0,
+    )
+  );
+}
+
+function isPermissionEdge(value: unknown): value is PermissionEdge {
+  return (
+    object(value) &&
+    nonempty(value.id) &&
+    id(value.from) &&
+    id(value.to) &&
+    id(value.kind) &&
+    nonempty(value.purpose) &&
+    Array.isArray(value.operations) &&
+    value.operations.length > 0 &&
+    value.operations.every(id) &&
+    nullableString(value.resource) &&
+    nullableString(value.instance_id)
   );
 }
 
 export function parseTopology(value: unknown): Topology {
-  const topology = value as { coverage?: unknown; edges?: unknown } | null;
-  if ((topology?.coverage !== "partial" && topology?.coverage !== "complete") ||
-    !Array.isArray(topology.edges) || !topology.edges.every(isServerEdge) ||
-    new Set(topology.edges.map(({ id }) => id)).size !== topology.edges.length
+  if (
+    !object(value) ||
+    (value.coverage !== "partial" && value.coverage !== "complete") ||
+    !Array.isArray(value.modules) ||
+    !value.modules.every(isModule) ||
+    !Array.isArray(value.edges) ||
+    !value.edges.every(isPermissionEdge) ||
+    new Set(value.edges.map(({ id }) => id)).size !== value.edges.length ||
+    new Set(value.modules.map(({ id }) => id)).size !== value.modules.length
   ) {
     throw new Error("Invalid Connections topology response");
   }
-  const edges: PermissionEdge[] = [];
-  let coverage: Topology["coverage"] = topology.coverage;
-  for (const edge of topology.edges) {
-    const { from, to, kind } = edge;
-    const recognized = operations.filter((operation) => edge.operations.includes(operation));
-    if (!isNodeKind(from) || !isNodeKind(to) ||
-      (kind !== "storage" && kind !== "invocation") || !recognized.length
-    ) {
-      coverage = "partial";
-      continue;
-    }
-    if (recognized.length !== edge.operations.length) coverage = "partial";
-    edges.push({ ...edge, from, to, kind, operations: recognized });
-  }
-  return { coverage, edges };
-}
-
-export function portSide(kind: NodeKind) {
-  return nodeFamily[kind] === "core" ? "right" : "left";
-}
-
-export const moduleInfo = {
-  agent: {
-    title: "Vox Agent",
-    subtitle: "Assistant",
-    detail: "Sends authorized tool calls through the Orchestrator.",
-  },
-  orchestrator: {
-    title: "Orchestrator",
-    subtitle: "Tool routing",
-    detail: "Dispatches tools within the permissions granted to the Agent.",
-  },
-  database: {
-    title: "Database",
-    subtitle: "Supabase Postgres",
-    detail: "Stores the typed records owned by each module.",
-  },
-  spotify: {
-    title: "Spotify",
-    subtitle: "Listening history",
-    detail:
-      "Recent plays with a track title, artists, and a playback timestamp.",
-  },
-  playstation: {
-    title: "PlayStation",
-    subtitle: "Console activity",
-    detail:
-      "Per-title playtime, play count, and the first and last played times when reported.",
-  },
-  google_calendar: {
-    title: "Google Calendar",
-    subtitle: "Calendar events",
-    detail:
-      "Sync event titles, timing, status, and location from your primary calendar.",
-  },
-  gmail: {
-    title: "Gmail",
-    subtitle: "Message metadata",
-    detail: "Sync recent subjects, sender, timestamps, and labels.",
-  },
-  devrev: {
-    title: "DevRev",
-    subtitle: "Assigned work",
-    detail:
-      "Sync identifiers, work types, and timestamps for items assigned to you.",
-  },
-  github: {
-    title: "GitHub",
-    subtitle: "Commits and pull requests",
-    detail:
-      "Backfill your activity in selected repositories, with commit and PR titles and lines added or removed.",
-  },
-  steam: {
-    title: "Steam",
-    subtitle: "Games and playtime",
-    detail:
-      "Sync game playtime and last played dates from your public Steam Game details.",
-  },
-  youtube: {
-    title: "YouTube",
-    subtitle: "Watch history",
-    detail: "Import videos and their watch dates from Google Takeout.",
-  },
-  strava: {
-    title: "Strava",
-    subtitle: "Workouts",
-    detail: "Import workouts, times, and distances from your Strava archive.",
-  },
-  timeline: {
-    title: "Timeline",
-    subtitle: "Activity entries",
-    detail: "Maps connector records to dated entries.",
-  },
-  pulse: {
-    title: "Pulse",
-    subtitle: "Metrics over time",
-    detail: "Maps connector records to measured values.",
-  },
-} satisfies Record<
-  NodeKind,
-  { title: string; subtitle: string; detail: string }
->;
-
-export const sourceFields = {
-  spotify: {
-    resource: "playback",
-    dates: ["played_at"],
-    numbers: ["track_duration_ms"],
-    outputs: ["title", "played_at", "artists", "album", "track_duration_ms"],
-  },
-  playstation: {
-    resource: "games",
-    dates: ["last_played_at", "first_played_at"],
-    numbers: ["play_duration_seconds", "play_count"],
-    outputs: [
-      "title",
-      "last_played_at",
-      "first_played_at",
-      "play_duration_seconds",
-      "play_count",
-    ],
-  },
-  google_calendar: {
-    resource: "events",
-    dates: ["start_at", "end_at"],
-    numbers: [] as string[],
-    outputs: ["title", "start_at", "end_at", "status"],
-  },
-  gmail: {
-    resource: "messages",
-    dates: ["received_at"],
-    numbers: [] as string[],
-    outputs: ["title", "received_at", "sender", "labels"],
-  },
-  devrev: {
-    resource: "assigned_work",
-    dates: ["modified_at", "created_at"],
-    numbers: [] as string[],
-    outputs: ["title", "modified_at", "created_at", "kind"],
-  },
-  github: {
-    resource: "activity",
-    dates: ["occurred_at"],
-    numbers: ["additions", "deletions"],
-    outputs: [
-      "title",
-      "occurred_at",
-      "kind",
-      "repository",
-      "additions",
-      "deletions",
-    ],
-  },
-  steam: {
-    resource: "games",
-    dates: ["last_played_at"],
-    numbers: ["play_duration_seconds", "recent_play_duration_seconds"],
-    outputs: [
-      "title",
-      "last_played_at",
-      "play_duration_seconds",
-      "recent_play_duration_seconds",
-    ],
-  },
-  youtube: {
-    resource: "watch_history",
-    dates: ["watched_at"],
-    numbers: [] as string[],
-    outputs: ["title", "watched_at", "youtube_url"],
-  },
-  strava: {
-    resource: "activities",
-    dates: ["started_at"],
-    numbers: ["distance_m", "moving_time_s", "elapsed_time_s"],
-    outputs: [
-      "title",
-      "started_at",
-      "kind",
-      "distance_m",
-      "moving_time_s",
-      "elapsed_time_s",
-    ],
-  },
-} satisfies Record<
-  ProviderKind,
-  { resource: string; dates: string[]; numbers: string[]; outputs: string[] }
->;
-
-export const fieldNames: Record<string, string> = {
-  title: "Title",
-  played_at: "Played at",
-  artists: "Artists",
-  album: "Album",
-  track_duration_ms: "Track length (ms)",
-  first_played_at: "First played at",
-  last_played_at: "Last played at",
-  play_duration_seconds: "Total playtime (seconds)",
-  play_count: "Play count",
-  count: "Count records",
-  start_at: "Starts at",
-  end_at: "Ends at",
-  received_at: "Received at",
-  modified_at: "Modified at",
-  created_at: "Created at",
-  occurred_at: "Occurred at",
-  watched_at: "Watched at",
-  started_at: "Started at",
-  additions: "Lines added",
-  deletions: "Lines removed",
-  recent_play_duration_seconds: "Recent playtime (seconds)",
-  distance_m: "Distance (meters)",
-  moving_time_s: "Moving time (seconds)",
-  elapsed_time_s: "Elapsed time (seconds)",
-};
-
-export type Recipe = {
-  id: string;
-  name: string;
-  provider: ProviderKind;
-  destination: ViewKind;
-  timestamp: string;
-  value: string;
-};
-
-function makeNode(
-  kind: NodeKind,
-  position: XYPosition,
-  parents: NodeKind[] = [],
-): SetupNode {
   return {
-    id: kind,
+    coverage: value.coverage,
+    modules: value.modules,
+    edges: value.edges,
+  };
+}
+
+export type ModuleLinkInput = {
+  source: { module: string; instance_id: string; export: string };
+  target_module: string;
+  input: string;
+};
+
+export type ModuleLink = ModuleLinkInput & { id: string };
+
+export function parseModuleLinks(value: unknown): ModuleLink[] {
+  if (
+    !object(value) ||
+    !Array.isArray(value.links) ||
+    !value.links.every(
+      (link) =>
+        object(link) &&
+        nonempty(link.id) &&
+        id(link.target_module) &&
+        id(link.input) &&
+        object(link.source) &&
+        id(link.source.module) &&
+        id(link.source.export) &&
+        nonempty(link.source.instance_id),
+    )
+  )
+    throw new Error("Invalid module links response");
+  return value.links as ModuleLink[];
+}
+
+export function compatibleExports(
+  module: ModuleDefinition,
+  catalog: readonly ModuleDefinition[],
+  accounts: readonly {
+    provider: string;
+    instance_id: string;
+    account_id: string;
+    display_name: string | null;
+  }[],
+  active: readonly ModuleLink[],
+) {
+  const choices = new Map<
+    string,
+    { request: ModuleLinkInput; label: string }
+  >();
+  for (const source of catalog) {
+    if (!source.available || source.id === module.id) continue;
+    const instances = accounts
+      .filter(({ provider }) => source.id === provider)
+      .map(({ instance_id, account_id, display_name }) => ({
+        id: instance_id,
+        name: display_name || account_id,
+      }));
+    if (source.instance_id)
+      instances.push({ id: source.instance_id, name: "" });
+
+    for (const port of source.exports) {
+      for (const input of module.inputs) {
+        if (!port.schema || input.schema !== port.schema) continue;
+        for (const instance of instances) {
+          if (
+            active.some(
+              (link) =>
+                link.input === input.id &&
+                link.source.instance_id === instance.id &&
+                link.source.export === port.id,
+            )
+          )
+            continue;
+          const request = {
+            source: {
+              module: source.id,
+              instance_id: instance.id,
+              export: port.id,
+            },
+            target_module: module.id,
+            input: input.id,
+          };
+          choices.set(JSON.stringify(request), {
+            request,
+            label: [source.label, instance.name, `${port.id} → ${input.id}`]
+              .filter(Boolean)
+              .join(" · "),
+          });
+        }
+      }
+    }
+  }
+  return choices;
+}
+
+export const agentDialRadius = 162;
+const agentSize = 112;
+const tileWidth = 154;
+const tileHeight = 50;
+const rowStep = 66;
+const bankStep = 240;
+const coreX = agentDialRadius + tileWidth / 2 + 48;
+
+export function moduleFamily(module: ModuleDefinition) {
+  return module.kind === "connector" ? "app" : module.kind;
+}
+
+export function portSide(module: ModuleDefinition) {
+  return module.kind === "core" ? "right" : "left";
+}
+
+function makeNode(module: ModuleDefinition, position: XYPosition): SetupNode {
+  return {
+    id: module.id,
     type: "setup",
     position,
     origin: [0.5, 0.5],
-    data: { kind, parents },
-    ariaLabel: moduleInfo[kind].title,
-    width: kind === "agent" ? agentSize : tileWidth,
-    height: kind === "agent" ? agentSize : tileHeight,
+    data: { module },
+    ariaLabel: module.label,
+    width: module.setup?.kind === "chat" ? agentSize : tileWidth,
+    height: module.setup?.kind === "chat" ? agentSize : tileHeight,
     deletable: false,
   };
 }
 
-export function layoutNodes(
-  modules: AddableKind[],
-  permissions: readonly PermissionEdge[],
-): SetupNode[] {
-  const connectors = providers.filter((kind) => modules.includes(kind));
-  const destinations = views.filter((kind) => modules.includes(kind));
-  const bankY = (index: number, count: number) =>
-    (index - (count - 1) / 2) * rowStep;
+export function layoutNodes(modules: readonly ModuleDefinition[]): SetupNode[] {
+  const primary = modules.find((module) => module.setup?.kind === "chat");
+  const banks = (["core", "connector", "module"] as const).map((kind) =>
+    modules.filter((module) => module !== primary && module.kind === kind),
+  );
 
   return [
-    makeNode("agent", { x: 0, y: 0 }),
-    makeNode("orchestrator", { x: coreX, y: -rowStep / 2 }),
-    makeNode("database", { x: coreX, y: rowStep / 2 }),
-    ...connectors.map((kind, index) =>
-      makeNode(kind, {
-        x: coreX + bankStep,
-        y: bankY(index, connectors.length),
-      }),
-    ),
-    ...destinations.map((kind, index) =>
-      makeNode(
-        kind,
-        { x: coreX + bankStep * 2, y: bankY(index, destinations.length) },
-        [...new Set(permissions.filter(({ to }) => to === kind).map(({ from }) => from))],
+    ...(primary ? [makeNode(primary, { x: 0, y: 0 })] : []),
+    ...banks.flatMap((bank, column) =>
+      bank.map((module, row) =>
+        makeNode(module, {
+          x: coreX + bankStep * column,
+          y: (row - (bank.length - 1) / 2) * rowStep,
+        }),
       ),
     ),
   ];
@@ -411,39 +352,41 @@ export function graphEdges(
   nodes: SetupNode[],
   permissions: readonly PermissionEdge[],
 ): SetupEdge[] {
-  const byKind = new Map(nodes.map((node) => [node.data.kind, node.position]));
+  const byId = new Map(nodes.map((node) => [node.id, node]));
   const groups = new Map<string, PermissionEdge[]>();
   for (const rule of permissions) {
-    if (!byKind.has(rule.from) || !byKind.has(rule.to)) continue;
-    const id = `${rule.from}-${rule.to}-${rule.kind}`;
-    const group = groups.get(id);
+    if (!byId.has(rule.from) || !byId.has(rule.to)) continue;
+    const key = `${rule.from}:${rule.to}:${rule.kind}`;
+    const group = groups.get(key);
     if (group) group.push(rule);
-    else groups.set(id, [rule]);
+    else groups.set(key, [rule]);
   }
 
   return Array.from(groups, ([id, rules]): SetupEdge => {
-    const { from, to, kind } = rules[0];
-    const granted = operations.filter((operation) =>
-      rules.some((rule) => rule.operations.includes(operation)),
-    );
-    const source = byKind.get(from)!;
-    const target = byKind.get(to)!;
-    const sourceX = source.x;
-    const targetX = target.x;
-    const left = Math.min(sourceX, targetX);
-    const right = Math.max(sourceX, targetX);
+    const first = rules[0];
+    const granted = [...new Set(rules.flatMap((rule) => rule.operations))];
+    const source = byId.get(first.from)!;
+    const target = byId.get(first.to)!;
+    const { module: from } = source.data;
+    const { module: to } = target.data;
+    const left = Math.min(source.position.x, target.position.x);
+    const right = Math.max(source.position.x, target.position.x);
     const sourceSide =
-      sourceX === targetX
+      left === right
         ? portSide(from)
-        : sourceX < targetX
+        : source.position.x === left
           ? "right"
           : "left";
     const targetSide =
-      sourceX === targetX ? portSide(to) : sourceX < targetX ? "left" : "right";
+      left === right
+        ? portSide(to)
+        : target.position.x === right
+          ? "left"
+          : "right";
     const between = nodes.filter(
       ({ position }) => position.x > left && position.x < right,
     );
-    const goBelow = source.y + target.y >= 0;
+    const goBelow = source.position.y + target.position.y >= 0;
     const bypassY = between.length
       ? goBelow
         ? Math.max(...between.map(({ position }) => position.y)) +
@@ -456,13 +399,13 @@ export function graphEdges(
 
     return {
       id,
-      source: from,
-      target: to,
+      source: from.id,
+      target: to.id,
       sourceHandle: sourceSide === portSide(from) ? "port" : "passive",
       targetHandle: targetSide === portSide(to) ? "port" : "passive",
-      ariaLabel: `${moduleInfo[from].title} to ${moduleInfo[to].title}, ${granted.map((operation) => operationLabels[operation]).join(", ")}`,
-      data: { kind, from, to, operations: granted, rules, bypassY },
-      className: `setup-wire-${kind}`,
+      ariaLabel: `${from.label} to ${to.label}, ${granted.map(operationLabel).join(", ")}`,
+      data: { kind: first.kind, from, to, operations: granted, rules, bypassY },
+      className: `setup-wire-${first.kind}`,
       type: "setup",
       deletable: false,
       interactionWidth: 18,
@@ -470,49 +413,16 @@ export function graphEdges(
   });
 }
 
-type Draft = { modules: AddableKind[]; recipes: Recipe[] };
-
-export function draftKey(accountId: string) {
-  return `vox.setup.v1:${accountId}`;
-}
-
-export function loadDraft(key: string): Draft {
-  const starter: Draft = { modules: [], recipes: [] };
+export function readCanvasModules(key: string): string[] {
   try {
     const raw = localStorage.getItem(key);
-    if (!raw) return starter;
-    const draft = JSON.parse(raw) as {
-      modules?: string[];
-      positions?: Partial<Record<NodeKind, XYPosition>>;
-      recipes: Recipe[];
-    };
-    const saved = Array.isArray(draft.modules)
-      ? draft.modules
-      : Object.keys(draft.positions ?? {});
-    const modules = [...providers, ...views].filter((kind) =>
-      saved.includes(kind),
-    );
-    const recipes = draft.recipes.filter((recipe) => {
-      const fields = sourceFields[recipe.provider];
-      return (
-        providers.includes(recipe.provider) &&
-        views.includes(recipe.destination) &&
-        modules.includes(recipe.provider) &&
-        modules.includes(recipe.destination) &&
-        typeof recipe.id === "string" &&
-        typeof recipe.name === "string" &&
-        fields.dates.includes(recipe.timestamp) &&
-        (recipe.destination === "timeline" ||
-          recipe.value === "count" ||
-          fields.numbers.includes(recipe.value))
-      );
-    });
-    return { modules, recipes };
+    if (!raw) return [];
+    const previous: unknown = JSON.parse(raw);
+    if (Array.isArray(previous)) return previous.filter(id);
+    return object(previous) && Array.isArray(previous.modules)
+      ? previous.modules.filter(id)
+      : [];
   } catch {
-    return starter;
+    return [];
   }
-}
-
-export function saveDraft(key: string, draft: Draft) {
-  localStorage.setItem(key, JSON.stringify(draft));
 }

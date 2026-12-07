@@ -1,4 +1,3 @@
-import type { ProjectLocalPort } from "@/features/projects/types";
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export type HttpRequest = {
@@ -55,7 +54,6 @@ export interface CachePort {
 
 export interface Platform {
   meetings?: import("@/features/meetings/types").MeetingsPort;
-  projects?: ProjectLocalPort;
   cache?: CachePort;
   wiz?: WizPort;
   browser?: BrowserPort;

@@ -2,11 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/lib/errors";
 import { platform } from "@/platform";
 import {
-  isOAuthProvider,
-  moduleInfo,
+  parseModuleLinks,
   parseTopology,
-  type OAuthProvider,
-  type ProviderKind,
+  type ModuleLink,
+  type ModuleLinkInput,
   type Topology,
 } from "./setup-model";
 import {
@@ -16,7 +15,7 @@ import {
 
 export type CoreAccount = {
   instance_id: string;
-  provider: ProviderKind;
+  provider: string;
   account_id: string;
   display_name: string | null;
   sync_state: "never" | "running" | "succeeded" | "failed";
@@ -33,12 +32,20 @@ export type GithubRepositories = {
   selected: string[];
 };
 
-type PendingLink = { provider: OAuthProvider; id: string };
+type PendingLink = { provider: string; id: string };
 
 type AccountIndex = {
-  providers: Record<ProviderKind, boolean>;
   accounts: CoreAccount[];
 };
+
+function isPathSegment(value: unknown): value is string {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]+$/.test(value);
+}
+
+function segment(value: string) {
+  if (!isPathSegment(value)) throw new Error("Invalid connector route");
+  return value;
+}
 
 type TopologyState =
   | { status: "loading" | "unavailable" }
@@ -58,7 +65,9 @@ const request = <T>(
   });
 
 export async function askAgent(message: string) {
-  const result = await request<{ reply: unknown }>("POST", "/agent/chat", { message });
+  const result = await request<{ reply: unknown }>("POST", "/agent/chat", {
+    message,
+  });
   if (typeof result?.reply !== "string") throw new Error("Invalid Agent reply");
   return result.reply;
 }
@@ -89,22 +98,25 @@ function requestMessage(error: unknown) {
 }
 
 export function useCoreConnectorAccounts(accountId: string) {
-  const key = `vox.spotify-link.v1:${accountId}`;
+  const key = `vox.connector-link.v1:${accountId}`;
+  const legacyKey = `vox.spotify-link.v1:${accountId}`;
   const [pending, setPending] = useState<PendingLink | null>(() => {
     try {
-      const raw = localStorage.getItem(key);
+      const raw = localStorage.getItem(key) ?? localStorage.getItem(legacyKey);
       if (!raw) return null;
-      if (/^[0-9a-f-]{36}$/i.test(raw)) return { provider: "spotify", id: raw };
       const saved = JSON.parse(raw);
-      return isOAuthProvider(saved?.provider) && typeof saved?.id === "string"
-        ? saved
+      return isPathSegment(saved?.provider) && isPathSegment(saved?.id)
+        ? { provider: saved.provider, id: saved.id }
         : null;
     } catch {
       return null;
     }
   });
   const [data, setData] = useState<AccountIndex | null>(null);
-  const [topology, setTopology] = useState<TopologyState>({ status: "loading" });
+  const [moduleLinks, setModuleLinks] = useState<ModuleLink[] | null>();
+  const [topology, setTopology] = useState<TopologyState>({
+    status: "loading",
+  });
   const [liveConnected, setLiveConnected] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
@@ -116,23 +128,31 @@ export function useCoreConnectorAccounts(accountId: string) {
   const reloadTopology = useCallback(async () => {
     const current = ++topologyRevision.current;
     try {
-      const snapshot = parseTopology(await request<unknown>("GET", "/topology"));
-      if (topologyRevision.current === current) setTopology({ status: "ready", snapshot });
+      const snapshot = parseTopology(
+        await request<unknown>("GET", "/topology"),
+      );
+      if (topologyRevision.current !== current) return;
+      setTopology({ status: "ready", snapshot });
     } catch {
-      if (topologyRevision.current === current) setTopology({ status: "unavailable" });
+      if (topologyRevision.current === current)
+        setTopology({ status: "unavailable" });
     }
   }, []);
 
   const reload = useCallback(async () => {
     const current = ++revision.current.request;
-    void reloadTopology();
+    const topologyRequest = reloadTopology();
+    const linksRequest = request<unknown>("GET", "/module-links")
+      .then((result) => {
+        const links = parseModuleLinks(result);
+        if (revision.current.request === current) setModuleLinks(links);
+      })
+      .catch(() => {
+        if (revision.current.request === current) setModuleLinks(null);
+      });
     try {
       const snapshot = await request<AccountIndex>("GET");
-      if (
-        !Array.isArray(snapshot?.accounts) ||
-        typeof snapshot.providers?.spotify !== "boolean" ||
-        typeof snapshot.providers?.playstation !== "boolean"
-      )
+      if (!Array.isArray(snapshot?.accounts))
         throw new Error("Invalid connector account response");
       if (revision.current.request === current) {
         setData(snapshot);
@@ -142,6 +162,7 @@ export function useCoreConnectorAccounts(accountId: string) {
       if (revision.current.request === current)
         setLoadError(requestMessage(error));
     }
+    await Promise.all([topologyRequest, linksRequest]);
   }, [reloadTopology]);
 
   const savePending = useCallback(
@@ -150,11 +171,12 @@ export function useCoreConnectorAccounts(accountId: string) {
       try {
         if (setup) localStorage.setItem(key, JSON.stringify(setup));
         else localStorage.removeItem(key);
+        localStorage.removeItem(legacyKey);
       } catch {
         // The active canvas can still track a setup for this session.
       }
     },
-    [key],
+    [key, legacyKey],
   );
 
   const hasRunningSync =
@@ -219,14 +241,14 @@ export function useCoreConnectorAccounts(accountId: string) {
         if (pending) {
           const state = await request<{ status: string }>(
             "GET",
-            `/${pending.provider}/setup/${pending.id}`,
+            `/${segment(pending.provider)}/setup/${segment(pending.id)}`,
           );
           if (!active) return;
           if (state.status !== "pending" && state.status !== "exchanging") {
             savePending(null);
             setMessage(
               state.status === "authorized"
-                ? `${moduleInfo[pending.provider].title} connected.`
+                ? "Account connected."
                 : "Setup ended. Start again to connect.",
             );
           }
@@ -283,50 +305,64 @@ export function useCoreConnectorAccounts(accountId: string) {
 
   return {
     data,
+    moduleLinks,
     topology,
     loadError,
     message,
     busy,
     pending,
     reload,
-    startOAuth: (provider: OAuthProvider) =>
+    startOAuth: (provider: string) =>
       run(async () => {
         const browser = platform().browser;
         if (!browser) throw new Error("Browser unavailable");
         const setup = await request<{ id: string; url: string }>(
           "POST",
-          `/${provider}/start`,
+          `/${segment(provider)}/start`,
         );
+        const destination = new URL(setup.url);
+        if (
+          destination.protocol !== "https:" ||
+          destination.username ||
+          destination.password ||
+          !isPathSegment(setup.id)
+        )
+          throw new Error("Invalid authorization response");
         savePending({ id: setup.id, provider });
-        await browser.openExternal(setup.url);
+        await browser.openExternal(destination.href);
       }),
     cancelOAuth: () =>
       run(async () => {
         if (!pending) return;
-        await request("DELETE", `/${pending.provider}/setup/${pending.id}`);
+        await request(
+          "DELETE",
+          `/${segment(pending.provider)}/setup/${segment(pending.id)}`,
+        );
         savePending(null);
         setMessage("Setup cancelled.");
       }),
-    linkPlayStation: (npsso: string) =>
+    linkCredential: (provider: string, field: string, value: string) =>
       run(async () => {
-        await request("POST", "/playstation/link", { npsso });
-        setMessage("PlayStation connected.");
+        await request("POST", `/${segment(provider)}/link`, {
+          [segment(field)]: value,
+        });
+        setMessage("Account connected.");
       }),
-    linkDevRev: (pat: string) =>
+    connectModule: (link: ModuleLinkInput) =>
       run(async () => {
-        await request("POST", "/devrev/link", { pat });
-        setMessage("DevRev connected.");
+        await request("POST", "/module-links", link);
+        setMessage("Modules connected.");
       }),
-    linkGithub: (pat: string) =>
+    disconnectModule: (id: string) =>
       run(async () => {
-        await request("POST", "/github/link", { pat });
-        setMessage("GitHub connected. Choose repositories to backfill.");
+        await request("DELETE", `/module-links/${segment(id)}`);
+        setMessage("Module connection removed.");
       }),
     githubRepositories: async (instance: string) => {
       try {
         return await request<GithubRepositories>(
           "GET",
-          `/${instance}/github-repositories`,
+          `/${segment(instance)}/github-repositories`,
         );
       } catch (error) {
         throw new Error(requestMessage(error), { cause: error });
@@ -334,16 +370,18 @@ export function useCoreConnectorAccounts(accountId: string) {
     },
     saveGithubRepositories: (instance: string, selected: string[]) =>
       run(async () => {
-        await request("POST", `/${instance}/github-repositories`, { selected });
+        await request("POST", `/${segment(instance)}/github-repositories`, {
+          selected,
+        });
       }),
-    importActivity: (provider: "youtube" | "strava", contents: string) =>
+    importActivity: (provider: string, contents: string) =>
       run(async () => {
-        await request("POST", `/${provider}/import`, { contents });
+        await request("POST", `/${segment(provider)}/import`, { contents });
         setMessage("Import started.");
       }),
     sync: (instance: string) =>
       run(async () => {
-        await request("POST", `/${instance}/sync`);
+        await request("POST", `/${segment(instance)}/sync`);
       }),
   };
 }

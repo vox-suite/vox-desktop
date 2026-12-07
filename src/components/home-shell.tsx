@@ -14,7 +14,6 @@ import { TerminalPanel } from "@/components/shell/terminal-panel";
 import {
   lazy,
   Suspense,
-  useEffect,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -41,27 +40,12 @@ import type { Collection } from "@/lib/tauri";
 import { PageLoading } from "@/components/ui/page-loading";
 import type { VoxColor } from "@/lib/theme";
 
-// Charts (recharts) and the canvas (xyflow) are large, so they ship in their
-// own chunks. The shell preloads them after first paint so opening a page
-// never waits on a download.
 const loadMeetings = () => import("@/components/meetings/meetings-page");
 const MeetingsPage = lazy(() =>
   loadMeetings().then((m) => ({ default: m.MeetingsPage })),
 );
-const loadPulse = () => import("@/components/pulse/pulse-view");
-const loadSpaces = () => import("@/components/spaces/spaces-view");
 const SetupCanvas = lazy(() => import("@/components/setup/setup-canvas"));
-const loadProjects = () => import("@/components/projects/projects-view");
 const loadUsage = () => import("@/components/usage/usage-page");
-const PulseView = lazy(() =>
-  loadPulse().then((m) => ({ default: m.PulseView })),
-);
-const SpacesView = lazy(() =>
-  loadSpaces().then((m) => ({ default: m.SpacesView })),
-);
-const ProjectsView = lazy(() =>
-  loadProjects().then((m) => ({ default: m.ProjectsView })),
-);
 const UsagePage = lazy(() =>
   loadUsage().then((m) => ({ default: m.UsagePage })),
 );
@@ -108,15 +92,6 @@ export function HomeShell({
       setSignOutConfirm(true);
     else onSignOut();
   };
-  useEffect(() => {
-    if (!showWorkspaceFeatures) return;
-    const id = setTimeout(() => {
-      void loadPulse();
-      void loadSpaces();
-      void loadProjects();
-    }, 300);
-    return () => clearTimeout(id);
-  }, [showWorkspaceFeatures]);
   const { mapNode, mapReady, mapError } = useMissionMap({
     callActive: isActive,
     voxSpeaking,
@@ -148,22 +123,10 @@ export function HomeShell({
         />
       </Suspense>
     );
-  } else if (activeTab === "pulse") {
-    body = (
-      <Suspense fallback={<PageLoadingFrame title="Insights" accent="mint" />}>
-        <PulseView />
-      </Suspense>
-    );
   } else if (activeTab === "usage") {
     body = (
       <Suspense fallback={<PageLoadingFrame title="Usage" accent="violet" />}>
         <UsagePage />
-      </Suspense>
-    );
-  } else if (activeTab === "projects") {
-    body = (
-      <Suspense fallback={<PageLoadingFrame title="Projects" accent="pink" />}>
-        <ProjectsView />
       </Suspense>
     );
   } else if (activeTab === "updates") {
@@ -184,12 +147,6 @@ export function HomeShell({
           key={accountId ?? accountLabel}
           accountId={accountId ?? accountLabel}
         />
-      </Suspense>
-    );
-  } else {
-    body = (
-      <Suspense fallback={<PageLoadingFrame title="Plans" accent="gold" />}>
-        <SpacesView />
       </Suspense>
     );
   }

@@ -10,23 +10,15 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { installPlatform, type Platform } from "@/platform";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
 import { desktopStore } from "@/features/desktop-control/store";
-import { KNOWN_CONNECTORS } from "@/components/connected-apps";
-import {
-  entries,
-  groups,
-  spending,
-  plan,
-  project,
-  charts,
-  stamp,
-  purchaseEvidence,
-} from "./fixtures";
+import type { CoreAccount } from "@/components/setup/core-connector-accounts";
+import type {
+  ModuleDefinition,
+  Topology,
+} from "@/components/setup/setup-model";
+import { entries, groups, spending, stamp, purchaseEvidence } from "./fixtures";
 import "@/index.css";
 import "./screenshots.css";
 import { decorateScreenshot } from "./presentation";
-import { diagramDemo, diagramPort } from "./project-diagrams";
-const isDiagramDemo =
-  new URLSearchParams(location.search).get("screen") === "project-diagrams";
 if (!import.meta.env.DEV)
   throw new Error("Screenshot fixtures are development only");
 // Isolate all native, network, and cache calls from personal account data.
@@ -93,29 +85,90 @@ localStorage.setItem(
   JSON.stringify({ lat: 37.4143, lng: -122.0775 }),
 );
 const connectors = [
+  { id: "gmail", name: "Gmail", description: "Messages and dates" },
   {
-    id: "gmail",
-    name: "Gmail",
-    description: "Receipts, purchases, and important updates from your inbox.",
-    supported_features: ["timeline_sync", "assistant_read"],
-    auth_type: "oauth2",
-    available: true,
+    id: "google_calendar",
+    name: "Google Calendar",
+    description: "Calendar events",
   },
-  ...KNOWN_CONNECTORS,
+  { id: "spotify", name: "Spotify", description: "Listening history" },
+  { id: "playstation", name: "PlayStation", description: "Games and playtime" },
+  { id: "steam", name: "Steam", description: "Games and observed playtime" },
+  { id: "youtube", name: "YouTube", description: "Imported watch history" },
 ];
-const connections = connectors.map((c) => ({
-  id: `demo-${c.id}`,
-  connector_id: c.id,
-  authorization_state: "authorized",
+const moduleFixture = {
+  available: true,
+  setup: null,
+  resources: [],
+  exports: [],
+  inputs: [],
+  slots: [],
+};
+const modules: ModuleDefinition[] = [
+  {
+    ...moduleFixture,
+    id: "agent",
+    label: "Vox Agent",
+    kind: "core",
+    description: "Agent",
+    setup: { kind: "chat" },
+  },
+  {
+    ...moduleFixture,
+    id: "orchestrator",
+    label: "Orchestrator",
+    kind: "core",
+    description: "Tools",
+  },
+  {
+    ...moduleFixture,
+    id: "database",
+    label: "Database",
+    kind: "core",
+    description: "Storage",
+  },
+  {
+    ...moduleFixture,
+    id: "timeline",
+    label: "Timeline",
+    kind: "module",
+    description: "Activity",
+  },
+  ...connectors.map(({ id, name, description }) => ({
+    ...moduleFixture,
+    id,
+    label: name,
+    description,
+    kind: "connector" as const,
+  })),
+];
+const accounts: CoreAccount[] = connectors.map(({ id }) => ({
+  instance_id: `demo-${id}`,
+  provider: id,
+  account_id: "fixture-user",
+  display_name: "alex.morgan@example.com",
+  sync_state: "succeeded",
+  sync_error: null,
+  last_attempt_at: stamp,
   last_synced_at: stamp,
-  sync_timeline: true,
-  assistant_read: true,
-  failure_code: null,
-  account_label: "alex.morgan@example.com",
+  sync_counts: { fetched: 4, changed: 4, skipped: 0 },
 }));
+const topology: Topology = {
+  coverage: "partial",
+  modules,
+  edges: accounts.map(({ instance_id, provider }) => ({
+    id: `storage:${instance_id}:activity`,
+    from: provider,
+    to: "database",
+    kind: "storage",
+    operations: ["read", "write"],
+    purpose: "Store and retrieve imported activity",
+    resource: "activity",
+    instance_id,
+  })),
+};
 const mock: Platform = {
   meetings: meetingFixturePort,
-  ...(isDiagramDemo ? { projects: diagramPort } : {}),
   cache: {
     read: async () => null,
     write: async () => {},
@@ -126,28 +179,6 @@ const mock: Platform = {
     request: async (req) => {
       const { path, body } = req;
       const b = (body ?? {}) as Record<string, unknown>;
-      if (
-        isDiagramDemo &&
-        path.includes("/projects/") &&
-        !path.endsWith("/count")
-      ) {
-        if (req.method === "PUT") {
-          if (diagramDemo.failSave) {
-            diagramDemo.failSave = false;
-            throw new Error("503: The fixture could not save. Try again.");
-          }
-          if (b.revision !== diagramDemo.project.revision)
-            throw new Error("409: Project changed");
-          diagramDemo.project = {
-            ...diagramDemo.project,
-            name: String(b.name),
-            data: b.data as typeof project.data,
-            revision: diagramDemo.project.revision + 1,
-          };
-          diagramDemo.saves++;
-        }
-        return structuredClone(diagramDemo.project) as never;
-      }
       if (path.endsWith("/timeline/groups")) return groups as never;
       if (path.endsWith("/timeline/event-types")) return [] as never;
       if (path.endsWith("/timeline/events/days")) {
@@ -190,53 +221,10 @@ const mock: Platform = {
           next_cursor: null,
         } as never;
       }
-      if (path.endsWith("/connectors/list")) return connectors as never;
-      if (path.endsWith("/connections/list")) return connections as never;
-      if (path.includes("/count"))
-        return {
-          count:
-            path.includes("projects") &&
-            new URLSearchParams(location.search).get("projects") === "0"
-              ? 0
-              : path.includes("pulse")
-                ? 4
-                : 1,
-          revision: "demo",
-          rev: "demo",
-        } as never;
-      if (path.endsWith("/pulse/charts")) return charts as never;
-      if (path.includes("/result"))
-        return charts.find((c) => path.includes(c.id))!.result as never;
-      if (path.endsWith("/pulse/measurements")) return [] as never;
-      if (path.endsWith("/spaces")) {
-        const count = Math.max(
-          0,
-          Math.min(
-            6,
-            Number(new URLSearchParams(location.search).get("plans") ?? 1) || 0,
-          ),
-        );
-        return Array.from({ length: count }, (_, i) => ({
-          ...plan.space,
-          id: i ? `${plan.space.id}-${i}` : plan.space.id,
-          title: i ? `Plan ${i + 1}` : plan.space.title,
-        })) as never;
-      }
-      if (path.endsWith("/messages")) return [] as never;
-      if (path.includes("/spaces/")) return plan as never;
-      if (path.endsWith("/projects"))
-        return {
-          items:
-            new URLSearchParams(location.search).get("projects") === "0"
-              ? []
-              : [project],
-          count:
-            new URLSearchParams(location.search).get("projects") === "0"
-              ? 0
-              : 1,
-          next_cursor: null,
-        } as never;
-      if (path.includes("/projects/")) return project as never;
+      if (path === "/v1/connector-accounts/topology") return topology as never;
+      if (path === "/v1/connector-accounts") return { accounts } as never;
+      if (path === "/v1/connector-accounts/module-links")
+        return { links: [] } as never;
       return [] as never;
     },
   },
@@ -252,18 +240,9 @@ const tabs = {
   filter: "timeline",
   apps: "connections",
   setup: "connections",
-  insights: "pulse",
-  plans: "spaces",
-  "plans-list": "spaces",
-  project: "projects",
-  "project-diagrams": "projects",
-  "projects-list": "projects",
 } as const;
 desktopStore.patch({
   page: tabs[page as keyof typeof tabs] ?? "agent",
-  spaceId: page === "plans" ? plan.space.id : null,
-  projectId:
-    page === "project" || page === "project-diagrams" ? project.id : null,
   timezone: "America/Los_Angeles",
   timeline:
     page === "filter"

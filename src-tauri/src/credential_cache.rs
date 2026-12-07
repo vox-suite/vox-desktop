@@ -38,21 +38,6 @@ pub fn read(service: &str, account: &str) -> PasswordResult {
             }
         })
 }
-// Status surfaces only inspect memory; checking readiness must not unlock secrets.
-pub fn available(service: &str, account: &str) -> Option<bool> {
-    cache()
-        .lock()
-        .ok()?
-        .0
-        .get(&(service.into(), account.into()))
-        .map(|result| {
-            result
-                .as_ref()
-                .ok()
-                .and_then(|value| value.as_ref())
-                .is_some_and(|value| !value.is_empty())
-        })
-}
 pub fn remember(service: &str, account: &str, password: Option<String>) {
     if let Ok(mut cache) = cache().lock() {
         cache

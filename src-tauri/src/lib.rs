@@ -17,7 +17,6 @@ mod meeting_models;
 #[cfg(target_os = "macos")]
 mod macos_location;
 mod pkce;
-mod projects;
 mod session;
 mod session_store;
 mod sync_client;
@@ -53,9 +52,6 @@ async fn center_window(app: AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    if projects::agent::serve_from_args() {
-        return;
-    }
     // Wrap in catch_unwind: dotenvy 0.15.7 panics on malformed .env files.
     let _ = std::panic::catch_unwind(|| {
         dotenvy::from_filename("../.env").ok();
@@ -163,23 +159,6 @@ pub fn run() {
             meetings::meeting_delete,
             meetings::meeting_cleanup_audio,
             meetings::meeting_recover_interrupted,
-            projects::project_engine_status,
-            projects::project_install_engine,
-            projects::project_pick_sources,
-            projects::project_local_sources,
-            projects::project_index_source,
-            projects::project_graph,
-            projects::diagram::project_render_diagram,
-            projects::diagram::project_export_diagram,
-            projects::agent::project_agent_status,
-            projects::agent::project_agent_configure,
-            projects::agent::project_agent_start,
-            projects::agent::project_agent_runs,
-            projects::agent::project_agent_dismiss,
-            projects::agent::project_agent_cancel,
-            projects::project_read_source,
-            projects::project_check_sources,
-            projects::project_remove_source,
             device_cache::cache_read,
             device_cache::cache_write,
             device_cache::cache_clear,

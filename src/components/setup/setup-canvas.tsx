@@ -22,7 +22,6 @@ import {
   Plus,
   Search,
   Trash2,
-  UsersRound,
 } from "lucide-react";
 import {
   ConnectionMode,
@@ -52,56 +51,35 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
 import { PageBody, PageContainer } from "@/components/ui/page-container";
 import { connectionsTitle } from "@/components/shell/shell-tabs";
-import { ConnectorAccountPanel } from "@/components/connected-apps/connector-account-panel";
-import { useConnectorAccounts } from "@/components/connected-apps/use-connector-accounts";
-import { getBrand } from "@/components/connected-apps/brands";
-import { StatusMessage } from "@/components/connected-apps/status-message";
-import type { Connector } from "@/components/connected-apps/types";
 import { useTheme } from "@/lib/theme";
 import { SetupDial } from "./setup-dial";
 import { SetupDither } from "./setup-dither";
 import { ModuleIcon, SetupModuleNode, SetupWire } from "./setup-node";
-import { RecipeEditor } from "./recipe-editor";
-import { askAgent, useCoreConnectorAccounts, type CoreAccount } from "./core-connector-accounts";
+import {
+  askAgent,
+  useCoreConnectorAccounts,
+  type CoreAccount,
+} from "./core-connector-accounts";
 import { CoreAccountPanel } from "./core-account-panel";
 import {
-  builtInKinds,
   agentDialRadius,
-  draftKey,
+  compatibleExports,
   graphEdges,
-  loadDraft,
   layoutNodes,
-  moduleInfo,
-  operationLabels,
-  operations,
-  isProvider,
-  nodeFamily,
-  providers,
-  saveDraft,
-  views,
-  type AddableKind,
-  type NodeKind,
+  moduleFamily,
+  operationLabel,
+  readCanvasModules,
+  type ModuleDefinition,
   type Operation,
   type PermissionEdge,
-  type ProviderKind,
-  type Recipe,
   type SetupNode,
   type SetupEdge,
-  type WireKind,
-  type ViewKind,
 } from "./setup-model";
 import "./setup.css";
 
@@ -109,106 +87,116 @@ const nodeTypes = { setup: SetupModuleNode };
 const edgeTypes = { setup: SetupWire };
 const fitOptions = { padding: 0.1, maxZoom: 1.08 };
 const dragType = "application/x-vox-setup-node";
-const addedKinds: readonly string[] = [...providers, ...views];
-const providerKinds: readonly NodeKind[] = providers;
-const viewKinds: readonly NodeKind[] = views;
 const stackFamilies = [
   { family: "core", label: "Core services", Icon: Network },
   { family: "app", label: "App connectors", Icon: Plug },
   { family: "module", label: "Vox modules", Icon: Blocks },
 ] as const;
 const noPermissions: readonly PermissionEdge[] = [];
+const noModules: readonly ModuleDefinition[] = [];
 
-function isAddableKind(kind: string): kind is AddableKind {
-  return addedKinds.includes(kind);
-}
-
-type Inspector =
-  | { type: "node"; id: NodeKind }
-  | { type: "edge"; id: string }
-  | { type: "account"; id: string };
+type Inspector = { type: "node"; id: string } | { type: "edge"; id: string };
 
 function connectorStatus(
-  kind: NodeKind,
+  module: ModuleDefinition,
   snapshot: ReturnType<typeof useCoreConnectorAccounts>["data"],
 ): SetupNode["data"]["status"] {
-  if (!snapshot || !isProvider(kind)) return;
-  const matches = snapshot.accounts.filter((account) => account.provider === kind);
-  if (matches.some((account) => account.sync_state === "running")) return "syncing";
-  if (matches.some((account) => account.sync_state === "failed")) return "failed";
+  if (!snapshot || module.kind !== "connector") return;
+  const matches = snapshot.accounts.filter(
+    (account) => account.provider === module.id,
+  );
+  if (matches.some((account) => account.sync_state === "running"))
+    return "syncing";
+  if (matches.some((account) => account.sync_state === "failed"))
+    return "failed";
   if (matches.length) return "linked";
-  return snapshot.providers[kind] ? "unlinked" : "unavailable";
+  return module.available ? "unlinked" : "unavailable";
 }
 
 function SetupWorkbench({ accountId }: { accountId: string }) {
-  const key = draftKey(accountId);
-  const [initial] = useState(() => loadDraft(key));
-  const [modules, setModules] = useState(initial.modules);
-  const [recipes, setRecipes] = useState(initial.recipes);
+  const key = `vox.setup.v1:${accountId}`;
+  const [modules, setModules] = useState(() => readCanvasModules(key));
   const [inspector, setInspector] = useState<Inspector>();
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const addNodeButton = useRef<HTMLButtonElement>(null);
-  const accounts = useConnectorAccounts();
   const coreAccounts = useCoreConnectorAccounts(accountId);
   const { topology } = coreAccounts;
-  const permissions = topology.status === "ready" ? topology.snapshot.edges : noPermissions;
+  const permissions =
+    topology.status === "ready" ? topology.snapshot.edges : noPermissions;
+  const catalog =
+    topology.status === "ready" ? topology.snapshot.modules : noModules;
   const linkedAccounts = coreAccounts.data?.accounts;
-  const serverModules = useMemo(() => new Set([
-    ...(linkedAccounts?.map(({ provider }) => provider) ?? []),
-    ...permissions.flatMap(({ from, to }) => [from, to]).filter(isAddableKind),
-  ]), [linkedAccounts, permissions]);
+  const serverModules = useMemo(
+    () =>
+      new Set([
+        ...catalog
+          .filter(({ kind }) => kind !== "connector")
+          .map(({ id }) => id),
+        ...(linkedAccounts?.map(({ provider }) => provider) ?? []),
+        ...permissions.flatMap(({ from, to }) => [from, to]),
+      ]),
+    [catalog, linkedAccounts, permissions],
+  );
   const visibleModules = useMemo(
-    () => [...new Set([...modules, ...serverModules])],
-    [modules, serverModules],
+    () =>
+      catalog.filter(({ id }) => serverModules.has(id) || modules.includes(id)),
+    [catalog, modules, serverModules],
   );
   const [saveError, setSaveError] = useState(false);
   const [wireFocus, setWireFocus] = useState<Operation>();
   const [announcement, setAnnouncement] = useState("");
-  const [removal, setRemoval] = useState<{
-    kind: AddableKind;
-    count: number;
-  }>();
   const graph = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLElement>(null);
-  const {
-    getNodes,
-    getNodesBounds,
-    setViewport,
-    viewportInitialized,
-  } = useReactFlow<SetupNode, SetupEdge>();
+  const { getNodes, getNodesBounds, setViewport, viewportInitialized } =
+    useReactFlow<SetupNode, SetupEdge>();
   const theme = useTheme();
   const activeNodeId = inspector?.type === "node" ? inspector.id : undefined;
   const nodes = useMemo(
     () =>
-      layoutNodes(visibleModules, permissions).map((node) => ({
+      layoutNodes(visibleModules).map((node) => ({
         ...node,
         data: {
           ...node.data,
           status: connectorStatus(
-            node.data.kind,
+            node.data.module,
             coreAccounts.loadError ? null : coreAccounts.data,
           ),
         },
         selected: node.id === activeNodeId,
       })),
-    [visibleModules, permissions, activeNodeId, coreAccounts.data, coreAccounts.loadError],
+    [visibleModules, activeNodeId, coreAccounts.data, coreAccounts.loadError],
   );
   const routes = useMemo(
     () => graphEdges(nodes, permissions),
     [nodes, permissions],
   );
-  const wireCounts = useMemo(() => operations.map((kind) => ({
-    kind,
-    label: operationLabels[kind],
-    count: routes.filter(({ data }) => data?.operations.includes(kind)).length,
-  })), [routes]);
-  const highlighted = wireCounts.some(({ kind, count }) => kind === wireFocus && count)
+  const wireCounts = useMemo(() => {
+    const counts = new Map<Operation, number>();
+    for (const edge of routes) {
+      for (const operation of edge.data?.operations ?? []) {
+        counts.set(operation, (counts.get(operation) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts, ([kind, count]) => ({
+      kind,
+      label: operationLabel(kind),
+      count,
+    }));
+  }, [routes]);
+  const highlighted = wireCounts.some(
+    ({ kind, count }) => kind === wireFocus && count,
+  )
     ? wireFocus
     : undefined;
-  const agentCanInvoke = permissions.some(({ from, to, operations }) =>
-    from === "agent" && to === "orchestrator" && operations.includes("invoke")
+  const chatModule = visibleModules.find(({ setup }) => setup?.kind === "chat");
+  const agentCanInvoke = Boolean(
+    chatModule?.available &&
+    permissions.some(
+      ({ from, operations }) =>
+        from === chatModule.id && operations.includes("invoke"),
+    ),
   );
   const edges = useMemo(
     () =>
@@ -216,7 +204,9 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
         ...edge,
         selected: inspector?.type === "edge" && edge.id === inspector.id,
         className:
-          highlighted && edge.data && !edge.data.operations.includes(highlighted)
+          highlighted &&
+          edge.data &&
+          !edge.data.operations.includes(highlighted)
             ? `${edge.className} setup-wire-muted`
             : edge.className,
       })),
@@ -230,25 +220,18 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
     inspector?.type === "edge"
       ? edges.find((edge) => edge.id === inspector.id)
       : undefined;
-  const selectedAccount =
-    inspector?.type === "account"
-      ? accounts.connectors.find((app) => app.id === inspector.id)
-      : undefined;
-  const inspecting = !!(selectedNode || selectedEdge || selectedAccount);
-  const availableProviders = providers.filter((kind) =>
-    nodes.some((node) => node.id === kind),
-  );
+  const inspecting = Boolean(selectedNode || selectedEdge);
 
   useEffect(() => {
     let error = false;
     try {
-      saveDraft(key, { modules, recipes });
+      localStorage.setItem(key, JSON.stringify(modules));
     } catch {
       error = true;
     }
     const frame = requestAnimationFrame(() => setSaveError(error));
     return () => cancelAnimationFrame(frame);
-  }, [key, modules, recipes]);
+  }, [key, modules]);
 
   const fitCanvas = useCallback(() => {
     const element = graph.current;
@@ -295,7 +278,7 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
       selected?.type === "select"
         ? nodes.find((item) => item.id === selected.id)
         : undefined;
-    if (node) setInspector({ type: "node", id: node.data.kind });
+    if (node) setInspector({ type: "node", id: node.data.module.id });
   };
   const onEdgesChange: OnEdgesChange<SetupEdge> = (changes) => {
     const selected = changes.find(
@@ -314,44 +297,26 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
     requestAnimationFrame(() => addNodeButton.current?.focus());
   }
 
-  function select(kind: NodeKind) {
+  function select(kind: string) {
     setMarketplaceOpen(false);
     setInspector({ type: "node", id: kind });
   }
 
-  function manageAccount(id: string) {
-    setMarketplaceOpen(false);
-    accounts.setMessage("");
-    setInspector({ type: "account", id });
-  }
-
-  function add(kind: AddableKind) {
+  function add(kind: string) {
+    const definition = catalog.find(({ id }) => id === kind);
+    if (!definition) return;
     select(kind);
     if (modules.includes(kind)) return;
     setModules((current) =>
       current.includes(kind) ? current : [...current, kind],
     );
-    setAnnouncement(`${moduleInfo[kind].title} added to the canvas.`);
+    setAnnouncement(`${definition.label} added to the canvas.`);
   }
 
-  function remove(kind: AddableKind) {
-    setModules((current) => current.filter((module) => module !== kind));
-    setRecipes((current) =>
-      current.filter(
-        (recipe) => recipe.provider !== kind && recipe.destination !== kind,
-      ),
-    );
-    setRemoval(undefined);
+  function remove(module: ModuleDefinition) {
+    setModules((current) => current.filter((id) => id !== module.id));
     closeInspector();
-    setAnnouncement(`${moduleInfo[kind].title} removed from the canvas.`);
-  }
-
-  function requestRemoval(kind: AddableKind) {
-    const count = recipes.filter(
-      (recipe) => recipe.provider === kind || recipe.destination === kind,
-    ).length;
-    if (count) setRemoval({ kind, count });
-    else remove(kind);
+    setAnnouncement(`${module.label} removed from the canvas.`);
   }
 
   function isCanvasDrop(event: DragEvent<HTMLElement>) {
@@ -374,9 +339,12 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
     if (!isCanvasDrop(event)) return;
     event.preventDefault();
     const kind = event.dataTransfer.getData(dragType);
-    if (isAddableKind(kind)) {
+    if (
+      catalog.some(
+        ({ id, kind: moduleKind }) => id === kind && moduleKind === "connector",
+      )
+    )
       add(kind);
-    }
   }
 
   return (
@@ -409,11 +377,14 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
             <div>
               <h1>{connectionsTitle}</h1>
               <p className="setup-topology-status" role="status">
-                {topology.status === "loading" && "Loading backend permissions…"}
-                {topology.status === "unavailable" && "Backend permissions unavailable"}
-                {topology.status === "ready" && (topology.snapshot.coverage === "partial"
-                  ? "Live permissions · partial coverage"
-                  : "Live permissions")}
+                {topology.status === "loading" &&
+                  "Loading backend permissions…"}
+                {topology.status === "unavailable" &&
+                  "Backend permissions unavailable"}
+                {topology.status === "ready" &&
+                  (topology.snapshot.coverage === "partial"
+                    ? "Live permissions · partial coverage"
+                    : "Live permissions")}
               </p>
             </div>
             <Dialog open={marketplaceOpen} onOpenChange={setMarketplaceOpen}>
@@ -459,7 +430,7 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                         </DialogClose>
                         <DialogTitle>Add a node</DialogTitle>
                         <DialogDescription className="sr-only">
-                          Browse app connectors, Vox modules, and accounts.
+                          Browse app connectors and Vox modules.
                         </DialogDescription>
                       </DialogHeader>
                       <TabsList
@@ -471,9 +442,6 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                         </TabsTrigger>
                         <TabsTrigger value="vox">
                           <Blocks aria-hidden /> Vox modules
-                        </TabsTrigger>
-                        <TabsTrigger value="accounts">
-                          <UsersRound aria-hidden /> Accounts
                         </TabsTrigger>
                       </TabsList>
                     </div>
@@ -506,9 +474,14 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                         </Button>
                       )}
                     </div>
-                    <TabsContent value="apps" className="setup-marketplace-content">
+                    <TabsContent
+                      value="apps"
+                      className="setup-marketplace-content"
+                    >
                       <Library
-                        category="apps"
+                        modules={catalog.filter(
+                          ({ kind }) => kind === "connector",
+                        )}
                         activeNodeId={activeNodeId}
                         nodes={nodes}
                         query={query}
@@ -516,42 +489,22 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
                         onSelect={select}
                       />
                     </TabsContent>
-                    <TabsContent value="vox" className="setup-marketplace-content">
+                    <TabsContent
+                      value="vox"
+                      className="setup-marketplace-content"
+                    >
                       <Library
-                        category="vox"
+                        modules={catalog.filter(
+                          ({ kind }) => kind !== "connector",
+                        )}
                         activeNodeId={activeNodeId}
                         nodes={nodes}
                         query={query}
                         onAdd={add}
                         onSelect={select}
-                      />
-                    </TabsContent>
-                    <TabsContent value="accounts" className="setup-marketplace-content">
-                      <AccountLibrary
-                        connectors={accounts.connectors}
-                        query={query}
-                        onSelect={manageAccount}
                       />
                     </TabsContent>
                   </Tabs>
-                  {!selectedAccount && (accounts.pending || accounts.message) && (
-                    <DialogFooter variant="compact">
-                      <StatusMessage
-                        message={accounts.message || "Waiting for connection. Finish authorization in your browser."}
-                        className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground [&>svg]:size-3.5"
-                      />
-                      {accounts.pending && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          disabled={accounts.busy}
-                          onClick={() => void accounts.cancelSetup()}
-                        >
-                          Cancel setup
-                        </Button>
-                      )}
-                    </DialogFooter>
-                  )}
                 </DialogContent>
               )}
             </Dialog>
@@ -568,7 +521,7 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
             proOptions={{ hideAttribution: true }}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
-            onNodeClick={(_event, node) => select(node.data.kind)}
+            onNodeClick={(_event, node) => select(node.data.module.id)}
             onEdgeClick={(_event, edge) =>
               setInspector({ type: "edge", id: edge.id })
             }
@@ -583,11 +536,14 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
             maxZoom={1.6}
           >
             <ViewportPortal>
-              <SetupDial counts={wireCounts} highlighted={highlighted} />
+              {chatModule && (
+                <SetupDial counts={wireCounts} highlighted={highlighted} />
+              )}
               {stackFamilies.map(({ family, label, Icon }) => {
                 const members = nodes.filter(
                   (node) =>
-                    node.id !== "agent" && nodeFamily[node.data.kind] === family,
+                    node.id !== chatModule?.id &&
+                    moduleFamily(node.data.module) === family,
                 );
                 if (!members.length) return null;
                 const bounds = getNodesBounds(members);
@@ -623,55 +579,54 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
           >
             <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
               <div className="flex min-w-0 items-center gap-2.5">
-                {selectedNode && <ModuleIcon kind={selectedNode.data.kind} />}
+                {selectedNode && (
+                  <ModuleIcon module={selectedNode.data.module} />
+                )}
                 {selectedEdge && (
                   <IconTile>
                     <Link2 />
                   </IconTile>
                 )}
                 <div className="min-w-0">
-                  <h2 id="connection-inspector-title" className="truncate font-heading text-sm font-semibold">
+                  <h2
+                    id="connection-inspector-title"
+                    className="truncate font-heading text-sm font-semibold"
+                  >
                     {selectedNode
-                      ? moduleInfo[selectedNode.data.kind].title
+                      ? selectedNode.data.module.label
                       : selectedEdge?.data
-                        ? wireTitles[selectedEdge.data.kind]
+                        ? wireTitle(selectedEdge.data.kind)
                         : "Account settings"}
                   </h2>
-                  {selectedNode && (
-                    <p className="truncate text-xs text-muted-foreground">
-                      {moduleInfo[selectedNode.data.kind].subtitle}
-                    </p>
-                  )}
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                {selectedNode && isAddableKind(selectedNode.data.kind) && !serverModules.has(selectedNode.data.kind) && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label="Node actions"
-                      >
-                        <Ellipsis />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onSelect={() => {
-                          if (selectedNode && isAddableKind(selectedNode.data.kind)) {
-                            requestRemoval(selectedNode.data.kind);
-                          }
-                        }}
-                      >
-                        <Trash2 aria-hidden />
-                        Remove from canvas
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
+                {selectedNode?.data.module.kind === "connector" &&
+                  !serverModules.has(selectedNode.id) && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label="Node actions"
+                        >
+                          <Ellipsis />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => {
+                            if (selectedNode) remove(selectedNode.data.module);
+                          }}
+                        >
+                          <Trash2 aria-hidden />
+                          Remove from canvas
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 <Button
                   type="button"
                   size="icon-sm"
@@ -689,81 +644,65 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
             >
               {selectedNode && (
                 <ModuleDetails
-                  kind={selectedNode.data.kind}
-                  parents={selectedNode.data.parents}
-                  available={availableProviders}
-                  recipes={recipes}
-                  onSave={(recipe) => {
-                    setRecipes((current) =>
-                      current.some((item) => item.id === recipe.id)
-                        ? current.map((item) =>
-                            item.id === recipe.id ? recipe : item,
-                          )
-                        : [...current, recipe],
-                    );
-                    setAnnouncement(`Recipe draft ${recipe.name} saved.`);
-                  }}
-                  onRemoveRecipe={(id) => {
-                    setRecipes((current) =>
-                      current.filter((recipe) => recipe.id !== id),
-                    );
-                    setAnnouncement("Recipe draft removed.");
-                  }}
-                  onSelect={select}
+                  module={selectedNode.data.module}
+                  catalog={catalog}
                   coreAccounts={coreAccounts}
                 />
               )}
-              {selectedNode?.id === "agent" && agentCanInvoke && <AgentPrompt />}
-              {selectedNode?.id === "agent" && topology.status === "ready" && !agentCanInvoke && (
-                <p className="text-xs text-muted-foreground">Agent dispatch is unavailable.</p>
-              )}
-              {selectedNode?.id === "agent" && (
-                <section className="mt-4 grid gap-2" aria-labelledby="connection-types-title">
-                  <h3 id="connection-types-title" className="text-xs font-semibold">
-                    Permissions
-                  </h3>
-                  <ul className="setup-connection-types" role="list">
-                    {wireCounts.map(({ kind, label, count }) => (
-                      <li key={kind} data-wire={kind}>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          aria-label={`${label}, ${count} ${count === 1 ? "connection" : "connections"}`}
-                          aria-pressed={highlighted === kind}
-                          disabled={count === 0}
-                          onClick={() =>
-                            setWireFocus((current) => (current === kind ? undefined : kind))
-                          }
-                        >
-                          <span aria-hidden />
-                          {label} {count}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
+              {selectedNode &&
+                selectedNode.id === chatModule?.id &&
+                agentCanInvoke && <AgentPrompt label={chatModule.label} />}
+              {selectedNode &&
+                selectedNode.id === chatModule?.id &&
+                topology.status === "ready" &&
+                !agentCanInvoke && (
+                  <p className="text-xs text-muted-foreground">
+                    Agent dispatch is unavailable.
+                  </p>
+                )}
+              {selectedNode &&
+                selectedNode.id === chatModule?.id &&
+                wireCounts.length > 0 && (
+                  <section
+                    className="mt-4 grid gap-2"
+                    aria-labelledby="connection-types-title"
+                  >
+                    <h3
+                      id="connection-types-title"
+                      className="text-xs font-semibold"
+                    >
+                      Permissions
+                    </h3>
+                    <ul className="setup-connection-types" role="list">
+                      {wireCounts.map(({ kind, label, count }) => (
+                        <li key={kind} data-wire={kind}>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={`${label}, ${count} ${count === 1 ? "connection" : "connections"}`}
+                            aria-pressed={highlighted === kind}
+                            disabled={count === 0}
+                            onClick={() =>
+                              setWireFocus((current) =>
+                                current === kind ? undefined : kind,
+                              )
+                            }
+                          >
+                            <span aria-hidden />
+                            {label} {count}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
               {selectedEdge && (
                 <LinkDetails
                   edge={selectedEdge}
                   accounts={coreAccounts.data?.accounts ?? []}
                   onSelect={select}
                 />
-              )}
-              {selectedAccount && (
-                <>
-                  {accounts.loading ? (
-                    <p role="status" className="text-sm text-muted-foreground">
-                      Loading account settings…
-                    </p>
-                  ) : (
-                    <ConnectorAccountPanel
-                      connector={selectedAccount}
-                      accounts={accounts}
-                    />
-                  )}
-                </>
               )}
             </div>
           </aside>
@@ -772,176 +711,91 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
           {announcement}
         </span>
       </PageBody>
-      <Dialog
-        open={!!removal}
-        onOpenChange={(open) => {
-          if (!open) setRemoval(undefined);
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              Remove {removal && moduleInfo[removal.kind].title}?
-            </DialogTitle>
-            <DialogDescription>
-              This also removes {removal?.count} saved{" "}
-              {removal?.count === 1 ? "recipe" : "recipes"} from the canvas.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRemoval(undefined)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => removal && remove(removal.kind)}
-            >
-              Remove module
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </PageContainer>
   );
 }
 
 function Library({
-  category,
+  modules,
   activeNodeId,
   nodes,
   query,
   onAdd,
   onSelect,
 }: {
-  category: "apps" | "vox";
-  activeNodeId?: NodeKind;
+  modules: ModuleDefinition[];
+  activeNodeId?: string;
   nodes: SetupNode[];
   query: string;
-  onAdd: (kind: AddableKind) => void;
-  onSelect: (kind: NodeKind) => void;
+  onAdd: (id: string) => void;
+  onSelect: (id: string) => void;
 }) {
-  const groups: { title?: string; items: readonly NodeKind[] }[] =
-    category === "apps"
-      ? [{ items: providers }]
-      : [
-          { title: "Data views", items: views },
-          { title: "Built in", items: builtInKinds },
-        ];
   const normalized = query.trim().toLowerCase();
-  const matching = groups
-    .map(({ title, items }) => ({
-      title,
-      items: items.filter((kind) =>
-        `${moduleInfo[kind].title} ${moduleInfo[kind].subtitle}`
-          .toLowerCase()
-          .includes(normalized),
-      ),
-    }))
-    .filter(({ items }) => items.length > 0);
+  const matching = modules.filter(({ label, description }) =>
+    `${label} ${description}`.toLowerCase().includes(normalized),
+  );
   if (!matching.length)
     return (
       <p role="status" className="setup-library-empty">
-        No {category === "apps" ? "app connectors" : "Vox modules"} match your search.
+        {normalized ? "No modules match your search." : "No modules available."}
       </p>
     );
 
   return (
     <div className="setup-library-groups">
-      {matching.map(({ title, items }) => (
-        <div key={title ?? category}>
-          {title && <h3 className="setup-library-label">{title}</h3>}
-          {items.map((kind) => {
-            const info = moduleInfo[kind];
-            const isAddable = isAddableKind(kind);
-            const onCanvas = !isAddable || nodes.some((node) => node.id === kind);
-            return (
-              <Button
-                key={kind}
-                variant="ghost"
-                className="setup-library-row"
-                data-family={nodeFamily[kind]}
-                aria-label={`${onCanvas ? "Select" : "Add"} ${info.title}`}
-                aria-current={activeNodeId === kind ? "true" : undefined}
-                data-on-canvas={onCanvas}
-                draggable={!onCanvas}
-                onDragStart={(event) => {
-                  if (onCanvas) return;
-                  event.dataTransfer.effectAllowed = "copy";
-                  event.dataTransfer.setData(dragType, kind);
-                }}
-                onClick={() => {
-                  if (!isAddable || onCanvas) onSelect(kind);
-                  else onAdd(kind);
-                }}
-              >
-                <ModuleIcon kind={kind} />
-                <span className="setup-library-copy">
-                  <span className="setup-library-name">{info.title}</span>
-                  {isAddable && (
-                    <span className="setup-library-subtitle">{info.subtitle}</span>
-                  )}
-                </span>
-                <span className="setup-library-action" aria-hidden>
-                  {!isAddable ? <LockKeyhole /> : onCanvas ? <Check /> : <Plus />}
-                </span>
-              </Button>
-            );
-          })}
-        </div>
-      ))}
+      {matching.map((module) => {
+        const onCanvas = nodes.some((node) => node.id === module.id);
+        return (
+          <Button
+            key={module.id}
+            variant="ghost"
+            className="setup-library-row"
+            data-family={moduleFamily(module)}
+            aria-label={`${onCanvas ? "Select" : "Add"} ${module.label}`}
+            aria-current={activeNodeId === module.id ? "true" : undefined}
+            data-on-canvas={onCanvas}
+            draggable={!onCanvas}
+            onDragStart={(event) => {
+              if (onCanvas) return;
+              event.dataTransfer.effectAllowed = "copy";
+              event.dataTransfer.setData(dragType, module.id);
+            }}
+            onClick={() => (onCanvas ? onSelect(module.id) : onAdd(module.id))}
+          >
+            <ModuleIcon module={module} />
+            <span className="setup-library-copy">
+              <span className="setup-library-name">{module.label}</span>
+              <span className="setup-library-subtitle">
+                {module.description}
+              </span>
+            </span>
+            <span className="setup-library-action" aria-hidden>
+              {module.kind === "core" ? (
+                <LockKeyhole />
+              ) : onCanvas ? (
+                <Check />
+              ) : (
+                <Plus />
+              )}
+            </span>
+          </Button>
+        );
+      })}
     </div>
   );
 }
 
-function AccountLibrary({
-  connectors,
-  query,
-  onSelect,
-}: {
-  connectors: Connector[];
-  query: string;
-  onSelect: (id: string) => void;
-}) {
-  const normalized = query.trim().toLowerCase();
-  const matching = connectors.filter(
-    (app) =>
-      !providers.some((id) => id === app.id) &&
-      `${app.name} ${app.description}`.toLowerCase().includes(normalized),
-  );
-  if (!matching.length)
-    return (
-      <p role="status" className="setup-library-empty">
-        {normalized ? "No accounts match your search." : "No accounts to manage."}
-      </p>
-    );
-
-  return matching.map((app) => {
-    const brand = getBrand(app.id);
-    return (
-      <Button
-        key={app.id}
-        variant="ghost"
-        className="setup-library-row"
-        aria-label={`Manage ${app.name}`}
-        title={brand.tagline}
-        onClick={() => onSelect(app.id)}
-      >
-        <IconTile>
-          {brand.logo ? <img src={brand.logo} alt="" /> : <brand.icon />}
-        </IconTile>
-        <span className="setup-library-name">{app.name}</span>
-        <span className="setup-library-action" aria-hidden>
-          <ArrowRight />
-        </span>
-      </Button>
-    );
-  });
-}
-
-const wireTitles: Record<WireKind, string> = {
+const wireTitles: Record<string, string> = {
   storage: "Record storage",
   invocation: "Tool invocation",
+  projection: "Data projection",
 };
+
+function wireTitle(kind: string) {
+  return Object.hasOwn(wireTitles, kind)
+    ? wireTitles[kind]
+    : "Module connection";
+}
 
 function LinkDetails({
   edge,
@@ -950,7 +804,7 @@ function LinkDetails({
 }: {
   edge: SetupEdge;
   accounts: CoreAccount[];
-  onSelect: (kind: NodeKind) => void;
+  onSelect: (id: string) => void;
 }) {
   if (!edge.data) return null;
   const { kind, from, to, rules } = edge.data;
@@ -975,10 +829,10 @@ function LinkDetails({
               <Button
                 variant="ghost"
                 className="h-auto w-full justify-start"
-                onClick={() => onSelect(endpoint)}
+                onClick={() => onSelect(endpoint.id)}
               >
-                <ModuleIcon kind={endpoint} />
-                {moduleInfo[endpoint].title}
+                <ModuleIcon module={endpoint} />
+                {endpoint.label}
                 <ArrowRight aria-hidden className="ml-auto" />
               </Button>
             </dd>
@@ -987,12 +841,22 @@ function LinkDetails({
       </dl>
       <ul className="grid gap-2" aria-label="Effective permissions">
         {rules.map((rule) => {
-          const account = syncAccounts.find(({ instance_id }) => instance_id === rule.instance_id);
+          const account = syncAccounts.find(
+            ({ instance_id }) => instance_id === rule.instance_id,
+          );
           return (
-            <li key={rule.id} className="grid gap-2 rounded-md border p-2.5 text-xs">
-              <ul className="setup-operation-labels" aria-label="Allowed operations">
+            <li
+              key={rule.id}
+              className="grid gap-2 rounded-md border p-2.5 text-xs"
+            >
+              <ul
+                className="setup-operation-labels"
+                aria-label="Allowed operations"
+              >
                 {rule.operations.map((operation) => (
-                  <li key={operation} data-wire={operation}>{operationLabels[operation]}</li>
+                  <li key={operation} data-wire={operation}>
+                    {operationLabel(operation)}
+                  </li>
                 ))}
               </ul>
               <dl className="grid gap-1">
@@ -1009,7 +873,11 @@ function LinkDetails({
                 {rule.instance_id && (
                   <div>
                     <dt className="text-muted-foreground">Account</dt>
-                    <dd className="break-all">{account?.display_name || account?.account_id || rule.instance_id}</dd>
+                    <dd className="break-all">
+                      {account?.display_name ||
+                        account?.account_id ||
+                        rule.instance_id}
+                    </dd>
                   </div>
                 )}
               </dl>
@@ -1020,8 +888,13 @@ function LinkDetails({
       {syncAccounts.length > 0 && (
         <ul className="grid gap-2" aria-label="Storage activity">
           {syncAccounts.map((account) => (
-            <li key={account.instance_id} className="grid gap-1 rounded-md border p-2.5 text-xs">
-              <span className="font-medium">{account.display_name || account.account_id}</span>
+            <li
+              key={account.instance_id}
+              className="grid gap-1 rounded-md border p-2.5 text-xs"
+            >
+              <span className="font-medium">
+                {account.display_name || account.account_id}
+              </span>
               <span role="status" className="text-muted-foreground">
                 {account.sync_state === "running" && "Sync in progress"}
                 {account.sync_state === "failed" && "Sync failed"}
@@ -1045,7 +918,7 @@ function LinkDetails({
   );
 }
 
-function AgentPrompt() {
+function AgentPrompt({ label }: { label: string }) {
   const [message, setMessage] = useState("");
   const [reply, setReply] = useState("");
   const [error, setError] = useState(false);
@@ -1069,99 +942,220 @@ function AgentPrompt() {
   return (
     <form className="grid gap-2" onSubmit={(event) => void submit(event)}>
       <label className="grid gap-1 text-xs font-medium">
-        Message Vox Agent
-        <Textarea value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2_000} required />
+        Message {label}
+        <Textarea
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          maxLength={2_000}
+          required
+        />
       </label>
-      <Button type="submit" variant="outline" size="sm" className="justify-self-start" disabled={sending || !message.trim()}>
+      <Button
+        type="submit"
+        variant="outline"
+        size="sm"
+        className="justify-self-start"
+        disabled={sending || !message.trim()}
+      >
         {sending ? "Sending…" : "Send"}
       </Button>
       <div role="status" className="whitespace-pre-wrap break-words text-sm">
         {reply}
-        {error && "Vox Agent could not respond. Try again."}
+        {error && `${label} could not respond. Try again.`}
       </div>
     </form>
   );
 }
 
 function ModuleDetails({
-  kind,
-  parents,
-  available,
-  recipes,
-  onSave,
-  onRemoveRecipe,
-  onSelect,
+  module,
+  catalog,
   coreAccounts,
 }: {
-  kind: NodeKind;
-  parents: NodeKind[];
-  available: ProviderKind[];
-  recipes: Recipe[];
-  onSave: (recipe: Recipe) => void;
-  onRemoveRecipe: (id: string) => void;
-  onSelect: (kind: NodeKind) => void;
+  module: ModuleDefinition;
+  catalog: readonly ModuleDefinition[];
   coreAccounts: ReturnType<typeof useCoreConnectorAccounts>;
 }) {
-  const info = moduleInfo[kind];
-  const isView = viewKinds.includes(kind);
-  const isProvider = providerKinds.includes(kind);
   return (
     <div className="grid gap-4">
       <p className="text-xs leading-relaxed text-muted-foreground">
-        {info.detail}
+        {module.description}
       </p>
-      {isProvider && (
+      {module.kind === "connector" && (
         <>
-          <CoreAccountPanel provider={kind as ProviderKind} service={coreAccounts} />
+          <CoreAccountPanel module={module} service={coreAccounts} />
           <Separator />
         </>
       )}
-      {isView && parents.length > 0 && (
-        <dl className="grid gap-1.5 rounded-lg bg-muted/40 p-2">
-          <dt className="px-1 text-xs text-muted-foreground">Active sources</dt>
-          <dd className="grid gap-1">
-            {parents.map((parent) => (
-                <Button
-                  key={parent}
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 justify-start gap-2 px-1 [&>[data-slot=icon-tile]]:size-6 [&_img]:size-3.5"
-                  onClick={() => onSelect(parent)}
-                >
-                  <ModuleIcon kind={parent} />
-                  {moduleInfo[parent].title}
-                  <ArrowRight aria-hidden className="ml-auto text-muted-foreground" />
-                </Button>
-              ))}
-          </dd>
-        </dl>
+      {module.exports.length > 0 && (
+        <section className="grid gap-2" aria-label="Declared exports">
+          <h3 className="text-xs font-semibold">Exposes</h3>
+          <ul className="grid gap-2 text-xs">
+            {module.exports.map((port) => (
+              <li key={port.id} className="grid gap-1 rounded-md border p-2">
+                <span className="font-mono">{port.id}</span>
+                <span>{port.purpose}</span>
+                <span className="break-words text-muted-foreground">
+                  {port.resource} · {port.fields.join(", ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-      {isView && (
-        <Accordion
-          type="single"
-          collapsible
-          defaultValue="recipes"
-          className="setup-detail-disclosure"
-        >
-          <AccordionItem value="recipes">
-            <AccordionTrigger>Recipe drafts</AccordionTrigger>
-            <AccordionContent>
-              <p className="mb-2 text-xs text-muted-foreground">Drafts are saved on this device.</p>
-              <RecipeEditor
-                key={kind}
-                available={available}
-                destination={kind as ViewKind}
-                recipes={recipes.filter(
-                  (recipe) => recipe.destination === kind,
-                )}
-                onSave={onSave}
-                onRemove={onRemoveRecipe}
-              />
-            </AccordionContent>
-          </AccordionItem>
-        </Accordion>
+      {module.inputs.length > 0 && (
+        <ModuleInputs
+          module={module}
+          catalog={catalog}
+          service={coreAccounts}
+        />
+      )}
+      {module.resources.length > 0 && (
+        <section className="grid gap-2" aria-label="Owned resources">
+          <h3 className="text-xs font-semibold">Owns</h3>
+          <ul className="grid gap-1 text-xs">
+            {module.resources.map((resource) => (
+              <li key={resource.name}>
+                <span className="font-mono">{resource.name}</span>
+                <span className="ml-1 text-muted-foreground">
+                  · {Object.keys(resource.fields).length} fields
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {module.slots.length > 0 && (
+        <section className="grid gap-2" aria-label="Extension slots">
+          <h3 className="text-xs font-semibold">Extension slots</h3>
+          <ul className="grid gap-1 text-xs">
+            {module.slots.map((slot) => (
+              <li key={slot.id}>
+                {slot.id} · {slot.capacity}{" "}
+                {slot.capacity === 1 ? "place" : "places"}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
+  );
+}
+
+function ModuleInputs({
+  module,
+  catalog,
+  service,
+}: {
+  module: ModuleDefinition;
+  catalog: readonly ModuleDefinition[];
+  service: ReturnType<typeof useCoreConnectorAccounts>;
+}) {
+  const [selection, setSelection] = useState("");
+  const links = service.moduleLinks;
+  const active =
+    links?.filter(({ target_module }) => target_module === module.id) ?? [];
+  const choices = compatibleExports(
+    module,
+    catalog,
+    service.data?.accounts ?? [],
+    active,
+  );
+  const selected = choices.get(selection);
+
+  return (
+    <section className="grid gap-2" aria-label="Declared inputs">
+      <h3 className="text-xs font-semibold">Expects</h3>
+      <ul className="grid gap-2 text-xs">
+        {module.inputs.map((input) => (
+          <li key={input.id} className="grid gap-1 rounded-md border p-2">
+            <span className="font-mono">
+              {input.id} · {input.schema}
+            </span>
+            <span>{input.purpose}</span>
+          </li>
+        ))}
+      </ul>
+      {!links && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {links === null
+            ? "Module links unavailable."
+            : "Loading module links…"}
+        </p>
+      )}
+      {active.length > 0 && (
+        <ul aria-label="Enabled sources" className="grid gap-2 text-xs">
+          {active.map((link) => {
+            const source = catalog.find(({ id }) => id === link.source.module);
+            const account = service.data?.accounts.find(
+              ({ instance_id }) => instance_id === link.source.instance_id,
+            );
+            return (
+              <li
+                key={link.id}
+                className="flex items-center justify-between gap-2 rounded-md border p-2"
+              >
+                <span className="min-w-0 break-words">
+                  {source?.label ?? link.source.module} ·{" "}
+                  {account?.display_name ||
+                    account?.account_id ||
+                    link.source.export}
+                  <span className="block text-muted-foreground">
+                    Enabled · {link.input}
+                  </span>
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={service.busy}
+                  onClick={() => void service.disconnectModule(link.id)}
+                >
+                  Disconnect
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {links && module.available && choices.size > 0 && (
+        <form
+          className="grid gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (selected)
+              void service.connectModule(selected.request).then((ok) => {
+                if (ok) setSelection("");
+              });
+          }}
+        >
+          <label className="grid gap-1 text-xs">
+            Source export
+            <select
+              className="min-w-0 rounded-md border bg-background p-2"
+              value={selected ? selection : ""}
+              onChange={(event) => setSelection(event.target.value)}
+              required
+            >
+              <option value="">Choose a linked source</option>
+              {Array.from(choices, ([key, choice]) => (
+                <option key={key} value={key}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button type="submit" size="sm" disabled={!selected || service.busy}>
+            Connect
+          </Button>
+        </form>
+      )}
+      {service.message && (
+        <p role="status" className="text-xs">
+          {service.message}
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -7,21 +7,17 @@ import {
 test("late starts cannot resurrect a completed skeleton", () => {
   const event: DesktopAction = {
     id: "one",
-    action: "add_node",
+    action: "timeline_filter",
     phase: "completed",
-    spaceId: "space",
-    nodeId: null,
   };
   const state = reduceAction({}, event);
   assert.equal(reduceAction(state, { ...event, phase: "started" }), state);
 });
-test("failed actions retain their target and visible error", () => {
+test("failed actions retain their visible error", () => {
   const event: DesktopAction = {
     id: "two",
-    action: "update_node",
+    action: "timeline_filter",
     phase: "started",
-    spaceId: "space",
-    nodeId: "node",
   };
   const state = reduceAction({}, event);
   const next = reduceAction(state, {
@@ -31,5 +27,4 @@ test("failed actions retain their target and visible error", () => {
   });
   assert.equal(next.two.phase, "failed");
   assert.equal(next.two.error, "Version changed");
-  assert.equal(next.two.nodeId, "node");
 });

@@ -7,6 +7,7 @@ use tauri::State;
 
 const DEFAULT_TIMEOUT_MS: u64 = 8_000;
 const MAX_TIMEOUT_MS: u64 = 200_000;
+const CONNECTOR_TIMELINE_PREFIX: &str = "/v1/connector-accounts/timeline/";
 
 fn http_client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -70,6 +71,14 @@ fn valid_path(path: &str) -> bool {
         && !path.contains(['?', '#', '\\'])
 }
 
+fn connector_timeline_path(path: &str, supabase_auth: bool) -> Option<String> {
+    if !supabase_auth {
+        return None;
+    }
+    path.strip_prefix("/v1/timeline/")
+        .map(|suffix| format!("{CONNECTOR_TIMELINE_PREFIX}{suffix}"))
+}
+
 pub(crate) fn connector_endpoint(base: &str, path: &str) -> Result<url::Url, String> {
     let base = url::Url::parse(base).map_err(|_| "Invalid connector API URL")?;
     let loopback = match base.host() {
@@ -94,6 +103,7 @@ async fn connector_request(
     auth: &AuthManager,
     method: reqwest::Method,
     path: &str,
+    query: &[(String, String)],
     body: Option<Value>,
     timeout: Duration,
 ) -> Result<Value, String> {
@@ -111,6 +121,7 @@ async fn connector_request(
     let request = client
         .request(method, url)
         .bearer_auth(token)
+        .query(query)
         .timeout(timeout);
     let request = if let Some(body) = body {
         request.json(&body)
@@ -160,11 +171,22 @@ pub async fn core_http(
     }
     let timeout =
         Duration::from_millis(timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS).min(MAX_TIMEOUT_MS));
+    let path = connector_timeline_path(&path, auth.config().supabase_auth).unwrap_or(path);
     if path == "/v1/connector-accounts" || path.starts_with("/v1/connector-accounts/") {
-        if raw_body_base64.is_some() || query.is_some() {
+        if raw_body_base64.is_some()
+            || (query.is_some() && !path.starts_with(CONNECTOR_TIMELINE_PREFIX))
+        {
             return Err("Invalid connector request".into());
         }
-        return connector_request(&auth, method, &path, body, timeout).await;
+        return connector_request(
+            &auth,
+            method,
+            &path,
+            query.as_deref().unwrap_or(&[]),
+            body,
+            timeout,
+        )
+        .await;
     }
     core_request(
         &auth,
@@ -176,4 +198,19 @@ pub async fn core_http(
         timeout,
     )
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timeline_uses_connector_origin_only_for_supabase_sessions() {
+        assert_eq!(
+            connector_timeline_path("/v1/timeline/events/days", true).as_deref(),
+            Some("/v1/connector-accounts/timeline/events/days")
+        );
+        assert!(connector_timeline_path("/v1/timeline/events", false).is_none());
+        assert!(connector_timeline_path("/v1/timeline-other/events", true).is_none());
+    }
 }

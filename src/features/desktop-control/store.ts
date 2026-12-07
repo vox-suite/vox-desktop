@@ -3,10 +3,6 @@ export class DesktopControlStore {
   private state: DesktopContext = {
     revision: 0,
     page: "agent",
-    spaceId: null,
-    projectId: null,
-    pulseId: null,
-    selectedItemId: null,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     timeline: null,
     terminalOpen: false,
@@ -30,17 +26,12 @@ export class DesktopControlStore {
     this.commands.clear();
     this.patch({
       page: "agent",
-      spaceId: null,
-      projectId: null,
-      pulseId: null,
-      selectedItemId: null,
       timeline: null,
       terminalOpen: false,
-      resourceDetails: undefined,
     });
   }
   navigate(page: DesktopContext["page"]) {
-    this.patch({ page, selectedItemId: null });
+    this.patch({ page });
   }
 }
 export const desktopStore = new DesktopControlStore();

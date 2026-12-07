@@ -6,14 +6,40 @@ import {
   subscribeCanvasEdge,
 } from "../src/components/setup/canvas-activity.ts";
 import {
+  compatibleExports,
   graphEdges,
   layoutNodes,
+  parseModuleLinks,
   parseTopology,
+  type ModuleDefinition,
 } from "../src/components/setup/setup-model.ts";
 
+function fixture(id: string, kind: ModuleDefinition["kind"]): ModuleDefinition {
+  return {
+    id,
+    label: id,
+    description: id,
+    kind,
+    available: true,
+    setup: null,
+    resources: [],
+    exports: [],
+    inputs: [],
+    slots: [],
+  };
+}
+
+const modules = [
+  { ...fixture("agent", "core"), setup: { kind: "chat" as const } },
+  fixture("orchestrator", "core"),
+  fixture("spotify", "connector"),
+  fixture("database", "core"),
+  fixture("timeline", "module"),
+];
 test("Connections draws server grants and keeps per-account scopes inspectable", () => {
   const topology = parseTopology({
     coverage: "partial",
+    modules,
     edges: [
       {
         id: "agent-call",
@@ -37,63 +63,133 @@ test("Connections draws server grants and keeps per-account scopes inspectable",
       })),
     ],
   });
-  const nodes = layoutNodes(["spotify", "timeline"], topology.edges);
+  const nodes = layoutNodes(topology.modules);
   const edges = graphEdges(nodes, topology.edges);
 
   assert.equal(topology.coverage, "partial");
-  assert.deepEqual(edges.map(({ source, target }) => [source, target]), [
-    ["agent", "orchestrator"],
-    ["spotify", "database"],
-  ]);
+  assert.deepEqual(
+    edges.map(({ source, target }) => [source, target]),
+    [
+      ["agent", "orchestrator"],
+      ["spotify", "database"],
+    ],
+  );
   assert.deepEqual(edges[1].data?.operations, ["read", "write"]);
-  assert.deepEqual(edges[1].data?.rules.map((rule) => rule.instance_id), [
-    "first",
-    "second",
-  ]);
+  assert.deepEqual(
+    edges[1].data?.rules.map((rule) => rule.instance_id),
+    ["first", "second"],
+  );
   assert.deepEqual(graphEdges(nodes, []), []);
 });
 
 test("Connections rejects a snapshot with a malformed permission", () => {
-  assert.throws(() => parseTopology({
-    coverage: "partial",
-    edges: [{
-      id: "agent-call",
-      from: "agent",
-      to: "orchestrator",
-      kind: "invocation",
-      operations: [1],
-      purpose: "Route agent tools",
-      resource: null,
-      instance_id: null,
-    }],
-  }));
+  assert.throws(() =>
+    parseTopology({
+      coverage: "partial",
+      modules,
+      edges: [
+        {
+          id: "agent-call",
+          from: "agent",
+          to: "orchestrator",
+          kind: "invocation",
+          operations: [1],
+          purpose: "Route agent tools",
+          resource: null,
+          instance_id: null,
+        },
+      ],
+    }),
+  );
 });
 
-test("Connections preserves known grants alongside future permissions", () => {
+test("Connections renders a new API module and operation without changing the renderer", () => {
   const rule = {
-    id: "spotify-playback",
-    from: "spotify",
-    to: "database",
-    kind: "storage",
-    operations: ["read", "write"],
-    purpose: "Store playback",
+    id: "custom-export",
+    from: "future_module",
+    to: "timeline",
+    kind: "subscription",
+    operations: ["publish", "future-operation"],
+    purpose: "Deliver track records",
     resource: "playback",
     instance_id: "account",
   };
+  const future = {
+    ...fixture("future_module", "module"),
+    label: "Listening Notes",
+  };
   const snapshot = parseTopology({
     coverage: "complete",
-    edges: [
-      { ...rule, id: "new-module", from: "future_module" },
-      { ...rule, id: "new-kind", kind: "subscription" },
-      { ...rule, operations: [...rule.operations, "future-operation"] },
-    ],
+    modules: [...modules, future],
+    edges: [rule, { ...rule, id: "hidden", from: "undisclosed" }],
   });
+  const nodes = layoutNodes(snapshot.modules);
+  assert.equal(
+    nodes.find((node) => node.id === future.id)?.ariaLabel,
+    "Listening Notes",
+  );
+  const edges = graphEdges(nodes, snapshot.edges);
+  assert.equal(edges.length, 1);
+  assert.deepEqual(edges[0].data?.operations, rule.operations);
+  assert.equal(edges[0].data?.from.id, future.id);
+});
 
-  assert.deepEqual(snapshot, { coverage: "partial", edges: [rule] });
-  assert.deepEqual(parseTopology({ coverage: "complete", edges: [rule] }), {
-    coverage: "complete",
-    edges: [rule],
-  });
+test("Module inputs match declared schemas across scoped accounts and internal instances", () => {
+  const module = {
+    ...fixture("notes", "module"),
+    inputs: [
+      {
+        id: "source",
+        schema: "TimelineEntryV1",
+        purpose: "Summarize user notes",
+      },
+    ],
+  };
+  const source = {
+    ...fixture("timeline", "module"),
+    instance_id: "timeline-instance",
+    exports: [
+      {
+        id: "entries",
+        schema: "TimelineEntryV1",
+        resource: "entries",
+        fields: ["title"],
+        purpose: "Read user notes",
+      },
+    ],
+  };
+  const compatible = {
+    ...fixture("notes_archive", "connector"),
+    exports: [
+      ...source.exports,
+      { ...source.exports[0], id: "different", schema: "WrongSchema" },
+    ],
+  };
+  const accounts = ["first", "second"].map((id) => ({
+    provider: compatible.id,
+    instance_id: id,
+    account_id: id,
+    display_name: null,
+  }));
+  const existing = {
+    id: "enabled",
+    source: { module: compatible.id, instance_id: "first", export: "entries" },
+    target_module: "notes",
+    input: "source",
+  };
+  const active = parseModuleLinks({ links: [existing] });
+  const catalog = [module, source, compatible];
+  const candidates = compatibleExports(module, catalog, accounts, active);
+  assert.deepEqual(
+    Array.from(
+      candidates.values(),
+      ({ request }) => request.source.instance_id,
+    ),
+    ["timeline-instance", "second"],
+  );
+  assert.throws(() =>
+    parseModuleLinks({ links: [{ ...existing, source: null }] }),
+  );
 });
 
 test("Storage activity needs a matching edge, account and operation", () => {

@@ -37,59 +37,6 @@ export const tauriPlatform: Platform = {
       invoke("meeting_import_transcript", { id, expectedRevision }),
     exportText: (id) => invoke("meeting_export_text", { id }),
   },
-  projects: {
-    renderDiagram: (diagram, draft) =>
-      invoke("project_render_diagram", { diagram, draft: !!draft }),
-    exportDiagram: (flow, format) =>
-      invoke("project_export_diagram", { flow, format }),
-    agentStatus: () => invoke("project_agent_status"),
-    configureAgent: (key) => invoke("project_agent_configure", { key }),
-    startTrace: (projectId, requestId, question, base, resume) =>
-      invoke("project_agent_start", {
-        projectId,
-        requestId,
-        question,
-        base,
-        resume,
-      }),
-    traceRuns: (projectId) => invoke("project_agent_runs", { projectId }),
-    dismissTrace: (projectId, requestId) =>
-      invoke("project_agent_dismiss", { projectId, requestId }),
-    onTraceEvent: (listener) => {
-      let stop: (() => void) | undefined;
-      let stopped = false;
-      void listen<import("@/features/projects/types").ProjectAgentEvent>(
-        "project-agent-event",
-        (e) => listener(e.payload),
-      ).then((fn) => {
-        if (stopped) fn();
-        else stop = fn;
-      });
-      return () => {
-        stopped = true;
-        stop?.();
-      };
-    },
-    cancelTrace: (requestId) => invoke("project_agent_cancel", { requestId }),
-    engineStatus: () => invoke("project_engine_status"),
-    installEngine: () => invoke("project_install_engine"),
-    pickSources: (projectId, kind, sourceId) =>
-      invoke("project_pick_sources", {
-        projectId,
-        kind,
-        sourceId: sourceId ?? null,
-      }),
-    sources: (projectId) => invoke("project_local_sources", { projectId }),
-    index: (projectId, sourceId) =>
-      invoke("project_index_source", { projectId, sourceId }),
-    graph: (projectId, sourceId, path, search, offset) =>
-      invoke("project_graph", { projectId, sourceId, path, search, offset }),
-    read: (projectId, citation) =>
-      invoke("project_read_source", { projectId, citation }),
-    changes: (projectId) => invoke("project_check_sources", { projectId }),
-    remove: (projectId, sourceId) =>
-      invoke("project_remove_source", { projectId, sourceId }),
-  },
   cache: {
     read: (key) => invoke<string | null>("cache_read", { key }),
     write: (key, value) => invoke<void>("cache_write", { key, value }),

@@ -2,8 +2,6 @@ export type DesktopAction = {
   id: string;
   action: string;
   phase: "started" | "completed" | "failed";
-  spaceId: string | null;
-  nodeId: string | null;
   error?: string;
 };
 export function reduceAction(
@@ -25,18 +23,11 @@ class ActionState {
       this.listeners.delete(fn);
     };
   };
-  start(
-    id: string,
-    action: string,
-    spaceId: string | null,
-    nodeId: string | null,
-  ) {
+  start(id: string, action: string) {
     this.state = reduceAction(this.state, {
       id,
       action,
       phase: "started",
-      spaceId,
-      nodeId,
     });
     const ids = Object.keys(this.state);
     if (ids.length > 100) {

@@ -1,24 +1,6 @@
 import type { AppCommand, AppResult } from "./types.ts";
 import type { DesktopControlStore } from "./store.ts";
-const actions = new Set([
-  "navigate",
-  "timeline_filter",
-  "select_item",
-  "terminal_panel",
-  "create_space",
-  "space_chat",
-  "add_node",
-  "update_node",
-  "remove_node",
-  "connect_nodes",
-  "arrange_canvas",
-  "stop_work",
-  "create_pulse",
-  "update_pulse",
-  "list_pulse_measurements",
-  "list_spaces",
-  "draw_diagram",
-]);
+const actions = new Set(["navigate", "timeline_filter", "terminal_panel"]);
 export function applyAppCommand(
   command: AppCommand,
   store: DesktopControlStore,

@@ -1,13 +1,5 @@
 export type DesktopPage =
-  | "agent"
-  | "timeline"
-  | "meetings"
-  | "pulse"
-  | "usage"
-  | "spaces"
-  | "projects"
-  | "connections"
-  | "updates";
+  "agent" | "timeline" | "meetings" | "usage" | "connections" | "updates";
 export type TimelineFilter = {
   startAt: string;
   endAt: string;
@@ -19,14 +11,9 @@ export type TimelineFilter = {
 export type DesktopContext = {
   revision: number;
   page: DesktopPage;
-  spaceId: string | null;
-  projectId: string | null;
-  pulseId: string | null;
-  selectedItemId: string | null;
   timezone: string;
   timeline: TimelineFilter | null;
   terminalOpen: boolean;
-  resourceDetails?: unknown;
 };
 export type AppCommand = {
   commandId: string;

@@ -1,14 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
-  Activity,
   House,
   NotebookPen,
   Bell,
   ChevronsUpDown,
   GanttChart,
-  Workflow,
-  Folder,
   Gauge,
   LogOut,
   Monitor,
@@ -102,27 +99,6 @@ const NAV_ITEMS = [
     id: "meetings",
     label: "Meetings",
     icon: NotebookPen,
-    activeColor:
-      "data-[active=true]:text-mint data-[active=true]:hover:text-mint",
-  },
-  {
-    id: "spaces",
-    label: "Plans",
-    icon: Workflow,
-    activeColor:
-      "data-[active=true]:text-gold data-[active=true]:hover:text-gold",
-  },
-  {
-    id: "projects",
-    label: "Projects",
-    icon: Folder,
-    activeColor:
-      "data-[active=true]:text-pink data-[active=true]:hover:text-pink",
-  },
-  {
-    id: "pulse",
-    label: "Insights",
-    icon: Activity,
     activeColor:
       "data-[active=true]:text-mint data-[active=true]:hover:text-mint",
   },
@@ -317,6 +293,7 @@ export function AppSidebar({
                 <SidebarMenuItem key={item.id}>
                   <SidebarMenuButton
                     isActive={activeTab === item.id}
+                    aria-current={activeTab === item.id ? "page" : undefined}
                     tooltip={item.label}
                     onClick={() => {
                       onTabChange(item.id);

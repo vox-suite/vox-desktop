@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 
 import { tintStyle, type TintStyle } from "@/lib/theme";
-import tokens from "@/features/pulse/schema-tokens.gen.json";
+import tokens from "./schema-tokens.gen.json";
 
 export type Oklch = { l: number; c: number; h: number };
 

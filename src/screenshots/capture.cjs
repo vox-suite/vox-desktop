@@ -10,9 +10,6 @@ const shots = [
   ["event-detail", "detail"],
   ["voice-filter", "filter"],
   ["connected-apps", "apps"],
-  ["insights", "insights"],
-  ["plans", "plans"],
-  ["project", "project"],
   ["home", "home"],
 ];
 (async () => {
@@ -88,57 +85,7 @@ const shots = [
         assert.equal(await page.locator(".capture-amount").count(), 7);
       }
       if (screen === "apps") {
-        await page.getByText("Gmail", { exact: true }).waitFor();
-        await page.waitForFunction(
-          () => document.querySelectorAll(".capture-switches").length === 8,
-        );
-        assert.equal(
-          await page.locator(".capture-switches input:checked").count(),
-          14,
-        );
-      }
-      if (screen === "insights") {
-        await page
-          .getByText("$595 this week · $676 previous week · 12% less", {
-            exact: true,
-          })
-          .waitFor();
-        await page.waitForFunction(
-          () => document.querySelectorAll(".pulse-chart").length === 4,
-        );
-      }
-      if (screen === "plans") {
-        await page
-          .getByText("Your finished Saturday plan", { exact: true })
-          .waitFor();
-        await page.waitForTimeout(1000);
-        await page.locator(".react-flow__controls-zoomout").click();
-        await page.locator(".react-flow__controls-zoomout").click();
-        await page.waitForTimeout(700);
-        for (const box of await page
-          .locator(".space-workflow-node")
-          .evaluateAll((els) =>
-            els.map((el) => {
-              const b = el.getBoundingClientRect();
-              return { x: b.x, y: b.y, right: b.right, bottom: b.bottom };
-            }),
-          ))
-          assert(
-            box.x >= 256 &&
-              box.right <= 1920 &&
-              box.y >= 64 &&
-              box.bottom < 950,
-            "Plan node clipped",
-          );
-        assert(
-          await page
-            .getByPlaceholder("Share your vision or next instruction…")
-            .isVisible(),
-        );
-      }
-      if (screen === "project") {
-        await page.getByText("Context", { exact: true }).waitFor();
-        await page.getByText("React web client", { exact: true }).waitFor();
+        await page.getByText("Gmail", { exact: true }).first().waitFor();
       }
       if (screen === "home") {
         await page.waitForFunction(() =>

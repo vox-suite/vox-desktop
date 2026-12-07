@@ -7,8 +7,6 @@ import { desktopStore } from "@/features/desktop-control/store";
 import { SignInScreen } from "@/components/sign-in-screen";
 import { useAuth } from "@/hooks/use-auth";
 import { useCallSession } from "@/hooks/use-call-session";
-import { usePlanAnnouncer } from "@/hooks/use-plan-announcer";
-import { PlanReadyPrompt } from "@/components/shell/plan-ready-prompt";
 
 export default function App({
   showWorkspaceFeatures: workspaceRequested = false,
@@ -42,20 +40,12 @@ export default function App({
     callState,
     isActive,
     isBusy,
-    isSpeaking,
     isVoxSpeaking,
     micLevel,
     callError,
     toggleCall,
     endCall,
   } = callSession;
-
-  const announcer = usePlanAnnouncer(workspaceEnabled, {
-    isActive,
-    isSpeaking,
-    isVoxSpeaking,
-    startCall: toggleCall,
-  });
 
   useEffect(() => {
     if (!showWorkspaceFeatures) return;
@@ -156,14 +146,6 @@ export default function App({
           onToggleCall={() => void toggleCall()}
           collections={[]}
         />
-        {showWorkspaceFeatures && (
-          <PlanReadyPrompt
-            plan={announcer.prompt}
-            onTellMe={announcer.tellMe}
-            onView={announcer.view}
-            onDismiss={announcer.dismiss}
-          />
-        )}
       </div>
       {showVerification && (
         <div className="absolute inset-0 z-50">

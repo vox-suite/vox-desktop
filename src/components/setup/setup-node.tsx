@@ -14,6 +14,7 @@ import {
   CalendarDays,
   Database,
   Gamepad2,
+  Blocks,
   GitBranch,
   Route,
   type LucideIcon,
@@ -28,27 +29,20 @@ import youtubeLogo from "@/assets/brands/youtube.svg";
 import spotifyLogo from "@/assets/brands/spotify.svg";
 import playstationLogo from "@/assets/brands/playstation.svg";
 import {
-  isProvider,
-  moduleInfo,
-  nodeFamily,
+  moduleFamily,
   portSide,
+  type ModuleDefinition,
   type Operation,
   type SetupEdge,
-  type NodeKind,
-  type ProviderKind,
   type SetupNode,
 } from "./setup-model";
 import { subscribeCanvasEdge } from "./canvas-activity";
 
-const icons = {
+const icons: Record<string, string | LucideIcon> = {
   agent: AudioLines,
   orchestrator: Route,
   database: Database,
   timeline: CalendarDays,
-  pulse: Activity,
-};
-
-const providerIcons: Record<ProviderKind, string | LucideIcon> = {
   spotify: spotifyLogo,
   playstation: playstationLogo,
   google_calendar: googleCalendarLogo,
@@ -68,67 +62,55 @@ const statusText = {
   unavailable: "Setup unavailable",
 } satisfies Record<NonNullable<SetupNode["data"]["status"]>, string>;
 
-export function ModuleIcon({ kind }: { kind: NodeKind }) {
-  if (isProvider(kind)) {
-    const Icon = providerIcons[kind];
-    return (
-      <IconTile>
-        {typeof Icon === "string" ? (
-          <img
-            alt=""
-            className={kind === "devrev" ? "dark:invert" : undefined}
-            src={Icon}
-          />
-        ) : (
-          <Icon />
-        )}
-      </IconTile>
-    );
-  }
-  const Icon = icons[kind];
+export function ModuleIcon({ module }: { module: ModuleDefinition }) {
+  const { id } = module;
+  const Icon = Object.hasOwn(icons, id) ? icons[id] : Blocks;
   const tone =
-    kind === "orchestrator"
+    id === "orchestrator"
       ? "routing"
-      : kind === "database"
+      : id === "database"
         ? "storage"
-        : kind;
+        : undefined;
   return (
     <IconTile tone={tone}>
-      <Icon />
+      {typeof Icon === "string" ? (
+        <img
+          alt=""
+          className={id === "devrev" ? "dark:invert" : undefined}
+          src={Icon}
+        />
+      ) : (
+        <Icon />
+      )}
     </IconTile>
   );
 }
 
 export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
-  const { kind, parents, status } = data;
-  const family = nodeFamily[kind];
-  const info = moduleInfo[kind];
+  const { module, status } = data;
+  const family = moduleFamily(module);
   const portPosition =
-    portSide(kind) === "left" ? Position.Left : Position.Right;
-  const subtitle = status
-    ? statusText[status]
-    : parents.length && family === "module"
-      ? parents.map((parent) => moduleInfo[parent].title).join(", ")
-      : info.subtitle;
+    portSide(module) === "left" ? Position.Left : Position.Right;
+  const subtitle = status ? statusText[status] : module.description;
 
   return (
     <Card
       className="setup-module"
-      data-kind={kind}
+      data-kind={module.id}
       data-family={family}
       data-selected={selected}
-      title={info.title}
+      title={module.label}
     >
-      {kind === "agent" ? (
+      {module.setup?.kind === "chat" ? (
         <>
           <VoxLogo animated size={70} speed={0.6} />
-          <div className="setup-agent-label">{info.title}</div>
+          <div className="setup-agent-label">{module.label}</div>
         </>
       ) : (
         <>
-          <ModuleIcon kind={kind} />
+          <ModuleIcon module={module} />
           <div className="setup-module-copy">
-            <div className="setup-module-title truncate">{info.title}</div>
+            <div className="setup-module-title truncate">{module.label}</div>
             <div
               className="setup-module-subtitle truncate"
               data-status={status}
@@ -162,7 +144,11 @@ export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
 }
 
 export function SetupWire(props: EdgeProps<SetupEdge>) {
-  const [activity, setActivity] = useState<{ id: string; edgeId: string; operation: Operation }>();
+  const [activity, setActivity] = useState<{
+    id: string;
+    edgeId: string;
+    operation: Operation;
+  }>();
   const { data } = props;
   const rules = data?.rules;
   useEffect(() => {
@@ -207,13 +193,22 @@ export function SetupWire(props: EdgeProps<SetupEdge>) {
          C ${targetX - turn} ${bypass}, ${targetX - turn} ${targetY}, ${targetX} ${targetY}`;
   const shown = data?.operations ?? [];
   const segmentLength = 100 / shown.length;
-  const active = activity && rules?.some((rule) =>
-    rule.id === activity.edgeId && rule.operations.includes(activity.operation),
-  );
+  const active =
+    activity &&
+    rules?.some(
+      (rule) =>
+        rule.id === activity.edgeId &&
+        rule.operations.includes(activity.operation),
+    );
 
   return (
     <>
-      <BaseEdge id={id} path={path} interactionWidth={interactionWidth} style={{ stroke: "transparent" }} />
+      <BaseEdge
+        id={id}
+        path={path}
+        interactionWidth={interactionWidth}
+        style={{ stroke: "transparent" }}
+      />
       {shown.map((operation, index) => (
         <path
           key={operation}
