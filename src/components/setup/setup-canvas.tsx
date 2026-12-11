@@ -34,6 +34,7 @@ import {
   type OnEdgesChange,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { AgentIdentityEditor } from "./agent-identity-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -642,7 +643,8 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
               className="setup-inspector-content"
               key={inspector && `${inspector.type}:${inspector.id}`}
             >
-              {selectedNode && (
+              {selectedNode?.id === "agent_identity" && <AgentIdentityEditor key={accountId} />}
+              {selectedNode && selectedNode.id !== "agent_identity" && (
                 <ModuleDetails
                   module={selectedNode.data.module}
                   catalog={catalog}

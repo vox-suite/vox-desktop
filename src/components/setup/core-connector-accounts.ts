@@ -64,6 +64,16 @@ const request = <T>(
     timeoutMs: method === "POST" ? 75_000 : 12_000,
   });
 
+export type AgentIdentity = { name: string; persona: string; voice: string };
+
+export function getAgentIdentity() {
+  return request<AgentIdentity>("GET", "/agent/identity");
+}
+
+export function saveAgentIdentity(identity: AgentIdentity) {
+  return request<AgentIdentity>("POST", "/agent/identity", identity);
+}
+
 export async function askAgent(message: string) {
   const result = await request<{ reply: unknown }>("POST", "/agent/chat", {
     message,
@@ -384,4 +394,14 @@ export function useCoreConnectorAccounts(accountId: string) {
         await request("POST", `/${segment(instance)}/sync`);
       }),
   };
+}
+
+export type PhoneLink = { verified: string | null; pending: string | null };
+
+export function getPhoneLink() {
+  return request<PhoneLink>("GET", "/agent/phone");
+}
+
+export function updatePhoneLink(input: {number: string} | {code: string}) {
+  return request("POST", "/agent/phone", input);
 }
