@@ -1,4 +1,7 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { AuthLayout } from "@/components/auth-layout";
+import { PhoneIdentityLink } from "@/components/setup/phone-identity-link";
+import { Button } from "@/components/ui/button";
 import { HomeShell } from "@/components/home-shell";
 import { PhoneEntryScreen } from "@/components/phone-entry-screen";
 import { useDesktopControl } from "@/hooks/use-desktop-control";
@@ -13,12 +16,19 @@ export default function App({
   showWorkspaceFeatures?: boolean;
 }) {
   const auth = useAuth();
-  const showWorkspaceFeatures =
-    workspaceRequested && auth.auth.requires_phone !== false;
+  const [verifiedAccount, setVerifiedAccount] = useState<string>();
+  const accountId = auth.auth.user_id;
+  const supabase = auth.auth.requires_phone === false;
+  const verified = Boolean(accountId && verifiedAccount === accountId);
+  const onVerified = useCallback(() => {
+    if (accountId) setVerifiedAccount(accountId);
+  }, [accountId]);
+  const phoneReady = supabase ? verified : auth.auth.has_phone;
+  const showWorkspaceFeatures = workspaceRequested && phoneReady;
   const workspaceEnabled = showWorkspaceFeatures && auth.auth.signed_in;
   const callSession = useCallSession(workspaceEnabled);
 
-  const context = useDesktopControl(auth.auth.signed_in);
+  const context = useDesktopControl(auth.auth.signed_in && phoneReady);
   const activeTab = context.page;
   const setActiveTab = desktopStore.navigate.bind(desktopStore);
 
@@ -97,8 +107,22 @@ export default function App({
     );
   }
 
-  const requiresPhone = authState.requires_phone !== false;
-  if (requiresPhone && !authState.has_phone) {
+  if (supabase && !verified) {
+    return (
+      <AuthLayout
+        title="Verify your phone number"
+        badge="Desktop"
+        description="Use the number you’ll call Vox from."
+      >
+        <PhoneIdentityLink key={accountId} onVerified={onVerified} />
+        <Button variant="ghost" onClick={() => void signOut()}>
+          Sign out
+        </Button>
+      </AuthLayout>
+    );
+  }
+
+  if (!phoneReady) {
     return (
       <PhoneEntryScreen
         busy={authBusy}
@@ -124,7 +148,10 @@ export default function App({
           (authState.email ? authState.email.replace(/@.*/, "") : "User")
         }
         avatarUrl={authState.avatar_url ?? null}
-        onSignOut={() => void signOut()}
+        onSignOut={() => {
+          setVerifiedAccount(undefined);
+          void signOut();
+        }}
         isActive={isActive}
         voxSpeaking={isVoxSpeaking}
         micLevel={micLevel}

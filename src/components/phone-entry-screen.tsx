@@ -24,7 +24,7 @@ export function PhoneEntryScreen({
     <AuthLayout
       title="Your number"
       badge="Desktop"
-      description="Add the phone number you call Vox from, so it recognizes you and your tasks show up here too. Anyone who later enters this number will inherit its history — only use a number that's yours."
+      description="Add the phone number you use to call Vox."
       error={error}
     >
       <form

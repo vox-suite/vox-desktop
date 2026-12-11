@@ -72,8 +72,10 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VOX_SUPABASE_URL: ${{ vars.VOX_SUPABASE_URL }}
           VOX_SUPABASE_ANON_KEY: ${{ vars.VOX_SUPABASE_ANON_KEY }}
-          VOX_API_URL: ${{ vars.VOX_API_URL }}
-          VOX_BRIDGE_URL: ${{ vars.VOX_BRIDGE_URL }}
+          VOX_API_URL: https://api.callvox.in
+          VOX_CONNECTOR_API_URL: https://api.callvox.in
+          VOX_AUTH_MODE: supabase
+          VOX_BRIDGE_URL: https://api.callvox.in
           VOX_OAUTH_REDIRECT_URI: ${{ vars.VOX_OAUTH_REDIRECT_URI }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

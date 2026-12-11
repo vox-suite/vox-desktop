@@ -34,7 +34,8 @@ const internals = {
           avatar_url: null,
           bridge_url: "",
           api_url: "",
-          has_phone: true,
+          has_phone: false,
+          requires_phone: false,
           phone_verified: false,
         }
       : cmd === "call_status"
@@ -167,6 +168,10 @@ const topology: Topology = {
     instance_id,
   })),
 };
+let phoneLink = {
+  verified: null as string | null,
+  pending: null as string | null,
+};
 const mock: Platform = {
   meetings: meetingFixturePort,
   cache: {
@@ -179,6 +184,17 @@ const mock: Platform = {
     request: async (req) => {
       const { path, body } = req;
       const b = (body ?? {}) as Record<string, unknown>;
+      if (path === "/v1/connector-accounts/agent/phone") {
+        if (req.method === "POST" && typeof b.number === "string") {
+          phoneLink = { ...phoneLink, pending: b.number.slice(-4) };
+        } else if (req.method === "POST" && b.code === "123456") {
+          phoneLink = { verified: phoneLink.pending, pending: null };
+        } else if (req.method === "POST") {
+          throw new Error("Invalid fixture code");
+        }
+        return phoneLink as never;
+      }
+
       if (path.endsWith("/timeline/groups")) return groups as never;
       if (path.endsWith("/timeline/event-types")) return [] as never;
       if (path.endsWith("/timeline/events/days")) {

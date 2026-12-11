@@ -14,7 +14,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
       <TooltipProvider>
-        <App />
+        <App showWorkspaceFeatures />
         <UpdateGate />
       </TooltipProvider>
     </ErrorBoundary>

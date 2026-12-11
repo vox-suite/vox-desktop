@@ -3,6 +3,8 @@ fn main() {
         "VOX_SUPABASE_URL",
         "VOX_SUPABASE_ANON_KEY",
         "VOX_API_URL",
+        "VOX_CONNECTOR_API_URL",
+        "VOX_AUTH_MODE",
         "VOX_BRIDGE_URL",
         "VOX_OAUTH_REDIRECT_URI",
         "VOX_MODELS_BASE_URL",

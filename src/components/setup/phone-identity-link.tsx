@@ -7,7 +7,9 @@ import {
   type PhoneLink,
 } from "./core-connector-accounts";
 
-export function PhoneIdentityLink() {
+export function PhoneIdentityLink({
+  onVerified,
+}: { onVerified?: () => void } = {}) {
   const [link, setLink] = useState<PhoneLink>();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -18,7 +20,10 @@ export function PhoneIdentityLink() {
     let active = true;
     getPhoneLink()
       .then((result) => {
-        if (active) setLink(result);
+        if (active) {
+          setLink(result);
+          if (result.verified) onVerified?.();
+        }
       })
       .catch(() => {
         if (active) setError("Couldn’t load your phone settings.");
@@ -26,7 +31,7 @@ export function PhoneIdentityLink() {
     return () => {
       active = false;
     };
-  }, [retry]);
+  }, [onVerified, retry]);
   const confirm = Boolean(link?.pending && !replace);
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -37,7 +42,9 @@ export function PhoneIdentityLink() {
       await updatePhoneLink(
         confirm ? { code: value.trim() } : { number: value.trim() },
       );
-      setLink(await getPhoneLink());
+      const result = await getPhoneLink();
+      setLink(result);
+      if (result.verified) onVerified?.();
       setValue("");
       setReplace(false);
     } catch {
@@ -50,13 +57,16 @@ export function PhoneIdentityLink() {
       setBusy(false);
     }
   }
-  return (
-    <details className="mt-5 border-t pt-3 text-sm">
-      <summary className="cursor-pointer">Phone calls</summary>
+  const content = (
+    <>
       <p className="my-2">
-        {link?.verified
-          ? `Calls from the number ending in ${link.verified} use this identity.`
-          : "Verify your calling number to use this identity on the phone."}
+        {onVerified && !link && !error
+          ? "Checking your number…"
+          : link?.verified
+            ? `Calls from the number ending in ${link.verified} use this identity.`
+            : onVerified
+              ? "Verify your number by SMS to unlock calls and Desktop features."
+              : "Verify your calling number to use this identity on the phone."}
       </p>
       {link && (
         <form onSubmit={submit} className="grid gap-2">
@@ -108,6 +118,14 @@ export function PhoneIdentityLink() {
           Retry
         </Button>
       )}
+    </>
+  );
+  return onVerified ? (
+    <div className="text-sm">{content}</div>
+  ) : (
+    <details className="mt-5 border-t pt-3 text-sm">
+      <summary className="cursor-pointer">Phone calls</summary>
+      {content}
     </details>
   );
 }
