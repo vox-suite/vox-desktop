@@ -88,6 +88,7 @@ pub async fn send_desktop_text(
 struct Bootstrap {
     session_id: String,
     ticket: String,
+    media_path: Option<String>,
 }
 #[allow(clippy::too_many_arguments)]
 pub async fn run_session_loop(
@@ -108,17 +109,38 @@ pub async fn run_session_loop(
         .fetch_add(1, Ordering::SeqCst)
         + 1;
     let result=control::until_stopped(&mut stop_rx, async {
-        let device_id=app.state::<AppControlState>().device_id();
-        let bootstrap:reqwest::Response=reqwest::Client::new().post(format!("{}/v1/me/desktop-voice/sessions",api_url.trim_end_matches('/'))).bearer_auth(&session.vox_token).json(&json!({"device_id":device_id})).timeout(Duration::from_secs(10)).send().await.map_err(|_|"Vox could not start a voice session")?;
-        if !bootstrap.status().is_success(){return Err(format!("Vox voice unavailable ({})",bootstrap.status()));}
-        let bootstrap:Bootstrap=bootstrap.json().await.map_err(|_|"Invalid voice session")?;
-        let bootstrap_received_ms=session_started.elapsed().as_millis() as u64;
-        let bridge=app.state::<AuthManager>().config().bridge_url.trim_end_matches('/').to_owned();
-        let url=format!("{}/bridge/desktop/voice",bridge.replacen("https://","wss://",1).replacen("http://","ws://",1));
-        let(socket,_)=tokio::time::timeout(Duration::from_secs(10),connect_async(url)).await.map_err(|_|"Voice connection timed out")?.map_err(|_|"Could not connect to Vox Bridge")?;
+        let auth = app.state::<AuthManager>();
+        let config = auth.config();
+        let (base, token) = if config.supabase_auth {
+            (config.connector_api_url.as_str(), auth.connector_access_token().await?)
+        } else {
+            (api_url.as_str(), session.vox_token.clone())
+        };
+        let bootstrap_url = crate::sync_client::connector_endpoint(base, "/v1/me/desktop-voice/sessions")?;
+        let device_id = app.state::<AppControlState>().device_id();
+        let bootstrap = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(10))
+            .build().map_err(|_| "Vox could not start a voice session")?
+            .post(bootstrap_url).bearer_auth(token).json(&json!({"device_id": device_id}))
+            .send().await.map_err(|_| "Vox could not start a voice session")?;
+        if !bootstrap.status().is_success() {
+            return Err(format!("Vox voice unavailable ({})", bootstrap.status()));
+        }
+        let bootstrap: Bootstrap = bootstrap.json().await.map_err(|_| "Invalid voice session")?;
+        let bootstrap_received_ms = session_started.elapsed().as_millis() as u64;
+        let media_path = match (config.supabase_auth, bootstrap.media_path.as_deref()) {
+            (true, Some("/twilio/media?transport=desktop")) => "/twilio/media?transport=desktop",
+            (false, _) => "/bridge/desktop/voice",
+            _ => return Err("Invalid Desktop voice endpoint".into()),
+        };
+        let mut url = crate::sync_client::connector_endpoint(&config.bridge_url, media_path)?;
+        let scheme = if url.scheme() == "https" { "wss" } else { "ws" };
+        url.set_scheme(scheme).map_err(|_| "Invalid voice connection URL")?;
+        let(socket,_)=tokio::time::timeout(Duration::from_secs(10),connect_async(url.as_str())).await.map_err(|_|"Voice connection timed out")?.map_err(|_|"Could not connect to Vox Bridge")?;
         let socket_connected_ms=session_started.elapsed().as_millis() as u64;
         let(mut sender,mut receiver)=socket.split();
-        send_frame(&mut sender,Message::Text(json!({"type":"start","ticket":bootstrap.ticket,"client_metrics":true,"audio_formats":["pcm_s16le_16000"]}).to_string().into())).await.map_err(|_|"Voice connection closed")?;
+        send_frame(&mut sender,Message::Text(json!({"type":"start","ticket":bootstrap.ticket,"client_metrics":true,"audio_formats":["pcm_s16le_16000","mulaw"]}).to_string().into())).await.map_err(|_|"Voice connection closed")?;
         let first=tokio::time::timeout(Duration::from_secs(15),receiver.next()).await.map_err(|_|"Voice session timed out")?;
         let wideband=match first {Some(Ok(Message::Text(raw)))=>{let frame:Value=serde_json::from_str(&raw).map_err(|_|"Invalid voice handshake")?;if frame["type"]!="connected" || frame["input_mode"]!="stream"{return Err("Voice session rejected".into());}match (frame["audio_format"].as_str(),frame["sample_rate"].as_u64()){(Some("pcm_s16le"),Some(16000))=>true,(Some("mulaw"),Some(8000))=>false,_=>return Err("Voice session rejected".into())}},_=>return Err("Voice session rejected".into())};
         let(frame_bytes,playback_rate)=if wideband{(640,16000)}else{(160,8000)};
