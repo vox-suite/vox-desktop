@@ -4,7 +4,7 @@ pub use backup::MeetingBackup;
 mod document;
 mod markdown;
 pub use document::{export_text, parse_transcript_import, MAX_IMPORT_BYTES};
-pub use markdown::{agent_summary, agent_transcript, export_markdown};
+pub use markdown::{agent_summary, agent_transcript, export_markdown, export_markdown_for_account};
 mod recordings;
 mod recovery;
 mod types;
@@ -78,6 +78,8 @@ impl Store {
             system_frames INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0);
             CREATE TABLE IF NOT EXISTS transcripts(meeting_id TEXT NOT NULL REFERENCES meetings(id), source TEXT NOT NULL,
             input_json TEXT NOT NULL, saved_json TEXT NOT NULL, PRIMARY KEY(meeting_id,source));
+            CREATE TABLE IF NOT EXISTS meeting_auto_summaries(meeting_id TEXT PRIMARY KEY REFERENCES meetings(id),
+            next_attempt_ms INTEGER NOT NULL DEFAULT 0);
 ")?;
         if version < 6 {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -149,7 +151,15 @@ impl Store {
             !title.is_empty() && title.chars().count() <= 200,
             "meeting title must be 1–200 characters"
         );
-        self.conn.execute("INSERT INTO meetings(id,title,state,created_ms,updated_ms,auto_transcribe,backup_revision) VALUES(?1,?2,'prepared',?3,?3,?4,-1)", params![id.to_string(),title,now,automatic]).context("meeting already exists or was deleted")?;
+        let tx = self.conn.transaction()?;
+        tx.execute("INSERT INTO meetings(id,title,state,created_ms,updated_ms,auto_transcribe,backup_revision) VALUES(?1,?2,'prepared',?3,?3,?4,-1)", params![id.to_string(),title,now,automatic]).context("meeting already exists or was deleted")?;
+        if automatic {
+            tx.execute(
+                "INSERT INTO meeting_auto_summaries(meeting_id) VALUES(?1)",
+                [id.to_string()],
+            )?;
+        }
+        tx.commit()?;
         self.flush_meeting_file(id)?;
         self.get(id)
     }
@@ -168,9 +178,43 @@ impl Store {
         Ok(meeting)
     }
     fn read_meeting(&self, tx: &Connection, id: Uuid) -> Result<Meeting> {
-        let mut meeting = tx.query_row("SELECT id,title,state,revision,notes,created_ms,updated_ms,mic_frames,system_frames,audio_cleanup_pending,audio_deleted FROM meetings WHERE id=?1 AND deleted=0", [id.to_string()], |row| {
-            Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,String>(2)?,row.get::<_,i64>(3)?,row.get::<_,String>(4)?,row.get::<_,i64>(5)?,row.get::<_,i64>(6)?,row.get::<_,u64>(7)?,row.get::<_,u64>(8)?,row.get::<_,bool>(9)?,row.get::<_,bool>(10)?))
-        }).optional()?.map(|r| -> Result<Meeting> { Ok(Meeting { id:Uuid::parse_str(&r.0)?,title:r.1,state:serde_json::from_value(serde_json::Value::String(r.2))?,revision:r.3,notes:r.4,created_ms:r.5,updated_ms:r.6,mic_frames:r.7,system_frames:r.8,audio_cleanup_pending:r.9,audio_available:!r.10 && self.recording_path(id).is_dir(),analysis:None,action_reviews:vec![],tracks:vec![],cross_source_alignment_verified:false }) }).transpose()?.context("meeting not found")?;
+        let mut meeting = tx.query_row(
+            "SELECT id,title,state,revision,notes,created_ms,updated_ms,mic_frames,system_frames,
+                audio_cleanup_pending,audio_deleted,
+                (SELECT next_attempt_ms FROM meeting_auto_summaries WHERE meeting_id=meetings.id)
+             FROM meetings WHERE id=?1 AND deleted=0",
+            [id.to_string()],
+            |row| Ok((
+                row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?,
+                row.get::<_, i64>(3)?, row.get::<_, String>(4)?, row.get::<_, i64>(5)?,
+                row.get::<_, i64>(6)?, row.get::<_, u64>(7)?, row.get::<_, u64>(8)?,
+                row.get::<_, bool>(9)?, row.get::<_, bool>(10)?, row.get::<_, Option<i64>>(11)?,
+            )),
+        ).optional()?.map(|row| -> Result<Meeting> {
+            let auto_summary = row.11.map(|retry| match retry {
+                0 => "pending",
+                i64::MAX => "unavailable",
+                _ => "retrying",
+            }.to_owned());
+            Ok(Meeting {
+                id: Uuid::parse_str(&row.0)?,
+                title: row.1,
+                state: serde_json::from_value(serde_json::Value::String(row.2))?,
+                revision: row.3,
+                notes: row.4,
+                created_ms: row.5,
+                updated_ms: row.6,
+                mic_frames: row.7,
+                system_frames: row.8,
+                audio_cleanup_pending: row.9,
+                audio_available: !row.10 && self.recording_path(id).is_dir(),
+                auto_summary,
+                analysis: None,
+                action_reviews: vec![],
+                tracks: vec![],
+                cross_source_alignment_verified: false,
+            })
+        }).transpose()?.context("meeting not found")?;
         let mut stmt = tx.prepare(
             "SELECT source,saved_json FROM transcripts WHERE meeting_id=?1 ORDER BY source",
         )?;

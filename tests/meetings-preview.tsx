@@ -32,6 +32,6 @@ createRoot(document.getElementById("root")!).render(
     ) : (
       <RecordingControls accountId="fixture-user" />
     )}
-    <MeetingsPage accountId="fixture-user" />
+    <MeetingsPage accountId="fixture-user" subjectName="Alex Morgan" />
   </div>,
 );

@@ -140,6 +140,7 @@ pub fn run() {
             }
             tauri::async_runtime::spawn(live_link::run_supervisor(app.handle().clone()));
             tauri::async_runtime::spawn(meeting_backup::supervise(app.handle().clone()));
+            tauri::async_runtime::spawn(meeting_analysis::supervise(app.handle().clone()));
             #[cfg(target_os = "macos")]
             tauri::async_runtime::spawn(meeting_detection::supervise(app.handle().clone()));
             Ok(())

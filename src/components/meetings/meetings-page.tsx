@@ -1,36 +1,38 @@
-import { ArrowLeft } from "lucide-react";
-import { SidebarTrigger } from "@/components/ui/sidebar";
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { Plus, RefreshCw, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { ArrowLeft, AudioLines, CalendarDays } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { IconTile } from "@/components/ui/icon-tile";
 import {
   PageContainer,
   PageHeader,
   PageBody,
 } from "@/components/ui/page-container";
-import { useDesktopContext } from "@/hooks/use-desktop-control";
+import { SidebarTrigger } from "@/components/ui/sidebar";
 import { meetingLibrary } from "@/features/meetings/api";
-import type { MeetingState } from "@/features/meetings/types";
+import { useDesktopContext } from "@/hooks/use-desktop-control";
+import { platform } from "@/platform";
 import { MeetingDetail } from "./meeting-detail";
 import "./meetings.css";
-const stateLabel: Record<MeetingState, string> = {
-  prepared: "Notes only",
-  recording: "Recording",
-  interrupted: "Interrupted",
-  captured: "Audio captured",
-  partial: "Partial recording",
-  failed: "Recording failed",
-  transcript_ready: "Transcript",
-};
+
+function MeetingsEmpty({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <div className="meetings-empty">
+      <IconTile>
+        <CalendarDays aria-hidden />
+      </IconTile>
+      <h2 className="text-sm font-medium">{title}</h2>
+      <p className="max-w-xs text-sm text-muted-foreground">{description}</p>
+    </div>
+  );
+}
+
 export function MeetingsPage({
   accountId,
   navigation = false,
@@ -43,136 +45,104 @@ export function MeetingsPage({
   const { timezone } = useDesktopContext();
   const library = meetingLibrary(accountId);
   const state = useSyncExternalStore(library.subscribe, library.snapshot);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [title, setTitle] = useState("");
+  const nextPage = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    void library.load();
-    const leave = (event: BeforeUnloadEvent) => {
-      if (library.hasDrafts()) {
-        event.preventDefault();
-        event.returnValue = "";
-      }
+    const target = nextPage.current;
+    if (!target || state.listLoading || state.error) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void library.loadMore();
+      },
+      { rootMargin: "120px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [library, state.listLoading, state.hasMore, state.error]);
+  useEffect(() => {
+    void library.refresh();
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void platform()
+      .meetings?.onSummaryChanged?.((id) => {
+        if (!disposed && library.snapshot().selectedId === id) {
+          void library.reloadSelected();
+        }
+      })
+      .then((remove) => {
+        if (disposed) remove();
+        else unlisten = remove;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
     };
-    window.addEventListener("beforeunload", leave);
-    return () => window.removeEventListener("beforeunload", leave);
   }, [library]);
-  const failedRepairs = state.reports.reduce(
-    (sum, report) => sum + report.tracks.filter((track) => track.error).length,
-    0,
-  );
+
   return (
     <PageContainer
       className="meetings-page no-drag"
       aria-label="Meeting library"
     >
-      <PageHeader className="h-16 gap-2 px-5 py-0">
+      <PageHeader className="h-16 px-6">
         <div className="flex min-w-0 items-center gap-2">
           {navigation && <SidebarTrigger className="md:hidden" />}
-          <div className="min-w-0">
-            <h1 className="text-base font-semibold tracking-tight">Meetings</h1>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Refresh meetings"
-            disabled={state.listLoading || !!state.busy}
-            onClick={() => void library.refresh()}
-          >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Check interrupted recordings"
-            disabled={!!state.busy}
-            onClick={() => void library.recover()}
-          >
-            <RotateCcw className="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button
-            onClick={() => {
-              setTitle("");
-              setCreateOpen(true);
-            }}
-            disabled={!!state.busy}
-          >
-            <Plus aria-hidden="true" />
-            New note
-          </Button>
+          <h1 className="text-base font-semibold tracking-tight">Meetings</h1>
         </div>
       </PageHeader>
       {state.error && (
-        <div
-          role="alert"
-          className="border-b border-border px-5 py-3 text-sm text-destructive"
-        >
+        <p role="alert" className="border-b px-6 py-3 text-sm text-destructive">
           {state.error}
-          <Button variant="link" onClick={() => void library.refresh()}>
-            Try again
-          </Button>
-        </div>
-      )}
-      {failedRepairs > 0 && (
-        <p
-          role="status"
-          className="border-b border-border px-5 py-3 text-sm text-muted-foreground"
-        >
-          Some recording audio could not be recovered. Saved notes and
-          transcripts are still available.{" "}
-          <Button
-            size="sm"
-            variant="link"
-            onClick={() => void library.recover()}
-          >
-            Check again
-          </Button>
         </p>
       )}
       {state.notice && (
         <p
           role="status"
-          className="border-b border-border px-5 py-2 text-xs text-muted-foreground"
+          className="border-b px-6 py-2 text-xs text-muted-foreground"
         >
           {state.notice}
         </p>
       )}
-      <PageBody scroll={false} className="min-h-0">
-        {!state.loaded && state.listLoading ? (
-          <div className="meetings-empty" role="status">
+      <PageBody scroll={false}>
+        {!state.loaded ? (
+          <div
+            className="meetings-empty text-sm text-muted-foreground"
+            role="status"
+          >
             Loading meetings…
           </div>
-        ) : state.loaded && !state.items.length && !state.error ? (
-          <div className="meetings-empty">
-            <h2>No meeting notes yet</h2>
-            <p>
-              Create a note for your next conversation. You can add a transcript
-              and keep your own notes alongside it.
-            </p>
-          </div>
+        ) : !state.items.length && !state.error ? (
+          <MeetingsEmpty
+            title="No recordings yet"
+            description="Turn on automatic recording in Settings. Finished calls appear here."
+          />
         ) : (
           <div
             className="meeting-library-layout"
             data-detail-open={!!state.selectedId}
           >
             <nav className="meeting-list" aria-label="Saved meetings">
-              <ul>
-                {state.items.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      className="meeting-list-row"
+              <ul className="flex flex-col gap-1">
+                {state.items.map((meeting) => (
+                  <li key={meeting.id}>
+                    <Button
+                      variant="ghost"
+                      className="h-auto w-full justify-start gap-3 px-3 py-2.5 text-left whitespace-normal aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground aria-[current=true]:ring-1 aria-[current=true]:ring-border aria-[current=true]:ring-inset"
                       aria-current={
-                        item.id === state.selectedId ? "true" : undefined
+                        meeting.id === state.selectedId ? "true" : undefined
                       }
-                      onClick={() => void library.select(item.id)}
+                      onClick={() => void library.select(meeting.id)}
                     >
-                      <span className="meeting-list-title">{item.title}</span>
-                      <span className="meeting-list-meta">
+                      <IconTile>
+                        <AudioLines aria-hidden />
+                      </IconTile>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{meeting.title}</span>
                         <time
-                          dateTime={new Date(item.created_ms).toISOString()}
+                          className="mt-1 block text-xs font-normal text-muted-foreground"
+                          dateTime={new Date(meeting.created_ms).toISOString()}
                         >
-                          {new Date(item.created_ms).toLocaleDateString(
+                          {new Date(meeting.created_ms).toLocaleDateString(
                             undefined,
                             {
                               month: "short",
@@ -181,25 +151,16 @@ export function MeetingsPage({
                             },
                           )}
                         </time>
-                        <span>
-                          {item.state === "captured" && item.has_transcript
-                            ? "Transcript"
-                            : stateLabel[item.state]}
-                        </span>
                       </span>
-                    </button>
+                      {meeting.state === "recording" && (
+                        <Badge variant="secondary">Recording</Badge>
+                      )}
+                    </Button>
                   </li>
                 ))}
               </ul>
               {state.hasMore && (
-                <Button
-                  variant="ghost"
-                  className="mx-3 my-3"
-                  disabled={state.listLoading}
-                  onClick={() => void library.loadMore()}
-                >
-                  {state.listLoading ? "Loading…" : "Load more meetings"}
-                </Button>
+                <div ref={nextPage} aria-hidden className="h-px" />
               )}
             </nav>
             <section
@@ -208,108 +169,45 @@ export function MeetingsPage({
               aria-busy={state.detailLoading}
             >
               {!state.detail && state.selectedId && (
-                <div className="meeting-error-navigation">
-                  <Button
-                    className="meeting-back"
-                    variant="ghost"
-                    onClick={() => library.deselect()}
-                  >
-                    <ArrowLeft aria-hidden="true" />
-                    Back to meetings
-                  </Button>
-                </div>
+                <Button
+                  className="meeting-back m-3 self-start"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Back to meetings"
+                  onClick={() => library.deselect()}
+                >
+                  <ArrowLeft aria-hidden />
+                </Button>
               )}
               {state.detailLoading ? (
-                <div className="meetings-empty" role="status">
+                <div
+                  className="meetings-empty text-sm text-muted-foreground"
+                  role="status"
+                >
                   Opening meeting…
                 </div>
               ) : state.detail ? (
                 <MeetingDetail
-                  accountId={accountId}
                   key={state.detail.id}
                   library={library}
                   state={state}
                   timezone={timezone}
                   subjectName={subjectName}
                 />
+              ) : state.detailError ? (
+                <p role="alert" className="p-6 text-sm text-destructive">
+                  {state.detailError}
+                </p>
               ) : (
-                <div className="meetings-empty">
-                  {state.detailError ? (
-                    <>
-                      <p role="alert">{state.detailError}</p>
-                      <Button
-                        variant="outline"
-                        onClick={() =>
-                          state.selectedId &&
-                          void library.select(state.selectedId)
-                        }
-                      >
-                        Try again
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <h2>Select a meeting</h2>
-                      <p>Your transcript and notes stay together here.</p>
-                    </>
-                  )}
-                </div>
+                <MeetingsEmpty
+                  title="Select a meeting"
+                  description="Open a recording to read its personal summary and transcript."
+                />
               )}
             </section>
           </div>
         )}
       </PageBody>
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>New meeting note</DialogTitle>
-            <DialogDescription>
-              Create a note on this computer. This does not start a recording.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              void library.create(title).then((created) => {
-                if (created) setCreateOpen(false);
-              });
-            }}
-          >
-            <label
-              htmlFor="new-meeting-title"
-              className="mb-2 block text-sm font-medium"
-            >
-              Meeting title
-            </label>
-            <Input
-              id="new-meeting-title"
-              autoFocus
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              maxLength={200}
-              required
-              placeholder="Weekly planning"
-            />
-            {state.error && (
-              <p role="alert" className="mt-3 text-sm text-destructive">
-                {state.error}
-              </p>
-            )}
-            <DialogFooter className="mt-5">
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setCreateOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={!title.trim() || !!state.busy}>
-                {state.busy === "create" ? "Creating…" : "Create note"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </PageContainer>
   );
 }

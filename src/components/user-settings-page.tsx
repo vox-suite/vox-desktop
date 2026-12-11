@@ -125,8 +125,9 @@ function AutoMeetingRecordingSetting() {
             className="mt-1 text-sm text-muted-foreground"
           >
             While Vox is open, record your microphone and computer audio on
-            detected calls. Transcripts appear in Meetings. The first use may
-            download the local speech model.
+            detected calls. Vox transcribes locally and uses the transcript to
+            generate a personal summary with Vox’s cloud text model. The first
+            recording may need a speech model download.
           </p>
         </div>
         <button

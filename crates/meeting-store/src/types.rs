@@ -71,6 +71,7 @@ pub struct Meeting {
     pub system_frames: u64,
     pub tracks: Vec<Track>,
     pub analysis: Option<crate::AttachedAnalysis>,
+    pub auto_summary: Option<String>,
     pub action_reviews: Vec<crate::ActionReview>,
     pub audio_available: bool,
     pub audio_cleanup_pending: bool,

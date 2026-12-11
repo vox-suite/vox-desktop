@@ -257,3 +257,51 @@ fn only_automatic_captures_are_queued_after_restart() {
         .unwrap();
     assert!(store.pending_auto_transcriptions().unwrap().is_empty());
 }
+
+#[test]
+fn personal_summary_waits_for_both_tracks_and_resumes_after_restart() {
+    let temp = tempfile::tempdir().unwrap();
+    let owner = Uuid::new_v4();
+    let mut store = Store::open(temp.path(), owner).unwrap();
+    let id = Uuid::new_v4();
+    let token = Uuid::new_v4();
+    store
+        .create_with_transcription(id, "New call", 1, true)
+        .unwrap();
+    store.begin_recording(id, token, 2).unwrap();
+    std::fs::create_dir(store.recording_path(id)).unwrap();
+    wav(&store.recording_path(id).join("mic.wav"), 160);
+    wav(&store.recording_path(id).join("system.wav"), 160);
+    store.checkpoint(id, token, 160, 160, 3).unwrap();
+    let meeting = store
+        .finish_recording(id, token, MeetingState::Captured, 4)
+        .unwrap();
+    let revision = save(&mut store, id, meeting.revision, Source::Mic);
+    assert_eq!(store.next_auto_summary(5).unwrap(), None);
+    let revision = save(&mut store, id, revision, Source::System);
+    let lock = store.lock_recording_files(id).unwrap();
+    store.queue_audio_cleanup(id, revision, &lock, 6).unwrap();
+    drop(lock);
+    store.cleanup_audio(id, 7).unwrap();
+    assert_eq!(store.next_auto_summary(7).unwrap(), Some(id));
+    store.defer_auto_summary(id, 120_007).unwrap();
+    drop(store);
+
+    let store = Store::open(temp.path(), owner).unwrap();
+    assert_eq!(
+        store.get(id).unwrap().auto_summary.as_deref(),
+        Some("retrying")
+    );
+    assert_eq!(store.next_auto_summary(8).unwrap(), None);
+    assert_eq!(store.next_auto_summary(120_007).unwrap(), Some(id));
+    store
+        .conn
+        .execute("DELETE FROM meeting_auto_summaries", [])
+        .unwrap();
+    assert_eq!(store.next_auto_summary(120_007).unwrap(), None);
+    assert_eq!(store.get(id).unwrap().auto_summary, None);
+    let markdown = export_markdown_for_account(&store.get(id).unwrap(), Some("Alex Morgan"));
+    assert!(markdown.contains("### Alex Morgan"));
+    assert!(markdown.contains("### Other participants"));
+    assert!(!markdown.contains("## Notes"));
+}

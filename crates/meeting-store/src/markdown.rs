@@ -2,14 +2,18 @@ use super::*;
 use std::io::Write;
 
 pub fn export_markdown(meeting: &Meeting) -> String {
-    render_markdown(meeting, true)
+    render_markdown(meeting, true, None)
+}
+
+pub fn export_markdown_for_account(meeting: &Meeting, name: Option<&str>) -> String {
+    render_markdown(meeting, true, name)
 }
 
 pub(crate) fn backup_markdown(meeting: &Meeting) -> String {
-    render_markdown(meeting, false)
+    render_markdown(meeting, false, None)
 }
 
-fn render_markdown(meeting: &Meeting, include_notes: bool) -> String {
+fn render_markdown(meeting: &Meeting, include_notes: bool, name: Option<&str>) -> String {
     let title = meeting.title.replace(['\r', '\n'], " ");
     let created = chrono::DateTime::from_timestamp_millis(meeting.created_ms)
         .map(|time| time.to_rfc3339())
@@ -20,7 +24,7 @@ fn render_markdown(meeting: &Meeting, include_notes: bool) -> String {
         meeting.state.as_str(),
         meeting.revision
     );
-    if include_notes {
+    if include_notes && !meeting.notes.trim().is_empty() {
         output.push_str(&format!("\n## Notes\n\n{}\n", meeting.notes));
     }
     output.push_str("\n## Summary\n\n");
@@ -29,8 +33,24 @@ fn render_markdown(meeting: &Meeting, include_notes: bool) -> String {
         None => output.push_str("No current summary.\n"),
     }
     output.push_str("\n## Transcript\n\nTimestamps are relative to each audio source.\n");
+    let my_name = name
+        .or_else(|| {
+            meeting
+                .analysis
+                .as_ref()?
+                .my_names
+                .first()
+                .map(String::as_str)
+        })
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or("Your microphone")
+        .replace(['\r', '\n'], " ");
     for track in &meeting.tracks {
-        output.push_str(&format!("\n### {}\n\n", track.source.as_str()));
+        let label = match track.source {
+            Source::Mic => &my_name,
+            Source::System => "Other participants",
+        };
+        output.push_str(&format!("\n### {label}\n\n"));
         for segment in &track.segments {
             output.push_str(&format!(
                 "- `{} ms–{} ms` {}\n",
@@ -43,7 +63,8 @@ fn render_markdown(meeting: &Meeting, include_notes: bool) -> String {
 
 pub(crate) fn summary_markdown(analysis: &vox_shared::meetings::MeetingAnalysis) -> String {
     let mut output = String::new();
-    const PERSONAL: [&str; 3] = [
+    const PERSONAL: [&str; 4] = [
+        "What you own",
         "How you contributed",
         "How people responded",
         "Try next time",
@@ -72,41 +93,42 @@ pub(crate) fn summary_markdown(analysis: &vox_shared::meetings::MeetingAnalysis)
             })
             .collect(),
     );
+    let follow_ups: Vec<String> = analysis
+        .actions
+        .iter()
+        .filter(|action| action.owner == vox_shared::meetings::ActionOwner::Me)
+        .map(|action| {
+            let mut entry = action.title.clone();
+            if !action.notes.is_empty() {
+                entry.push_str(&format!("\n  {}", action.notes.replace('\n', "\n  ")));
+            }
+            if let Some(due) = &action.due_at {
+                entry.push_str(&format!("\n  Due {due}"));
+            }
+            entry
+        })
+        .collect();
     for heading in PERSONAL {
         let prefix = format!("[{heading}] ");
-        write_section(
-            &mut output,
-            heading,
-            analysis
-                .overview
-                .iter()
-                .filter_map(|item| item.text.strip_prefix(&prefix))
-                .collect(),
-        );
+        let mut items: Vec<_> = analysis
+            .overview
+            .iter()
+            .filter_map(|item| item.text.strip_prefix(&prefix))
+            .collect();
+        if heading == "What you own" {
+            items.extend(follow_ups.iter().map(String::as_str));
+        }
+        write_section(&mut output, heading, items);
     }
     for (heading, entries) in [
-        ("Decisions", &analysis.decisions),
-        ("Open questions", &analysis.open_questions),
+        ("Decisions that affect you", &analysis.decisions),
+        ("What’s still open", &analysis.open_questions),
     ] {
         write_section(
             &mut output,
             heading,
             entries.iter().map(|item| item.text.as_str()).collect(),
         );
-    }
-    if !analysis.actions.is_empty() {
-        output.push_str("### Action items\n\n");
-        for action in &analysis.actions {
-            let owner = match action.owner {
-                vox_shared::meetings::ActionOwner::Me => "Yours",
-                vox_shared::meetings::ActionOwner::Other => "Someone else",
-                vox_shared::meetings::ActionOwner::Unknown => "Unconfirmed",
-            };
-            output.push_str(&format!("- {} ({owner})\n", action.title));
-            if !action.notes.is_empty() {
-                output.push_str(&format!("  {}\n", action.notes.replace('\n', "\n  ")));
-            }
-        }
     }
     output
 }

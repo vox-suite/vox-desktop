@@ -69,7 +69,18 @@ const records = new Map(
     return [id, m];
   }),
 );
+const summaryListeners = new Set<(id: string) => void>();
+
 export const meetingFixture = {
+  finishSummary: async (id: string) => {
+    await meetingFixturePort.analyze(
+      id,
+      ["Alex Morgan"],
+      "America/Los_Angeles",
+      false,
+    );
+    for (const listener of summaryListeners) listener(id);
+  },
   records,
   failSave: false,
   failCleanup: false,
@@ -101,6 +112,12 @@ const get = (id: string) => {
   return m;
 };
 export const meetingFixturePort: MeetingsPort = {
+  onSummaryChanged: async (onChange) => {
+    summaryListeners.add(onChange);
+    return () => {
+      summaryListeners.delete(onChange);
+    };
+  },
   analyze: async (id, names) => {
     meetingFixture.analysisCalls++;
     if (meetingFixture.failAnalysis)
@@ -130,7 +147,15 @@ export const meetingFixturePort: MeetingsPort = {
             },
             {
               text: "[How people responded] A participant agreed and suggested testing the capture.",
-              evidence_ids: [first.id],
+              evidence_ids: [
+                first.id,
+                m.tracks.find((track) => track.source === "system")?.segments[0]
+                  ?.id ?? action.id,
+              ],
+            },
+            {
+              text: "[What you own] Bring a short proposal because you volunteered to bring it to the next planning session.",
+              evidence_ids: [action.id],
             },
             {
               text: "[Try next time] Offer a concrete date when you propose a follow-up.",

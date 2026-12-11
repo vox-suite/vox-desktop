@@ -9,6 +9,10 @@ import { isAllowedExternalUrl } from "./external-url-policy";
 
 export const tauriPlatform: Platform = {
   meetings: {
+    onSummaryChanged: (onChange) =>
+      listen<string>("meeting-summary-changed", ({ payload }) =>
+        onChange(payload),
+      ),
     ask: (id, view, question) => invoke("meeting_ask", { id, view, question }),
     autoRecording: {
       get: () => invoke("meeting_auto_recording"),

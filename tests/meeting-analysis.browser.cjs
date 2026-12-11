@@ -3,6 +3,7 @@ const {
   expect,
 } = require("../../vox-web/node_modules/@playwright/test");
 const assert = require("node:assert/strict");
+
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -10,136 +11,56 @@ const assert = require("node:assert/strict");
       viewport: { width: 1100, height: 820 },
     });
     const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(
       "http://127.0.0.1:1432/tests/meetings-preview.html?background=1",
     );
-    const meetingAction = async (name) => {
-      await page.getByRole("button", { name: "Meeting actions" }).click();
-      await page.getByRole("menuitem", { name, exact: true }).click();
-    };
-    const openNotes = () => meetingAction("Your notes");
-    const closeNotes = () => page.keyboard.press("Escape");
+    const id = "00000000-0000-4000-8000-000000000001";
+    await page.evaluate((id) => {
+      window.meetingFixture.records.get(id).auto_summary = "pending";
+    }, id);
     await page.getByRole("button", { name: /Product planning/ }).click();
-    await openNotes();
-    await page
-      .getByRole("textbox", { name: "Your notes" })
-      .fill("Keep my handwritten draft.");
-    await closeNotes();
-    await page.getByRole("tab", { name: "Summary", exact: true }).click();
-    assert.equal(
-      await page.evaluate(() => window.meetingFixture.analysisCalls),
-      0,
-    );
-    await page.getByText("Summary settings", { exact: true }).click();
-    await expect(page.getByText(/Audio stays local/)).toBeVisible();
-    await page.getByText("Summary settings", { exact: true }).click();
-    await page
-      .getByRole("button", { name: "Generate with cloud text", exact: true })
-      .click();
     await expect(
-      page.getByText(
-        "The team agreed to focus on reliable local recording and durable notes.",
-      ),
+      page
+        .getByRole("status", { name: "" })
+        .filter({ hasText: "Preparing your summary" }),
     ).toBeVisible();
-    await expect(page.getByText(/Owner uncertain/)).toBeVisible();
-    await expect(page.getByRole("tab")).toHaveCount(2);
-    await expect(
-      page.getByRole("region", { name: "Meeting recording" }),
-    ).toHaveCount(0);
-    for (const section of [
+    await page.evaluate((id) => window.meetingFixture.finishSummary(id), id);
+    for (const heading of [
+      "The takeaway",
+      "What you own",
       "How you contributed",
       "How people responded",
       "Try next time",
     ]) {
-      await expect(page.getByRole("heading", { name: section })).toBeVisible();
+      await expect(page.getByText(heading, { exact: true })).toBeVisible();
     }
-    await page.getByText("Evidence", { exact: true }).first().click();
     await expect(
-      page
-        .locator("details[open]")
-        .getByText("Microphone · 0:00", { exact: true }),
+      page.getByText("Alex Morgan · 0:12", { exact: true }).first(),
     ).toBeVisible();
-    await page.evaluate(() => (window.meetingFixture.failAnalysis = true));
-    await page
-      .getByRole("button", { name: "Regenerate with cloud text" })
-      .click();
-    await expect(page.getByRole("alert")).toContainText(
-      "Cloud text analysis unavailable",
-    );
+    await expect(page.getByText(/Other participants · 0:03/)).toBeVisible();
+    await expect(page.getByText("Owner uncertain")).toHaveCount(0);
     await expect(
-      page.getByText("Bring a short proposal", { exact: true }),
-    ).toBeVisible();
-    await page.evaluate(() => (window.meetingFixture.failPromotion = true));
-    await page.getByRole("button", { name: "Add to my tasks" }).click();
-    await expect(
-      page.getByRole("button", { name: "Retry saving approved task" }),
-    ).toBeVisible();
-    await page.evaluate(() => {
-      window.meetingFixture.failPromotion = false;
-      window.meetingFixture.failAnalysis = false;
-      window.meetingFixture.suggestedDeadline = true;
-    });
-    await page
-      .getByRole("button", { name: "Regenerate with cloud text" })
-      .click();
-    await expect(page.getByText(/Owner uncertain · No deadline/)).toBeVisible();
-    await page.evaluate(() => {
-      window.meetingFixture.omitActions = true;
-    });
-    await page
-      .getByRole("button", { name: "Regenerate with cloud text" })
-      .click();
-    await openNotes();
-    await closeNotes();
-    await page.getByRole("tab", { name: "Summary", exact: true }).click();
-    await expect(
-      page.getByRole("button", { name: "Retry saving approved task" }),
-    ).toBeVisible();
-    await page
-      .getByRole("button", { name: "Retry saving approved task" })
-      .click();
-    await expect(
-      page.getByRole("button", { name: "Retry saving approved task" }),
+      page.getByRole("button", { name: /generate|add to my tasks|dismiss/i }),
     ).toHaveCount(0);
-    await page.evaluate(() => {
-      window.meetingFixture.failAnalysis = false;
-      window.meetingFixture.omitActions = false;
-    });
-    await page
-      .getByRole("button", { name: "Regenerate with cloud text" })
-      .click();
-    await expect(page.getByText("Added previously to Timeline")).toBeVisible();
-    assert.equal(
-      await page.evaluate(() => window.meetingFixture.promotionCalls),
-      1,
-    );
-    await openNotes();
-    await expect(page.getByRole("textbox", { name: "Your notes" })).toHaveValue(
-      "Keep my handwritten draft.",
-    );
-    await closeNotes();
-    await page.getByRole("tab", { name: "Summary", exact: true }).click();
     await page.screenshot({ path: "/tmp/vox-meeting-debrief-desktop.png" });
     await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole("button", { name: "Export" })).toBeVisible();
     assert.equal(
       await page.evaluate(
         () => document.documentElement.scrollWidth > innerWidth,
       ),
       false,
     );
-    await page.screenshot({
-      path: "/tmp/vox-meeting-summary.png",
-      fullPage: true,
-    });
+    await page.screenshot({ path: "/tmp/vox-meeting-debrief-mobile.png" });
     assert.deepEqual(errors, []);
     console.log(
-      "PASS explicit text consent, evidence, failure preservation, approval retry, regeneration deduplication, draft preservation, narrow layout",
+      "PASS background summary refresh, cited personal sections, and narrow layout",
     );
   } finally {
     await browser.close();
   }
-})().catch((e) => {
-  console.error(e);
+})().catch((error) => {
+  console.error(error);
   process.exitCode = 1;
 });

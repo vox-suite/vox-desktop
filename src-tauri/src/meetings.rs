@@ -171,10 +171,11 @@ pub async fn meeting_export_text(
     auth: State<'_, AuthManager>,
     id: Uuid,
 ) -> Result<bool, String> {
-    let owner = auth.current_session().ok_or("Sign in first")?.user_id;
-    let saved = access(app.clone(), &auth, move |store| store.get(id)).await?;
+    let session = auth.current_session().ok_or("Sign in first")?;
+    let owner = session.user_id;
+    let saved = access_for_owner(app, &auth, owner.clone(), move |store| store.get(id)).await?;
     let file = rfd::AsyncFileDialog::new()
-        .set_title("Export meeting notes")
+        .set_title("Export meeting")
         .set_file_name(format!("meeting-{id}.md"))
         .add_filter("Markdown", &["md"])
         .save_file()
@@ -183,7 +184,7 @@ pub async fn meeting_export_text(
     if auth.current_session().as_ref().map(|s| s.user_id.as_str()) != Some(owner.as_str()) {
         return Err("Account changed; export cancelled".into());
     }
-    let text = vox_meeting_store::export_markdown(&saved);
+    let text = vox_meeting_store::export_markdown_for_account(&saved, session.user_name.as_deref());
     tauri::async_runtime::spawn_blocking(move || -> std::io::Result<()> {
         use std::io::Write;
         let mut options = std::fs::OpenOptions::new();

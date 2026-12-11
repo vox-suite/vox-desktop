@@ -1,12 +1,12 @@
-//! Explicit cloud TEXT analysis and human-approved task promotion. No audio access.
+//! Cloud text summaries and existing meeting analysis commands.
 use crate::{
     auth::AuthManager,
     meetings::{access, access_for_owner},
 };
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 use vox_meeting_store::{now_ms, Meeting};
-use vox_shared::meetings::{request_hash, AnalysisResponse};
+use vox_shared::meetings::{request_hash, AnalysisRequest, AnalysisResponse};
 async fn post(
     auth: &AuthManager,
     token: &str,
@@ -87,6 +87,16 @@ pub async fn meeting_analyze(
     if let Some(meeting) = cached {
         return Ok(meeting);
     }
+    request_summary(app, &auth, owner, id, input).await
+}
+
+async fn request_summary(
+    app: AppHandle,
+    auth: &AuthManager,
+    owner: String,
+    id: Uuid,
+    input: AnalysisRequest,
+) -> Result<Meeting, String> {
     let token = auth.connector_access_token_for(Some(&owner)).await?;
     require_owner(&auth, &owner)?;
     let value = crate::sync_client::connector_request_with_token(
@@ -106,6 +116,84 @@ pub async fn meeting_analyze(
     })
     .await
 }
+/// Run independently of the Meetings webview. The local queue survives quit and sign-out.
+pub(crate) async fn supervise(app: AppHandle) {
+    use std::time::Duration;
+    loop {
+        let delay = if summarize_next(&app).await.unwrap_or(false) {
+            1
+        } else {
+            12
+        };
+        tokio::time::sleep(Duration::from_secs(delay)).await;
+    }
+}
+
+async fn summarize_next(app: &AppHandle) -> Result<bool, String> {
+    let auth = app.state::<AuthManager>();
+    let Some(session) = auth.current_session() else {
+        return Ok(false);
+    };
+    let owner = session.user_id;
+    let account = Uuid::parse_str(&owner).map_err(|_| "Invalid account identity")?;
+    let db = crate::meeting_recording::root(app)?
+        .join(account.to_string())
+        .join("meetings.sqlite3");
+    if !db.is_file() {
+        return Ok(false);
+    }
+    let names = subject_aliases(session.user_name.as_deref());
+    let timezone = iana_time_zone::get_timezone().unwrap_or_else(|_| "UTC".into());
+    let pending = access_for_owner(app.clone(), &auth, owner.clone(), move |store| {
+        let now = now_ms()?;
+        let Some(id) = store.next_auto_summary(now)? else {
+            return Ok(None);
+        };
+        Ok(Some((id, store.analysis_request(id, names, timezone).ok())))
+    })
+    .await?;
+    let Some((id, input)) = pending else {
+        return Ok(false);
+    };
+    let retry_at = match input {
+        Some(input) => match request_summary(app.clone(), &auth, owner.clone(), id, input).await {
+            Ok(_) => None,
+            // Allow other calls to finish while a transient error backs off.
+            Err(_) => Some(now_ms().map_err(|error| error.to_string())? + 120_000),
+        },
+        None => Some(i64::MAX),
+    };
+    if let Some(retry_at) = retry_at {
+        access_for_owner(app.clone(), &auth, owner.clone(), move |store| {
+            store.defer_auto_summary(id, retry_at)
+        })
+        .await?;
+    }
+    if require_owner(&auth, &owner).is_ok() {
+        let _ = app.emit("meeting-summary-changed", id.to_string());
+    }
+    Ok(true)
+}
+
+fn subject_aliases(name: Option<&str>) -> Vec<String> {
+    let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
+        return vec![];
+    };
+    [
+        Some(name),
+        name.split_whitespace()
+            .next()
+            .filter(|first| *first != name),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|alias| {
+        alias.chars().count() >= 2 && alias.len() <= 100 && !alias.chars().any(char::is_control)
+    })
+    .map(str::to_owned)
+    .collect()
+}
+
 #[tauri::command]
 pub async fn meeting_promote_action(
     app: AppHandle,

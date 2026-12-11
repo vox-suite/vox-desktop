@@ -6507,6 +6507,7 @@ dependencies = [
  "cpal 0.15.3",
  "dotenvy",
  "futures-util",
+ "iana-time-zone",
  "keyring",
  "objc2",
  "objc2-core-audio",

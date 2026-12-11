@@ -25,6 +25,7 @@ export type TranscriptSegment = {
 export type Meeting = Omit<MeetingSummary, "has_transcript"> & {
   notes: string;
   analysis: AttachedAnalysis | null;
+  auto_summary?: "pending" | "retrying" | "unavailable" | null;
   action_reviews: ActionReview[];
   mic_frames: number;
   system_frames: number;
@@ -45,6 +46,7 @@ export type RecoveryReport = {
 export type MeetingView = "summary" | "transcript";
 
 export interface MeetingsPort {
+  onSummaryChanged?(onChange: (id: string) => void): Promise<() => void>;
   ask?(id: string, view: MeetingView, question: string): Promise<string>;
   recording?: MeetingRecordingPort;
   autoRecording?: {

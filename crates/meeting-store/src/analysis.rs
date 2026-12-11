@@ -125,6 +125,31 @@ pub(crate) fn attach(conn: &Connection, meeting: &mut Meeting) -> Result<()> {
     Ok(())
 }
 impl Store {
+    pub fn next_auto_summary(&self, now: i64) -> Result<Option<Uuid>> {
+        let id: Option<String> = self
+            .conn
+            .query_row(
+                "SELECT m.id FROM meeting_auto_summaries q
+             JOIN meetings m ON m.id=q.meeting_id
+             WHERE q.next_attempt_ms<=?1 AND m.deleted=0 AND m.audio_deleted=1
+             AND NOT EXISTS (SELECT 1 FROM meeting_analyses a WHERE a.meeting_id=m.id)
+             AND EXISTS (SELECT 1 FROM transcripts t WHERE t.meeting_id=m.id AND t.saved_json!='[]')
+             ORDER BY m.created_ms,m.id LIMIT 1",
+                [now],
+                |row| row.get(0),
+            )
+            .optional()?;
+        id.map(|id| Ok(Uuid::parse_str(&id)?)).transpose()
+    }
+
+    pub fn defer_auto_summary(&self, id: Uuid, next_attempt_ms: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE meeting_auto_summaries SET next_attempt_ms=?2 WHERE meeting_id=?1",
+            params![id.to_string(), next_attempt_ms],
+        )?;
+        Ok(())
+    }
+
     pub fn analysis_request(
         &self,
         id: Uuid,
