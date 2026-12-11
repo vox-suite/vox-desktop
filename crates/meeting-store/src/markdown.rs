@@ -1,5 +1,4 @@
 use super::*;
-use std::io::Write;
 
 pub fn export_markdown(meeting: &Meeting) -> String {
     render_markdown(meeting, true, None)
@@ -7,10 +6,6 @@ pub fn export_markdown(meeting: &Meeting) -> String {
 
 pub fn export_markdown_for_account(meeting: &Meeting, name: Option<&str>) -> String {
     render_markdown(meeting, true, name)
-}
-
-pub(crate) fn backup_markdown(meeting: &Meeting) -> String {
-    render_markdown(meeting, false, None)
 }
 
 fn render_markdown(meeting: &Meeting, include_notes: bool, name: Option<&str>) -> String {
@@ -133,66 +128,6 @@ pub(crate) fn summary_markdown(analysis: &vox_shared::meetings::MeetingAnalysis)
     output
 }
 
-impl Store {
-    pub fn flush_meeting_files(&self) -> Result<()> {
-        let ids = self
-            .conn
-            .prepare("SELECT id FROM meeting_file_updates")?
-            .query_map([], |row| row.get::<_, String>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        for id in ids {
-            self.flush_meeting_file(Uuid::parse_str(&id)?)?;
-        }
-        Ok(())
-    }
-
-    pub(crate) fn flush_meeting_file(&self, id: Uuid) -> Result<()> {
-        let id_value = id.to_string();
-        // Serialize the snapshot and atomic replacement with writers in other processes.
-        let tx = rusqlite::Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
-        let deleted: Option<bool> = tx
-            .query_row(
-                "SELECT deleted FROM meetings JOIN meeting_file_updates USING (id) WHERE id=?1",
-                [&id_value],
-                |row| row.get(0),
-            )
-            .optional()?;
-        let Some(deleted) = deleted else {
-            return Ok(());
-        };
-        let directory = self.account_dir.join("documents");
-        private_dir(&directory)?;
-        let path = directory.join(format!("{id}.md"));
-        let temp_name = format!(".{id}.tmp");
-        remove_if_present(&directory.join(&temp_name))?;
-        if deleted {
-            remove_if_present(&path)?;
-        } else {
-            let meeting = self.read_meeting(&tx, id)?;
-            let mut temp = tempfile::Builder::new()
-                .prefix(&temp_name)
-                .rand_bytes(0)
-                .tempfile_in(&directory)?;
-            temp.write_all(export_markdown(&meeting).as_bytes())?;
-            temp.as_file().sync_all()?;
-            temp.persist(path)?;
-        }
-        #[cfg(unix)]
-        File::open(directory)?.sync_all()?;
-        tx.execute("DELETE FROM meeting_file_updates WHERE id=?1", [&id_value])?;
-        tx.commit()?;
-        Ok(())
-    }
-}
-
-fn remove_if_present(path: &Path) -> Result<()> {
-    match std::fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-    }
-}
-
 pub fn agent_summary(meeting: &Meeting) -> Result<String> {
     let analysis = meeting
         .analysis
@@ -228,63 +163,4 @@ pub fn agent_transcript(meeting: &Meeting) -> Result<String> {
     }
     ensure!(!text.is_empty(), "Transcribe the meeting first");
     Ok(text)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn markdown_is_account_scoped_and_queued_writes_recover_on_open() {
-        let root = tempfile::tempdir().unwrap();
-        let account = Uuid::new_v4();
-        let id = Uuid::new_v4();
-        let directory = root.path().join(account.to_string()).join("documents");
-        let markdown = directory.join(format!("{id}.md"));
-        let mut store = Store::open(root.path(), account).unwrap();
-        let created = store.create(id, "Test meeting", 0).unwrap();
-        assert!(std::fs::read_to_string(&markdown)
-            .unwrap()
-            .starts_with("# Test meeting"));
-        let other_account = Store::open(root.path(), Uuid::new_v4()).unwrap();
-        assert!(other_account.get(id).is_err());
-
-        // Block atomic replacement while leaving the database writable.
-        std::fs::remove_file(&markdown).unwrap();
-        std::fs::create_dir(&markdown).unwrap();
-        assert!(store
-            .save_notes(id, created.revision, "Private notes", 1)
-            .is_err());
-        assert_eq!(store.get(id).unwrap().notes, "Private notes");
-        drop(store);
-        std::fs::remove_dir(&markdown).unwrap();
-        let orphan = directory.join(format!(".{id}.tmp"));
-        std::fs::write(&orphan, "interrupted write").unwrap();
-
-        let mut store = Store::open(root.path(), account).unwrap();
-        assert!(!orphan.exists());
-        let meeting = store.get(id).unwrap();
-        let updated = store
-            .save_transcript(
-                id,
-                meeting.revision,
-                Source::System,
-                &[Segment {
-                    start_ms: 50,
-                    end_ms: 1000,
-                    text: "Speaker transcript".into(),
-                }],
-                2,
-            )
-            .unwrap();
-        let document = std::fs::read_to_string(&markdown).unwrap();
-        assert!(document.contains("Private notes"));
-        assert!(document.contains("50 ms–1000 ms"));
-        assert!(agent_summary(&updated).is_err());
-        let excerpt = agent_transcript(&updated).unwrap();
-        assert!(excerpt.contains("Speaker transcript"));
-        assert!(!excerpt.contains("Private notes"));
-        store.delete(id, updated.revision, 3).unwrap();
-        assert!(!markdown.exists());
-    }
 }

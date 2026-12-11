@@ -31,19 +31,6 @@ export const tauriPlatform: Platform = {
     },
     list: (offset, limit) => invoke("meeting_list", { offset, limit }),
     get: (id) => invoke("meeting_get", { id }),
-    create: (title) => invoke("meeting_create", { title }),
-    saveNotes: (id, expectedRevision, notes) =>
-      invoke("meeting_save_notes", { id, expectedRevision, notes }),
-    remove: (id, expectedRevision) =>
-      invoke("meeting_delete", { id, expectedRevision }),
-    recover: () => invoke("meeting_recover_interrupted"),
-    cleanupAudio: (id) => invoke("meeting_cleanup_audio", { id }),
-    analyze: (id, myNames, timezone, force) =>
-      invoke("meeting_analyze", { id, myNames, timezone, force }),
-    promoteAction: (id, key) => invoke("meeting_promote_action", { id, key }),
-    dismissAction: (id, key) => invoke("meeting_dismiss_action", { id, key }),
-    importTranscript: (id, expectedRevision) =>
-      invoke("meeting_import_transcript", { id, expectedRevision }),
     exportText: (id) => invoke("meeting_export_text", { id }),
   },
   cache: {

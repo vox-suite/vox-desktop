@@ -34,15 +34,6 @@ export type Meeting = Omit<MeetingSummary, "has_transcript"> & {
   cross_source_alignment_verified: boolean;
   tracks: { source: MeetingSource; segments: TranscriptSegment[] }[];
 };
-export type RecoveryReport = {
-  id: string;
-  recording_resumed: false;
-  tracks: {
-    source: MeetingSource;
-    recovered_frames: number | null;
-    error: string | null;
-  }[];
-};
 export type MeetingView = "summary" | "transcript";
 
 export interface MeetingsPort {
@@ -55,27 +46,6 @@ export interface MeetingsPort {
   };
   list(offset: number, limit: number): Promise<MeetingSummary[]>;
   get(id: string): Promise<Meeting>;
-  create(title: string): Promise<Meeting>;
-  saveNotes(
-    id: string,
-    expectedRevision: number,
-    notes: string,
-  ): Promise<Meeting>;
-  remove(id: string, expectedRevision: number): Promise<void>;
-  recover(): Promise<RecoveryReport[]>;
-  cleanupAudio(id: string): Promise<Meeting>;
-  analyze(
-    id: string,
-    names: string[],
-    timezone: string,
-    force: boolean,
-  ): Promise<Meeting>;
-  promoteAction(id: string, key: string): Promise<Meeting>;
-  dismissAction(id: string, key: string): Promise<Meeting>;
-  importTranscript(
-    id: string,
-    expectedRevision: number,
-  ): Promise<Meeting | null>;
   exportText(id: string): Promise<boolean>;
 }
 

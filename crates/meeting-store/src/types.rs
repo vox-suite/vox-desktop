@@ -129,3 +129,22 @@ pub struct RecoveryReport {
     pub tracks: Vec<RecoveredTrack>,
     pub recording_resumed: bool,
 }
+
+impl Meeting {
+    pub(crate) fn touch(&mut self, now: i64) {
+        self.updated_ms = now;
+        self.revision += 1;
+    }
+
+    pub fn listing(&self) -> MeetingSummary {
+        MeetingSummary {
+            id: self.id,
+            title: self.title.clone(),
+            state: self.state,
+            revision: self.revision,
+            created_ms: self.created_ms,
+            updated_ms: self.updated_ms,
+            has_transcript: self.tracks.iter().any(|track| !track.segments.is_empty()),
+        }
+    }
+}

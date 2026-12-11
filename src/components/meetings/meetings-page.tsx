@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { ArrowLeft, AudioLines, CalendarDays } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -45,7 +45,31 @@ export function MeetingsPage({
   const { timezone } = useDesktopContext();
   const library = meetingLibrary(accountId);
   const state = useSyncExternalStore(library.subscribe, library.snapshot);
+  const items = state.items;
   const nextPage = useRef<HTMLDivElement>(null);
+  const rail = useRef<HTMLElement>(null);
+  const dates = useMemo(() => {
+    const day = new Intl.DateTimeFormat(undefined, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: timezone,
+    });
+    const time = new Intl.DateTimeFormat(undefined, {
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: timezone,
+    });
+    const groups = new Map<string, typeof items>();
+    for (const meeting of items) {
+      const label = day.format(meeting.created_ms);
+      const meetings = groups.get(label) ?? [];
+      meetings.push(meeting);
+      groups.set(label, meetings);
+    }
+    return { groups, time };
+  }, [items, timezone]);
   useEffect(() => {
     const target = nextPage.current;
     if (!target || state.listLoading || state.error) return;
@@ -53,7 +77,7 @@ export function MeetingsPage({
       ([entry]) => {
         if (entry.isIntersecting) void library.loadMore();
       },
-      { rootMargin: "120px" },
+      { root: rail.current, rootMargin: "120px" },
     );
     observer.observe(target);
     return () => observer.disconnect();
@@ -64,9 +88,9 @@ export function MeetingsPage({
     let unlisten: (() => void) | undefined;
     void platform()
       .meetings?.onSummaryChanged?.((id) => {
-        if (!disposed && library.snapshot().selectedId === id) {
-          void library.reloadSelected();
-        }
+        if (disposed) return;
+        void library.refresh();
+        if (library.snapshot().selectedId === id) void library.reloadSelected();
       })
       .then((remove) => {
         if (disposed) remove();
@@ -87,7 +111,7 @@ export function MeetingsPage({
       <PageHeader className="h-16 px-6">
         <div className="flex min-w-0 items-center gap-2">
           {navigation && <SidebarTrigger className="md:hidden" />}
-          <h1 className="text-base font-semibold tracking-tight">Meetings</h1>
+          <h1 className="text-lg font-semibold tracking-tight">Meetings</h1>
         </div>
       </PageHeader>
       {state.error && (
@@ -121,44 +145,57 @@ export function MeetingsPage({
             className="meeting-library-layout"
             data-detail-open={!!state.selectedId}
           >
-            <nav className="meeting-list" aria-label="Saved meetings">
-              <ul className="flex flex-col gap-1">
-                {state.items.map((meeting) => (
-                  <li key={meeting.id}>
-                    <Button
-                      variant="ghost"
-                      className="h-auto w-full justify-start gap-3 px-3 py-2.5 text-left whitespace-normal aria-[current=true]:bg-accent aria-[current=true]:text-accent-foreground aria-[current=true]:ring-1 aria-[current=true]:ring-border aria-[current=true]:ring-inset"
-                      aria-current={
-                        meeting.id === state.selectedId ? "true" : undefined
-                      }
-                      onClick={() => void library.select(meeting.id)}
-                    >
-                      <IconTile>
-                        <AudioLines aria-hidden />
-                      </IconTile>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate">{meeting.title}</span>
-                        <time
-                          className="mt-1 block text-xs font-normal text-muted-foreground"
-                          dateTime={new Date(meeting.created_ms).toISOString()}
+            <nav
+              ref={rail}
+              className="meeting-list"
+              aria-label="Saved meetings"
+            >
+              {[...dates.groups].map(([date, meetings]) => (
+                <section
+                  key={date}
+                  className="meeting-list-day"
+                  aria-label={date}
+                >
+                  <h2 className="px-2 pb-2 text-xs font-medium text-muted-foreground">
+                    {date}
+                  </h2>
+                  <ul className="space-y-1">
+                    {meetings.map((meeting) => (
+                      <li key={meeting.id}>
+                        <Button
+                          variant="ghost"
+                          title={meeting.title}
+                          className="meeting-list-item h-auto w-full justify-start gap-3 px-2.5 py-2 text-left"
+                          aria-current={
+                            meeting.id === state.selectedId ? "true" : undefined
+                          }
+                          onClick={() => void library.select(meeting.id)}
                         >
-                          {new Date(meeting.created_ms).toLocaleDateString(
-                            undefined,
-                            {
-                              month: "short",
-                              day: "numeric",
-                              timeZone: timezone,
-                            },
+                          <IconTile>
+                            <AudioLines aria-hidden />
+                          </IconTile>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate">
+                              {meeting.title}
+                            </span>
+                            <time
+                              className="mt-0.5 block font-mono text-xs font-normal text-muted-foreground"
+                              dateTime={new Date(
+                                meeting.created_ms,
+                              ).toISOString()}
+                            >
+                              {dates.time.format(meeting.created_ms)}
+                            </time>
+                          </span>
+                          {meeting.state === "recording" && (
+                            <Badge variant="secondary">Recording</Badge>
                           )}
-                        </time>
-                      </span>
-                      {meeting.state === "recording" && (
-                        <Badge variant="secondary">Recording</Badge>
-                      )}
-                    </Button>
-                  </li>
-                ))}
-              </ul>
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
               {state.hasMore && (
                 <div ref={nextPage} aria-hidden className="h-px" />
               )}

@@ -1,23 +1,24 @@
-mod backup;
-mod cleanup;
-pub use backup::MeetingBackup;
+//! Private capture-job spool. Completed meetings are saved by Core's Database module.
+mod analysis;
 mod document;
 mod markdown;
-pub use document::{export_text, parse_transcript_import, MAX_IMPORT_BYTES};
-pub use markdown::{agent_summary, agent_transcript, export_markdown, export_markdown_for_account};
-mod recordings;
 mod recovery;
 mod types;
-use anyhow::{ensure, Context, Result};
+
+pub use analysis::{ActionReview, AttachedAnalysis};
+pub use document::{export_text, parse_transcript_import, MAX_IMPORT_BYTES};
+pub use markdown::{agent_summary, agent_transcript, export_markdown, export_markdown_for_account};
 pub use recovery::repair_checkpointed_wav;
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use std::{
-    collections::HashMap,
-    fs::File,
-    path::{Path, PathBuf},
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
 pub use types::*;
+
+use anyhow::{ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::Read,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
 use uuid::Uuid;
 
 pub fn now_ms() -> Result<i64> {
@@ -28,117 +29,119 @@ pub fn now_ms() -> Result<i64> {
 }
 
 pub fn private_dir(path: &Path) -> Result<()> {
-    std::fs::create_dir_all(path)?;
+    fs::create_dir_all(path)?;
     ensure!(
-        !std::fs::symlink_metadata(path)?.file_type().is_symlink(),
-        "library directory cannot be a symlink"
+        !fs::symlink_metadata(path)?.file_type().is_symlink(),
+        "invalid meeting directory"
     );
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+        fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
     }
     Ok(())
 }
 
 pub struct RecordingFilesLock {
     _file: File,
-    account_dir: PathBuf,
     id: Uuid,
+    account_dir: PathBuf,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Pending {
+    meeting: Meeting,
+    automatic: bool,
+    lease: Option<Uuid>,
+    summary_retry_ms: i64,
+    published_revision: Option<i64>,
+    #[serde(default)]
+    publish_retry_ms: i64,
 }
 
 pub struct Store {
-    conn: Connection,
     account_dir: PathBuf,
-    recording_locks: HashMap<Uuid, File>,
 }
+
 impl Store {
     pub fn open(root: &Path, account: Uuid) -> Result<Self> {
+        private_dir(root)?;
         let account_dir = root.join(account.to_string());
         private_dir(&account_dir)?;
+        private_dir(&account_dir.join("jobs"))?;
         private_dir(&account_dir.join("recordings"))?;
-        let db = account_dir.join("meetings.sqlite3");
-        ensure!(!db.is_symlink(), "library database cannot be a symlink");
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(false);
+        Ok(Self { account_dir })
+    }
+
+    fn lock(&self, path: &Path) -> Result<File> {
+        ensure!(!path.is_symlink(), "invalid meeting lock");
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
         #[cfg(unix)]
         {
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(0o600);
         }
-        options.open(&db)?;
-        let mut conn = Connection::open(db)?;
-        conn.busy_timeout(Duration::from_secs(5))?;
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        ensure!(version <= 6, "meeting library requires a newer Vox version");
-        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;
-            CREATE TABLE IF NOT EXISTS meetings(id TEXT PRIMARY KEY, title TEXT NOT NULL, state TEXT NOT NULL,
-            revision INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', created_ms INTEGER NOT NULL,
-            updated_ms INTEGER NOT NULL, lease_token TEXT, lease_until INTEGER, mic_frames INTEGER NOT NULL DEFAULT 0,
-            system_frames INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0);
-            CREATE TABLE IF NOT EXISTS transcripts(meeting_id TEXT NOT NULL REFERENCES meetings(id), source TEXT NOT NULL,
-            input_json TEXT NOT NULL, saved_json TEXT NOT NULL, PRIMARY KEY(meeting_id,source));
-            CREATE TABLE IF NOT EXISTS meeting_auto_summaries(meeting_id TEXT PRIMARY KEY REFERENCES meetings(id),
-            next_attempt_ms INTEGER NOT NULL DEFAULT 0);
-")?;
-        if version < 6 {
-            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-            ensure!(version <= 6, "meeting library requires a newer Vox version");
-            if version < 2 {
-                tx.execute_batch("ALTER TABLE meetings ADD COLUMN audio_cleanup_pending INTEGER NOT NULL DEFAULT 0;
-                  ALTER TABLE meetings ADD COLUMN audio_deleted INTEGER NOT NULL DEFAULT 0;
-                  PRAGMA user_version=2;")?;
-            }
-            if version < 3 {
-                tx.execute_batch("CREATE TABLE IF NOT EXISTS meeting_analyses(meeting_id TEXT PRIMARY KEY REFERENCES meetings(id),input_hash TEXT NOT NULL,transcript_hash TEXT NOT NULL,response_json TEXT NOT NULL,created_ms INTEGER NOT NULL);
-                CREATE TABLE IF NOT EXISTS meeting_action_reviews(meeting_id TEXT NOT NULL REFERENCES meetings(id),action_key TEXT NOT NULL,state TEXT NOT NULL CHECK(state IN ('pending','saved','dismissed')),request_json TEXT,span_id TEXT,PRIMARY KEY(meeting_id,action_key)); PRAGMA user_version=3;")?;
-            }
-            if version < 4 {
-                tx.execute_batch(
-                    "
-                    CREATE TABLE IF NOT EXISTS meeting_file_updates(id TEXT PRIMARY KEY);
-                    INSERT OR IGNORE INTO meeting_file_updates SELECT id FROM meetings WHERE deleted=0;
-                    CREATE TRIGGER IF NOT EXISTS meeting_file_created AFTER INSERT ON meetings BEGIN
-                        INSERT OR IGNORE INTO meeting_file_updates VALUES (new.id);
-                    END;
-                    CREATE TRIGGER IF NOT EXISTS meeting_file_changed AFTER UPDATE OF revision ON meetings
-                    WHEN old.revision != new.revision BEGIN
-                        INSERT OR IGNORE INTO meeting_file_updates VALUES (new.id);
-                    END;
-                    PRAGMA user_version=4;",
-                )?;
-            }
-            if version < 5 {
-                tx.execute_batch("ALTER TABLE meetings ADD COLUMN auto_transcribe INTEGER NOT NULL DEFAULT 0;
-                    CREATE INDEX meetings_auto_transcribe ON meetings(created_ms,id)
-                    WHERE auto_transcribe=1 AND deleted=0 AND audio_deleted=0 AND state IN ('captured','partial');
-                    PRAGMA user_version=5;")?;
-            }
-            if version < 6 {
-                // NULL exempts existing meetings from automatic cloud backup.
-                tx.execute_batch(
-                    "ALTER TABLE meetings ADD COLUMN backup_revision INTEGER;
-                    PRAGMA user_version=6;",
-                )?;
-            }
-            tx.commit()?;
-        }
-        let store = Self {
-            conn,
-            account_dir,
-            recording_locks: HashMap::new(),
-        };
-        store.flush_meeting_files()?;
-        Ok(store)
+        Ok(options.open(path)?)
+    }
+
+    fn state_lock(&self) -> Result<File> {
+        let file = self.lock(&self.account_dir.join("jobs.lock"))?;
+        file.lock()?;
+        Ok(file)
+    }
+
+    fn job_path(&self, id: Uuid) -> PathBuf {
+        self.account_dir.join("jobs").join(format!("{id}.json"))
     }
 
     pub fn recording_path(&self, id: Uuid) -> PathBuf {
         self.account_dir.join("recordings").join(id.to_string())
     }
+
+    fn load(&self, id: Uuid) -> Result<Pending> {
+        let path = self.job_path(id);
+        ensure!(!path.is_symlink(), "invalid capture job");
+        Ok(serde_json::from_reader(File::open(path)?)?)
+    }
+
+    fn write(&self, job: &Pending) -> Result<()> {
+        let path = self.job_path(job.meeting.id);
+        let directory = self.account_dir.join("jobs");
+        let mut temp = tempfile::NamedTempFile::new_in(&directory)?;
+        serde_json::to_writer(&mut temp, job)?;
+        temp.as_file().sync_all()?;
+        temp.persist(path)?;
+        #[cfg(unix)]
+        File::open(directory)?.sync_all()?;
+        Ok(())
+    }
+
+    fn update(&self, id: Uuid, change: impl FnOnce(&mut Pending) -> Result<()>) -> Result<Meeting> {
+        let _guard = self.state_lock()?;
+        let mut job = self.load(id)?;
+        change(&mut job)?;
+        self.write(&job)?;
+        Ok(job.meeting)
+    }
+
+    fn ids(&self) -> Result<Vec<Uuid>> {
+        Ok(fs::read_dir(self.account_dir.join("jobs"))?
+            .filter_map(|entry| {
+                let entry = entry.ok()?;
+                let path = entry.path();
+                if path.extension()?.to_str()? != "json" || !entry.file_type().ok()?.is_file() {
+                    return None;
+                }
+                Uuid::parse_str(path.file_stem()?.to_str()?).ok()
+            })
+            .collect())
+    }
+
     pub fn create(&mut self, id: Uuid, title: &str, now: i64) -> Result<Meeting> {
         self.create_with_transcription(id, title, now, false)
     }
+
     pub fn create_with_transcription(
         &mut self,
         id: Uuid,
@@ -149,133 +152,202 @@ impl Store {
         let title = title.trim();
         ensure!(
             !title.is_empty() && title.chars().count() <= 200,
-            "meeting title must be 1–200 characters"
+            "invalid meeting title"
         );
-        let tx = self.conn.transaction()?;
-        tx.execute("INSERT INTO meetings(id,title,state,created_ms,updated_ms,auto_transcribe,backup_revision) VALUES(?1,?2,'prepared',?3,?3,?4,-1)", params![id.to_string(),title,now,automatic]).context("meeting already exists or was deleted")?;
-        if automatic {
-            tx.execute(
-                "INSERT INTO meeting_auto_summaries(meeting_id) VALUES(?1)",
-                [id.to_string()],
-            )?;
-        }
-        tx.commit()?;
-        self.flush_meeting_file(id)?;
-        self.get(id)
-    }
-    pub fn pending_auto_transcriptions(&self) -> Result<Vec<Uuid>> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id FROM meetings WHERE auto_transcribe=1 AND deleted=0 AND audio_deleted=0
-             AND state IN ('captured','partial') AND (mic_frames > 0 OR system_frames > 0) ORDER BY created_ms,id",
-        )?;
-        let ids = stmt.query_map([], |row| row.get::<_, String>(0))?;
-        ids.map(|id| Ok(Uuid::parse_str(&id?)?)).collect()
-    }
-    pub fn get(&self, id: Uuid) -> Result<Meeting> {
-        let tx = self.conn.unchecked_transaction()?;
-        let meeting = self.read_meeting(&tx, id)?;
-        tx.commit()?;
-        Ok(meeting)
-    }
-    fn read_meeting(&self, tx: &Connection, id: Uuid) -> Result<Meeting> {
-        let mut meeting = tx.query_row(
-            "SELECT id,title,state,revision,notes,created_ms,updated_ms,mic_frames,system_frames,
-                audio_cleanup_pending,audio_deleted,
-                (SELECT next_attempt_ms FROM meeting_auto_summaries WHERE meeting_id=meetings.id)
-             FROM meetings WHERE id=?1 AND deleted=0",
-            [id.to_string()],
-            |row| Ok((
-                row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, String>(2)?,
-                row.get::<_, i64>(3)?, row.get::<_, String>(4)?, row.get::<_, i64>(5)?,
-                row.get::<_, i64>(6)?, row.get::<_, u64>(7)?, row.get::<_, u64>(8)?,
-                row.get::<_, bool>(9)?, row.get::<_, bool>(10)?, row.get::<_, Option<i64>>(11)?,
-            )),
-        ).optional()?.map(|row| -> Result<Meeting> {
-            let auto_summary = row.11.map(|retry| match retry {
-                0 => "pending",
-                i64::MAX => "unavailable",
-                _ => "retrying",
-            }.to_owned());
-            Ok(Meeting {
-                id: Uuid::parse_str(&row.0)?,
-                title: row.1,
-                state: serde_json::from_value(serde_json::Value::String(row.2))?,
-                revision: row.3,
-                notes: row.4,
-                created_ms: row.5,
-                updated_ms: row.6,
-                mic_frames: row.7,
-                system_frames: row.8,
-                audio_cleanup_pending: row.9,
-                audio_available: !row.10 && self.recording_path(id).is_dir(),
-                auto_summary,
-                analysis: None,
-                action_reviews: vec![],
+        let _guard = self.state_lock()?;
+        ensure!(!self.job_path(id).exists(), "capture job exists");
+        let job = Pending {
+            meeting: Meeting {
+                id,
+                title: title.into(),
+                state: MeetingState::Prepared,
+                revision: 0,
+                notes: String::new(),
+                created_ms: now,
+                updated_ms: now,
+                mic_frames: 0,
+                system_frames: 0,
                 tracks: vec![],
+                analysis: None,
+                auto_summary: automatic.then(|| "pending".into()),
+                action_reviews: vec![],
+                audio_available: false,
+                audio_cleanup_pending: false,
                 cross_source_alignment_verified: false,
-            })
-        }).transpose()?.context("meeting not found")?;
-        let mut stmt = tx.prepare(
-            "SELECT source,saved_json FROM transcripts WHERE meeting_id=?1 ORDER BY source",
-        )?;
-        for row in stmt.query_map([id.to_string()], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })? {
-            let (source, segments) = row?;
-            meeting.tracks.push(Track {
-                source: serde_json::from_value(serde_json::Value::String(source))?,
-                segments: serde_json::from_str(&segments)?,
-            });
-        }
-        drop(stmt);
-        analysis::attach(tx, &mut meeting)?;
-        Ok(meeting)
+            },
+            automatic,
+            lease: None,
+            summary_retry_ms: 0,
+            published_revision: None,
+            publish_retry_ms: 0,
+        };
+        self.write(&job)?;
+        Ok(job.meeting)
     }
+
+    pub fn get(&self, id: Uuid) -> Result<Meeting> {
+        Ok(self.load(id)?.meeting)
+    }
+
     pub fn list(&self, offset: u32, limit: u32) -> Result<Vec<MeetingSummary>> {
-        ensure!(
-            (1..=100).contains(&limit) && offset <= 1_000_000,
-            "invalid page"
-        );
-        let mut stmt=self.conn.prepare("SELECT id,title,state,revision,created_ms,updated_ms,EXISTS(SELECT 1 FROM transcripts t WHERE t.meeting_id=m.id) FROM meetings m WHERE deleted=0 ORDER BY created_ms DESC,id DESC LIMIT ?1 OFFSET ?2")?;
-        let rows = stmt
-            .query_map(params![limit, offset], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, i64>(3)?,
-                    r.get::<_, i64>(4)?,
-                    r.get::<_, i64>(5)?,
-                    r.get::<_, bool>(6)?,
-                ))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        rows.into_iter()
-            .map(|r| {
-                Ok(MeetingSummary {
-                    id: Uuid::parse_str(&r.0)?,
-                    title: r.1,
-                    state: serde_json::from_value(serde_json::Value::String(r.2))?,
-                    revision: r.3,
-                    created_ms: r.4,
-                    updated_ms: r.5,
-                    has_transcript: r.6,
+        let mut meetings: Vec<_> = self
+            .ids()?
+            .into_iter()
+            .filter_map(|id| self.get(id).ok())
+            .collect();
+        meetings.sort_by_key(|meeting| std::cmp::Reverse((meeting.created_ms, meeting.id)));
+        Ok(meetings
+            .into_iter()
+            .skip(offset as usize)
+            .take(limit as usize)
+            .map(|meeting| meeting.listing())
+            .collect())
+    }
+
+    pub fn pending_auto_transcriptions(&self) -> Result<Vec<Uuid>> {
+        Ok(self
+            .ids()?
+            .into_iter()
+            .filter(|id| {
+                self.load(*id).is_ok_and(|job| {
+                    job.automatic
+                        && job.meeting.audio_available
+                        && !job.meeting.audio_cleanup_pending
+                        && matches!(
+                            job.meeting.state,
+                            MeetingState::Captured
+                                | MeetingState::Partial
+                                | MeetingState::Interrupted
+                        )
                 })
             })
-            .collect()
+            .collect())
     }
-    pub fn save_notes(
+
+    pub fn lock_recording_files(&self, id: Uuid) -> Result<RecordingFilesLock> {
+        let file = self.lock(
+            &self
+                .account_dir
+                .join("recordings")
+                .join(format!("{id}.lock")),
+        )?;
+        file.try_lock().context("recording or recovery is active")?;
+        Ok(RecordingFilesLock {
+            _file: file,
+            id,
+            account_dir: self.account_dir.clone(),
+        })
+    }
+
+    pub fn begin_recording(&mut self, id: Uuid, token: Uuid, now: i64) -> Result<()> {
+        self.update(id, |job| {
+            ensure!(
+                job.meeting.state == MeetingState::Prepared,
+                "capture job already started"
+            );
+            job.lease = Some(token);
+            job.meeting.state = MeetingState::Recording;
+            job.meeting.touch(now);
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    pub fn checkpoint(
         &mut self,
         id: Uuid,
-        expected: i64,
-        notes: &str,
+        token: Uuid,
+        mic: u64,
+        system: u64,
+        now: i64,
+    ) -> Result<()> {
+        self.update(id, |job| {
+            ensure!(job.lease == Some(token), "recording lease changed");
+            job.meeting.mic_frames = job.meeting.mic_frames.max(mic);
+            job.meeting.system_frames = job.meeting.system_frames.max(system);
+            job.meeting.audio_available |= mic > 0 || system > 0;
+            job.meeting.updated_ms = now;
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    pub fn finish_recording(
+        &mut self,
+        id: Uuid,
+        token: Uuid,
+        state: MeetingState,
         now: i64,
     ) -> Result<Meeting> {
-        ensure!(notes.len() <= 256_000, "notes too large");
-        ensure!(self.conn.execute("UPDATE meetings SET notes=?1,revision=revision+1,updated_ms=?2 WHERE id=?3 AND revision=?4 AND deleted=0",params![notes,now,id.to_string(),expected])? == 1,"meeting changed; reload before editing");
-        self.flush_meeting_file(id)?;
-        self.get(id)
+        self.update(id, |job| {
+            ensure!(job.lease == Some(token), "recording lease changed");
+            job.lease = None;
+            job.meeting.state = state;
+            job.meeting.touch(now);
+            Ok(())
+        })
     }
+
+    pub fn recover_interrupted(&self, now: i64) -> Result<Vec<RecoveryReport>> {
+        let mut reports = vec![];
+        for id in self.ids()? {
+            let Ok(_lock) = self.lock_recording_files(id) else {
+                continue;
+            };
+            let meeting = self.get(id)?;
+            if meeting.state != MeetingState::Recording {
+                continue;
+            }
+            let path = self.recording_path(id);
+            let tracks: Vec<_> = [Source::Mic, Source::System]
+                .into_iter()
+                .map(|source| {
+                    let path = path.join(format!("{}.wav", source.as_str()));
+                    let result = path.exists().then(|| repair_checkpointed_wav(&path));
+                    match result {
+                        Some(Ok(frames)) => RecoveredTrack {
+                            source,
+                            recovered_frames: Some(frames),
+                            error: None,
+                        },
+                        Some(Err(error)) => RecoveredTrack {
+                            source,
+                            recovered_frames: None,
+                            error: Some(error.to_string()),
+                        },
+                        None => RecoveredTrack {
+                            source,
+                            recovered_frames: None,
+                            error: None,
+                        },
+                    }
+                })
+                .collect();
+            self.update(id, |job| {
+                for track in &tracks {
+                    if let Some(frames) = track.recovered_frames {
+                        match track.source {
+                            Source::Mic => job.meeting.mic_frames = frames,
+                            Source::System => job.meeting.system_frames = frames,
+                        }
+                    }
+                }
+                job.lease = None;
+                job.meeting.state = MeetingState::Interrupted;
+                job.meeting.audio_available =
+                    job.meeting.mic_frames > 0 || job.meeting.system_frames > 0;
+                job.meeting.touch(now);
+                Ok(())
+            })?;
+            reports.push(RecoveryReport {
+                id,
+                tracks,
+                recording_resumed: false,
+            });
+        }
+        Ok(reports)
+    }
+
     pub fn save_processed_transcript(
         &mut self,
         id: Uuid,
@@ -284,8 +356,11 @@ impl Store {
         input: &[Segment],
         now: i64,
     ) -> Result<i64> {
-        self.save_transcript_inner(id, expected, source, input, now, true)
+        Ok(self
+            .save_transcript(id, expected, source, input, now)?
+            .revision)
     }
+
     pub fn save_transcript(
         &mut self,
         id: Uuid,
@@ -294,116 +369,236 @@ impl Store {
         input: &[Segment],
         now: i64,
     ) -> Result<Meeting> {
-        self.save_transcript_inner(id, expected, source, input, now, false)?;
-        self.get(id)
+        let input = validate_segments(input)?;
+        self.update(id, |job| {
+            let meeting = &mut job.meeting;
+            ensure!(
+                meeting.revision == expected && meeting.state != MeetingState::Recording,
+                "capture job changed"
+            );
+            let segments = input
+                .into_iter()
+                .enumerate()
+                .map(|(i, segment)| SavedSegment {
+                    id: format!("{id}:{}:{}:{i}", source.as_str(), expected + 1),
+                    start_ms: segment.start_ms,
+                    end_ms: segment.end_ms,
+                    text: segment.text,
+                })
+                .collect();
+            meeting.tracks.retain(|track| track.source != source);
+            meeting.tracks.push(Track { source, segments });
+            if let Some(analysis) = meeting.analysis.as_mut() {
+                analysis.stale = true;
+            }
+            if meeting.state == MeetingState::Prepared {
+                meeting.state = MeetingState::TranscriptReady;
+            }
+            meeting.touch(now);
+            Ok(())
+        })
     }
-    fn save_transcript_inner(
+
+    pub fn queue_audio_cleanup(
         &mut self,
         id: Uuid,
         expected: i64,
-        source: Source,
-        input: &[Segment],
+        lock: &RecordingFilesLock,
         now: i64,
-        strict: bool,
-    ) -> Result<i64> {
-        let input = validate_segments(input)?;
-        let json = serde_json::to_string(&input)?;
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if strict {
-            let revision: Option<i64> = tx
-                .query_row(
-                    "SELECT revision FROM meetings WHERE id=?1 AND deleted=0",
-                    [id.to_string()],
-                    |r| r.get(0),
-                )
-                .optional()?;
+    ) -> Result<()> {
+        ensure!(
+            lock.id == id && lock.account_dir == self.account_dir,
+            "capture lock mismatch"
+        );
+        self.update(id, |job| {
+            let meeting = &mut job.meeting;
             ensure!(
-                revision == Some(expected),
-                "Meeting changed; audio retained for retry"
+                meeting.revision == expected && meeting.state != MeetingState::Recording,
+                "capture job changed"
             );
-        }
-        let old: Option<String> = tx.query_row("SELECT input_json FROM transcripts t JOIN meetings m ON m.id=t.meeting_id WHERE t.meeting_id=?1 AND source=?2 AND m.deleted=0",params![id.to_string(),source.as_str()],|r| r.get(0)).optional()?;
-        if old.as_deref() == Some(&json) {
-            tx.commit()?;
-            return Ok(expected);
-        }
-        ensure!(tx.execute("UPDATE meetings SET revision=revision+1,updated_ms=?1,state=CASE WHEN state='prepared' THEN 'transcript_ready' ELSE state END WHERE id=?2 AND revision=?3 AND deleted=0 AND state!='recording'",params![now,id.to_string(),expected])? == 1, "meeting changed or recording is active");
-        let segments: Vec<SavedSegment> = input
-            .into_iter()
-            .enumerate()
-            .map(|(i, s)| SavedSegment {
-                id: format!("{id}:{}:{}:{i}", source.as_str(), expected + 1),
-                start_ms: s.start_ms,
-                end_ms: s.end_ms,
-                text: s.text,
-            })
-            .collect();
-        tx.execute("INSERT INTO transcripts(meeting_id,source,input_json,saved_json) VALUES(?1,?2,?3,?4) ON CONFLICT(meeting_id,source) DO UPDATE SET input_json=excluded.input_json,saved_json=excluded.saved_json",params![id.to_string(),source.as_str(),json,serde_json::to_string(&segments)?])?;
-        tx.commit()?;
-        self.flush_meeting_file(id)?;
-        Ok(expected + 1)
-    }
-    pub fn delete(&mut self, id: Uuid, expected: i64, now: i64) -> Result<()> {
-        let path = self.recording_path(id);
-        let lock = self.capture_lock(id)?;
-        lock.try_lock().context("recording or recovery is active")?;
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        ensure!(tx.execute("UPDATE meetings SET deleted=1,title='',notes='',updated_ms=?1,revision=revision+1 WHERE id=?2 AND revision=?3 AND state!='recording' AND deleted=0",params![now,id.to_string(),expected])? == 1,"meeting changed or recording is active");
-        if path.exists() {
-            std::fs::remove_dir_all(path)?;
-        }
-        tx.execute(
-            "DELETE FROM meeting_analyses WHERE meeting_id=?1",
-            [id.to_string()],
-        )?;
-        tx.execute(
-            "DELETE FROM meeting_action_reviews WHERE meeting_id=?1",
-            [id.to_string()],
-        )?;
-        tx.execute(
-            "DELETE FROM transcripts WHERE meeting_id=?1",
-            [id.to_string()],
-        )?;
-        tx.commit()?;
-        self.flush_meeting_file(id)?;
+            let path = self.recording_path(id);
+            ensure!(!path.is_symlink(), "invalid recording directory");
+            for (source, frames) in [
+                (Source::Mic, meeting.mic_frames),
+                (Source::System, meeting.system_frames),
+            ] {
+                let path = path.join(format!("{}.wav", source.as_str()));
+                let actual = match fs::symlink_metadata(&path) {
+                    Ok(_) => verified_frames(&path)?,
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound && frames == 0 => 0,
+                    Err(error) => return Err(error.into()),
+                };
+                ensure!(
+                    actual == frames,
+                    "recover uncheckpointed audio before cleanup"
+                );
+                ensure!(
+                    frames == 0 || meeting.tracks.iter().any(|track| track.source == source),
+                    "save both captured tracks before cleanup"
+                );
+            }
+            meeting.audio_cleanup_pending = true;
+            meeting.touch(now);
+            Ok(())
+        })?;
         Ok(())
     }
-    /// Hold while reading local audio so deletion/recovery cannot mutate it.
-    pub fn lock_recording_files(&self, id: Uuid) -> Result<RecordingFilesLock> {
-        let lock = self.capture_lock(id)?;
-        lock.try_lock().context("recording or recovery is active")?;
-        Ok(RecordingFilesLock {
-            _file: lock,
-            account_dir: self.account_dir.clone(),
-            id,
+
+    pub fn cleanup_audio(&mut self, id: Uuid, now: i64) -> Result<Meeting> {
+        let _lock = self.lock_recording_files(id)?;
+        if !self.get(id)?.audio_cleanup_pending {
+            return self.get(id);
+        }
+        match fs::remove_dir_all(self.recording_path(id)) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        self.update(id, |job| {
+            job.meeting.audio_available = false;
+            job.meeting.audio_cleanup_pending = false;
+            job.meeting.touch(now);
+            Ok(())
         })
     }
-    fn capture_lock(&self, id: Uuid) -> Result<File> {
-        open_lock(&self.account_dir, id)
+
+    pub fn cleanup_pending_audio(&mut self, now: i64) -> Result<Vec<Uuid>> {
+        Ok(self
+            .ids()?
+            .into_iter()
+            .filter(|id| {
+                self.get(*id)
+                    .is_ok_and(|meeting| meeting.audio_cleanup_pending)
+                    && self.cleanup_audio(*id, now).is_ok()
+            })
+            .collect())
+    }
+
+    pub fn next_publish(&self) -> Result<Option<Meeting>> {
+        let now = now_ms()?;
+        Ok(self
+            .ids()?
+            .into_iter()
+            .filter_map(|id| {
+                let job = self.load(id).ok()?;
+                let meeting = job.meeting;
+                (!meeting.audio_available
+                    && !meeting.audio_cleanup_pending
+                    && !meeting.tracks.is_empty()
+                    && job.publish_retry_ms <= now
+                    && job.published_revision != Some(meeting.revision))
+                .then_some(meeting)
+            })
+            .min_by_key(|meeting| (meeting.created_ms, meeting.id)))
+    }
+
+    pub fn defer_publish(&self, id: Uuid, revision: i64, until: i64) -> Result<()> {
+        self.update(id, |job| {
+            if job.meeting.revision == revision {
+                job.publish_retry_ms = until;
+            }
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    /// Release only the acknowledged snapshot. Keep pending summaries and newer revisions.
+    pub fn finish_publish(&self, id: Uuid, revision: i64) -> Result<()> {
+        let _guard = self.state_lock()?;
+        let mut job = self.load(id)?;
+        if job.meeting.revision == revision
+            && (!job.automatic
+                || job.meeting.analysis.is_some()
+                || job.meeting.auto_summary.as_deref() == Some("unavailable")
+                || !job
+                    .meeting
+                    .tracks
+                    .iter()
+                    .any(|track| !track.segments.is_empty()))
+        {
+            fs::remove_file(self.job_path(id))?;
+        } else {
+            job.published_revision = Some(revision);
+            self.write(&job)?;
+        }
+        Ok(())
     }
 }
 
-fn open_lock(account: &Path, id: Uuid) -> Result<File> {
-    let path = account.join("recordings").join(format!("{id}.lock"));
-    ensure!(!path.is_symlink(), "capture lock cannot be a symlink");
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true).write(true).create(true).truncate(false);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    Ok(options.open(path)?)
+fn verified_frames(path: &Path) -> Result<u64> {
+    let meta = std::fs::symlink_metadata(path)?;
+    ensure!(
+        meta.is_file() && !meta.file_type().is_symlink(),
+        "Audio must be a regular file"
+    );
+    let mut file = File::open(path)?;
+    let mut header = [0u8; 44];
+    file.read_exact(&mut header)?;
+    let bytes = u32::from_le_bytes(header[40..44].try_into()?) as u64;
+    ensure!(
+        &header[..4] == b"RIFF"
+            && &header[8..16] == b"WAVEfmt "
+            && u32::from_le_bytes(header[16..20].try_into()?) == 16
+            && u16::from_le_bytes(header[20..22].try_into()?) == 1
+            && u16::from_le_bytes(header[22..24].try_into()?) == 1
+            && u32::from_le_bytes(header[24..28].try_into()?) == 16000
+            && u16::from_le_bytes(header[34..36].try_into()?) == 16
+            && &header[36..40] == b"data"
+            && bytes.is_multiple_of(2)
+            && meta.len() == 44 + bytes
+            && u32::from_le_bytes(header[4..8].try_into()?) as u64 == 36 + bytes
+            && bytes <= 230_400_000,
+        "Recover interrupted audio before cleanup; audio has uncheckpointed or unsupported data"
+    );
+    Ok(bytes / 2)
 }
 
-mod analysis;
 #[cfg(test)]
-mod cleanup_tests;
-#[cfg(test)]
-mod tests;
+mod tests {
+    use super::*;
 
-pub use analysis::{ActionReview, AttachedAnalysis};
+    #[test]
+    fn acknowledged_capture_is_removed_without_erasing_a_newer_revision() {
+        let temp = tempfile::tempdir().unwrap();
+        let owner = Uuid::new_v4();
+        let id = Uuid::new_v4();
+        let mut store = Store::open(temp.path(), owner).unwrap();
+        store.create(id, "Sample", 1).unwrap();
+        let first = store
+            .save_transcript(
+                id,
+                0,
+                Source::Mic,
+                &[Segment {
+                    start_ms: 0,
+                    end_ms: 1,
+                    text: "First".into(),
+                }],
+                2,
+            )
+            .unwrap();
+        let second = store
+            .save_transcript(
+                id,
+                first.revision,
+                Source::Mic,
+                &[Segment {
+                    start_ms: 0,
+                    end_ms: 1,
+                    text: "Second".into(),
+                }],
+                3,
+            )
+            .unwrap();
+        store.finish_publish(id, first.revision).unwrap();
+        drop(store);
+        let store = Store::open(temp.path(), owner).unwrap();
+        assert_eq!(
+            store.next_publish().unwrap().unwrap().revision,
+            second.revision
+        );
+        store.finish_publish(id, second.revision).unwrap();
+        assert!(store.get(id).is_err());
+        assert!(store.next_publish().unwrap().is_none());
+    }
+}

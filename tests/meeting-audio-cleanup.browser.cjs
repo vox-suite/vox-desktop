@@ -20,7 +20,6 @@ const assert = require("node:assert/strict");
       );
       m.audio_cleanup_pending = true;
       m.audio_available = false;
-      window.meetingFixture.failCleanup = true;
       window.recordingFixture.ready = false;
     });
     await page.getByRole("button", { name: /Product planning/ }).click();

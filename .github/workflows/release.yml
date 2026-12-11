@@ -15,6 +15,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Check the module storage boundary
+        run: python3 scripts/check-module-boundary.py
+
       - name: Set version
         run: |
           BASE=$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")

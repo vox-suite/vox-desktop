@@ -36,6 +36,7 @@ pub fn record_existing_observed(
     started: impl FnOnce(),
 ) -> Result<Meeting> {
     let mut store = Store::open(root, owner)?;
+    let _capture_lock = store.lock_recording_files(id)?;
     let token = Uuid::new_v4();
     let mut command = Command::new(std::env::current_exe()?);
     store.begin_recording(id, token, now_ms()?)?;

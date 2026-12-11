@@ -72,7 +72,7 @@ pub(crate) fn root(app: &AppHandle) -> Result<PathBuf, String> {
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?
-        .join("meeting-library"))
+        .join("meeting-capture"))
 }
 fn finish(app: &AppHandle, id: Uuid, phase: &str, error: Option<String>) {
     if let Ok(mut job) = app.state::<RecordingState>().0.lock() {

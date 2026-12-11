@@ -1,9 +1,8 @@
-//! Local-only meeting text library. Account identity comes from AuthManager,
-//! never from a renderer-supplied owner/path. No network/audio-upload client.
+//! Meetings workspace reads durable records through Core and shows pending local capture jobs.
 use crate::auth::AuthManager;
 use tauri::{AppHandle, Manager, State};
 use uuid::Uuid;
-use vox_meeting_store::{now_ms, Meeting, MeetingSummary, Segment, Source, Store};
+use vox_meeting_store::{now_ms, Meeting, MeetingSummary, Store};
 
 pub(crate) async fn access<T: Send + 'static>(
     app: AppHandle,
@@ -38,7 +37,7 @@ async fn access_bound<T: Send + 'static>(
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?
-        .join("meeting-library");
+        .join("meeting-capture");
     let value = tauri::async_runtime::spawn_blocking(move || {
         let mut store = Store::open(&root, account)?;
         action(&mut store)
@@ -52,6 +51,57 @@ async fn access_bound<T: Send + 'static>(
     Ok(value)
 }
 
+pub(crate) async fn request(
+    auth: &AuthManager,
+    owner: &str,
+    method: reqwest::Method,
+    suffix: &str,
+    query: &[(String, String)],
+    body: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let token = auth.connector_access_token_for(Some(owner)).await?;
+    let output = crate::sync_client::connector_request_with_token(
+        auth,
+        &token,
+        method,
+        &format!("/v1/connector-accounts/meetings{suffix}"),
+        query,
+        body,
+        std::time::Duration::from_secs(40),
+    )
+    .await?;
+    if !auth
+        .current_session()
+        .is_some_and(|session| session.user_id == owner)
+    {
+        return Err("Account changed; reopen the meeting".into());
+    }
+    Ok(output)
+}
+
+async fn get_meeting(
+    app: AppHandle,
+    auth: &AuthManager,
+    owner: String,
+    id: Uuid,
+) -> Result<Meeting, String> {
+    if let Ok(pending) =
+        access_for_owner(app, auth, owner.clone(), move |store| store.get(id)).await
+    {
+        return Ok(pending);
+    }
+    let value = request(
+        auth,
+        &owner,
+        reqwest::Method::GET,
+        &format!("/records/{id}"),
+        &[],
+        None,
+    )
+    .await?;
+    serde_json::from_value(value).map_err(|_| "Invalid meeting record".into())
+}
+
 #[tauri::command]
 pub async fn meeting_list(
     app: AppHandle,
@@ -59,108 +109,51 @@ pub async fn meeting_list(
     offset: u32,
     limit: u32,
 ) -> Result<Vec<MeetingSummary>, String> {
-    let handle = app.clone();
-    access(app, &auth, move |s| {
-        for id in s.cleanup_pending_audio(now_ms()?)? {
-            crate::meeting_recording::audio_cleanup_completed(&handle, id);
+    let owner = auth.current_session().ok_or("Sign in first")?.user_id;
+    let limit = limit.clamp(1, 100);
+    let value = request(
+        &auth,
+        &owner,
+        reqwest::Method::GET,
+        "/records",
+        &[
+            ("offset".into(), offset.to_string()),
+            ("limit".into(), limit.to_string()),
+        ],
+        None,
+    )
+    .await;
+    match value {
+        Ok(value) => serde_json::from_value(value).map_err(|_| "Invalid meeting list".into()),
+        Err(error) if offset == 0 => {
+            let pending =
+                access_for_owner(app, &auth, owner, move |store| store.list(0, limit)).await?;
+            if pending.is_empty() {
+                return Err(error);
+            }
+            Ok(pending)
         }
-        s.list(offset, limit)
-    })
-    .await
+        Err(error) => Err(error),
+    }
 }
+
 #[tauri::command]
 pub async fn meeting_get(
     app: AppHandle,
     auth: State<'_, AuthManager>,
     id: Uuid,
 ) -> Result<Meeting, String> {
-    access(app, &auth, move |s| s.get(id)).await
+    let owner = auth.current_session().ok_or("Sign in first")?.user_id;
+    get_meeting(app, &auth, owner, id).await
 }
-#[tauri::command]
-pub async fn meeting_create(
-    app: AppHandle,
-    auth: State<'_, AuthManager>,
-    title: String,
-) -> Result<Meeting, String> {
-    access(app, &auth, move |s| {
-        s.create(Uuid::new_v4(), &title, now_ms()?)
-    })
-    .await
-}
-#[tauri::command]
-pub async fn meeting_save_transcript(
-    app: AppHandle,
-    auth: State<'_, AuthManager>,
-    id: Uuid,
-    expected_revision: i64,
-    source: Source,
-    segments: Vec<Segment>,
-) -> Result<Meeting, String> {
-    access(app, &auth, move |s| {
-        s.save_transcript(id, expected_revision, source, &segments, now_ms()?)
-    })
-    .await
-}
-#[tauri::command]
-pub async fn meeting_save_notes(
-    app: AppHandle,
-    auth: State<'_, AuthManager>,
-    id: Uuid,
-    expected_revision: i64,
-    notes: String,
-) -> Result<Meeting, String> {
-    access(app, &auth, move |s| {
-        s.save_notes(id, expected_revision, &notes, now_ms()?)
-    })
-    .await
-}
-#[tauri::command]
-pub async fn meeting_delete(
-    app: AppHandle,
-    auth: State<'_, AuthManager>,
-    id: Uuid,
-    expected_revision: i64,
-) -> Result<(), String> {
-    access(app, &auth, move |s| {
-        s.delete(id, expected_revision, now_ms()?)
-    })
-    .await
-}
+
 #[tauri::command]
 pub async fn meeting_recover_interrupted(
     app: AppHandle,
     auth: State<'_, AuthManager>,
 ) -> Result<Vec<vox_meeting_store::RecoveryReport>, String> {
-    access(app, &auth, move |s| s.recover_interrupted(now_ms()?)).await
-}
-
-#[tauri::command]
-pub async fn meeting_import_transcript(
-    app: AppHandle,
-    auth: State<'_, AuthManager>,
-    id: Uuid,
-    expected_revision: i64,
-) -> Result<Option<Meeting>, String> {
-    let owner = auth.current_session().ok_or("Sign in first")?.user_id;
-    let file = rfd::AsyncFileDialog::new()
-        .set_title("Import a Vox transcript")
-        .add_filter("Vox transcript", &["json"])
-        .pick_file()
-        .await;
-    let Some(file) = file else { return Ok(None) };
-    if auth.current_session().as_ref().map(|s| s.user_id.as_str()) != Some(owner.as_str()) {
-        return Err("Account changed; import cancelled".into());
-    }
     access(app, &auth, move |store| {
-        use std::io::Read;
-        let mut bytes = Vec::new();
-        std::fs::File::open(file.path())?
-            .take(vox_meeting_store::MAX_IMPORT_BYTES + 1)
-            .read_to_end(&mut bytes)?;
-        let (source, segments) = vox_meeting_store::parse_transcript_import(&bytes)?;
-        store
-            .save_transcript(id, expected_revision, source, &segments, now_ms()?)
-            .map(Some)
+        store.recover_interrupted(now_ms()?)
     })
     .await
 }
@@ -173,7 +166,7 @@ pub async fn meeting_export_text(
 ) -> Result<bool, String> {
     let session = auth.current_session().ok_or("Sign in first")?;
     let owner = session.user_id;
-    let saved = access_for_owner(app, &auth, owner.clone(), move |store| store.get(id)).await?;
+    let saved = get_meeting(app, &auth, owner.clone(), id).await?;
     let file = rfd::AsyncFileDialog::new()
         .set_title("Export meeting")
         .set_file_name(format!("meeting-{id}.md"))

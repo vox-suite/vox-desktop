@@ -7,22 +7,12 @@ const sessions = new Map<string, MeetingLibrary>();
 function port(): MeetingsPort {
   const service = platform().meetings;
   if (!service)
-    throw new Error("Meeting notes are available in the Vox desktop app.");
+    throw new Error("Meetings are available in the Vox desktop app.");
   return service;
 }
 const local: MeetingsPort = {
   list: async (o, l) => port().list(o, l),
   get: async (id) => port().get(id),
-  create: async (title) => port().create(title),
-  saveNotes: async (id, rev, text) => port().saveNotes(id, rev, text),
-  remove: async (id, rev) => port().remove(id, rev),
-  recover: async () => port().recover(),
-  cleanupAudio: async (id) => port().cleanupAudio(id),
-  analyze: async (id, names, timezone, force) =>
-    port().analyze(id, names, timezone, force),
-  promoteAction: async (id, key) => port().promoteAction(id, key),
-  dismissAction: async (id, key) => port().dismissAction(id, key),
-  importTranscript: async (id, rev) => port().importTranscript(id, rev),
   exportText: async (id) => port().exportText(id),
 };
 export function meetingLibrary(accountId: string) {
@@ -38,10 +28,6 @@ export function clearMeetingLibraries() {
   sessions.clear();
 }
 registerCacheReset(clearMeetingLibraries);
-
-export function hasUnsavedMeetingNotes(accountId: string) {
-  return sessions.get(accountId)?.hasDrafts() ?? false;
-}
 
 const recordings = new Map<string, RecordingSession>();
 export function meetingRecording(accountId: string) {

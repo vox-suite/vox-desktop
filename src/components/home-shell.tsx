@@ -1,23 +1,7 @@
 import { MeetingRecordingUpdates } from "@/components/meetings/recording-controls";
-import { hasUnsavedMeetingNotes } from "@/features/meetings/api";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
 import { DesktopActionOverlay } from "@/components/shell/desktop-action-overlay";
 import { TerminalPanel } from "@/components/shell/terminal-panel";
-import {
-  lazy,
-  Suspense,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { lazy, Suspense, type CSSProperties, type ReactNode } from "react";
 import {
   PageContainer,
   PageHeader,
@@ -89,12 +73,6 @@ export function HomeShell({
   const activeTab = isShellTabAvailable(requestedTab, showWorkspaceFeatures)
     ? requestedTab
     : "agent";
-  const [signOutConfirm, setSignOutConfirm] = useState(false);
-  const requestSignOut = () => {
-    if (hasUnsavedMeetingNotes(accountId ?? accountLabel))
-      setSignOutConfirm(true);
-    else onSignOut();
-  };
   const { mapNode, mapReady, mapError } = useMissionMap({
     callActive: isActive,
     voxSpeaking,
@@ -142,7 +120,7 @@ export function HomeShell({
         avatarUrl={avatarUrl}
         usesSupabase={usesSupabase}
         showMeetingRecording={showWorkspaceFeatures}
-        onSignOut={requestSignOut}
+        onSignOut={onSignOut}
       />
     );
   } else if (activeTab === "updates") {
@@ -155,7 +133,10 @@ export function HomeShell({
             aria-busy="true"
             className="vox-connections-panel items-center justify-center bg-surface"
           >
-            <PageLoading accent="coral" label={`Loading ${connectionsTitle}…`} />
+            <PageLoading
+              accent="coral"
+              label={`Loading ${connectionsTitle}…`}
+            />
           </PageContainer>
         }
       >
@@ -188,7 +169,7 @@ export function HomeShell({
           accountLabel={accountLabel}
           userName={userName}
           avatarUrl={avatarUrl}
-          onSignOut={requestSignOut}
+          onSignOut={onSignOut}
           voice={{
             isActive,
             speaking: voxSpeaking,
@@ -235,31 +216,6 @@ export function HomeShell({
           ) : null}
         </SidebarInset>
       </SidebarProvider>
-      <Dialog open={signOutConfirm} onOpenChange={setSignOutConfirm}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Sign out with unsaved notes?</DialogTitle>
-            <DialogDescription>
-              Your unsaved meeting drafts will be discarded. Saved notes stay on
-              this computer.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setSignOutConfirm(false)}>
-              Keep editing
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                setSignOutConfirm(false);
-                onSignOut();
-              }}
-            >
-              Sign out and discard drafts
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

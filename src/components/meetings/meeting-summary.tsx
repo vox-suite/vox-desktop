@@ -12,9 +12,11 @@ const sections = [
 function SummaryList({
   items,
   evidence,
+  lead = false,
 }: {
   items: CitedText[];
   evidence: Map<string, string>;
+  lead?: boolean;
 }) {
   return (
     <ul className="divide-y divide-border">
@@ -26,11 +28,17 @@ function SummaryList({
         ];
         return (
           <li key={index} className="space-y-1 py-2.5 first:pt-0 last:pb-0">
-            <p className="select-text wrap-break-word whitespace-pre-wrap text-sm leading-relaxed">
+            <p
+              className={
+                lead
+                  ? "select-text wrap-break-word whitespace-pre-wrap text-base leading-relaxed"
+                  : "select-text wrap-break-word whitespace-pre-wrap text-sm leading-relaxed"
+              }
+            >
               {item.text}
             </p>
             {references.length > 0 && (
-              <p className="text-xs text-muted-foreground">
+              <p className="font-mono text-xs leading-relaxed text-muted-foreground">
                 {references.join(" · ")}
               </p>
             )}
@@ -136,20 +144,33 @@ export function MeetingSummary({
     });
   }
 
+  const followUps = personal.get("What you own")!;
   const blocks = [
-    ...sections.map((section) => [section, personal.get(section)!] as const),
+    ...sections
+      .slice(1)
+      .map((section) => [section, personal.get(section)!] as const),
     ["Decisions that affect you", content.decisions] as const,
     ["What’s still open", content.open_questions] as const,
   ];
   return (
     <div className="space-y-5">
       {takeaway.length > 0 && (
-        <Card>
+        <Card className="bg-surface px-1 py-5">
           <CardHeader>
             <CardTitle>The takeaway</CardTitle>
           </CardHeader>
           <CardContent>
-            <SummaryList items={takeaway} evidence={evidence} />
+            <SummaryList items={takeaway} evidence={evidence} lead />
+          </CardContent>
+        </Card>
+      )}
+      {followUps.length > 0 && (
+        <Card className="px-1">
+          <CardHeader>
+            <CardTitle>What you own</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <SummaryList items={followUps} evidence={evidence} />
           </CardContent>
         </Card>
       )}
@@ -158,18 +179,20 @@ export function MeetingSummary({
           items.length > 0 && (
             <section
               key={title}
-              className="space-y-2 border-t border-border pt-4"
+              className="space-y-2.5 border-t border-border px-1 pt-4"
             >
               <h3 className="text-sm font-semibold">{title}</h3>
               <SummaryList items={items} evidence={evidence} />
             </section>
           ),
       )}
-      {!takeaway.length && blocks.every(([, items]) => !items.length) && (
-        <p className="text-sm text-muted-foreground">
-          The transcript does not establish a personal takeaway or follow-up.
-        </p>
-      )}
+      {!takeaway.length &&
+        !followUps.length &&
+        blocks.every(([, items]) => !items.length) && (
+          <p className="text-sm text-muted-foreground">
+            The transcript does not establish a personal takeaway or follow-up.
+          </p>
+        )}
     </div>
   );
 }

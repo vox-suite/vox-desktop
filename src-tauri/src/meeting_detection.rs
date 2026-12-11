@@ -258,14 +258,12 @@ pub(crate) async fn supervise(app: AppHandle) {
             };
             let ids = tauri::async_runtime::spawn_blocking(move || {
                 // Avoid creating a library just for detection.
-                if !root
-                    .join(owner.to_string())
-                    .join("meetings.sqlite3")
-                    .is_file()
-                {
+                if !root.join(owner.to_string()).join("jobs").is_dir() {
                     return Ok(vec![]);
                 }
-                Store::open(&root, owner)?.pending_auto_transcriptions()
+                let store = Store::open(&root, owner)?;
+                store.recover_interrupted(vox_meeting_store::now_ms()?)?;
+                store.pending_auto_transcriptions()
             })
             .await;
             if let Ok(Ok(ids)) = ids {

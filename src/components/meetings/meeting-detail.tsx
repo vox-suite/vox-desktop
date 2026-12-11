@@ -27,9 +27,9 @@ export function MeetingDetail({
   );
   return (
     <Tabs defaultValue="summary" className="flex min-h-0 flex-1 flex-col gap-0">
-      <header className="shrink-0 border-b border-border">
-        <div className="meeting-reading-column pt-5 sm:pt-6">
-          <div className="flex items-start gap-3">
+      <header className="meeting-document-header shrink-0 border-b border-border">
+        <div className="meeting-reading-column pt-6 sm:pt-8">
+          <div className="flex items-start gap-3 sm:gap-4">
             <Button
               className="meeting-back"
               variant="ghost"
@@ -40,11 +40,11 @@ export function MeetingDetail({
               <ArrowLeft aria-hidden />
             </Button>
             <div className="min-w-0 flex-1">
-              <h2 className="text-xl font-semibold wrap-break-word tracking-tight sm:text-2xl">
+              <h2 className="text-2xl font-semibold wrap-break-word tracking-tight sm:text-3xl">
                 {meeting.title}
               </h2>
               <time
-                className="mt-1 block text-sm text-muted-foreground"
+                className="mt-2 block font-mono text-xs text-muted-foreground"
                 dateTime={new Date(meeting.created_ms).toISOString()}
               >
                 {new Date(meeting.created_ms).toLocaleString(undefined, {
@@ -80,7 +80,7 @@ export function MeetingDetail({
           <TabsList
             variant="line"
             aria-label="Meeting content"
-            className="mt-4 mb-1 gap-3"
+            className="mt-5 mb-1 gap-4 sm:mt-6"
           >
             <TabsTrigger value="summary" className="px-2">
               Summary
@@ -92,7 +92,7 @@ export function MeetingDetail({
         </div>
       </header>
       <TabsContent value="summary" className="meeting-tab-body">
-        <div className="meeting-reading-column py-5 sm:py-6">
+        <div className="meeting-reading-column py-6 sm:py-8">
           <MeetingSummary
             meeting={meeting}
             timezone={timezone}
@@ -101,7 +101,7 @@ export function MeetingDetail({
         </div>
       </TabsContent>
       <TabsContent value="transcript" className="meeting-tab-body">
-        <div className="meeting-reading-column py-5 sm:py-6">
+        <div className="meeting-reading-column py-6 sm:py-8">
           <MeetingTranscript meeting={meeting} myName={myName} />
         </div>
       </TabsContent>

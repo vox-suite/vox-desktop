@@ -11,7 +11,7 @@ mod device_link;
 mod live_link;
 mod local_voice;
 mod meeting_analysis;
-mod meeting_backup;
+mod meeting_sync;
 mod meeting_detection;
 #[cfg(target_os = "macos")]
 mod meeting_notifications;
@@ -139,14 +139,13 @@ pub fn run() {
                 tauri::async_runtime::spawn(device_link::run_supervisor(app.handle().clone()));
             }
             tauri::async_runtime::spawn(live_link::run_supervisor(app.handle().clone()));
-            tauri::async_runtime::spawn(meeting_backup::supervise(app.handle().clone()));
+            tauri::async_runtime::spawn(meeting_sync::supervise(app.handle().clone()));
             tauri::async_runtime::spawn(meeting_analysis::supervise(app.handle().clone()));
             #[cfg(target_os = "macos")]
             tauri::async_runtime::spawn(meeting_detection::supervise(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            meetings::meeting_import_transcript,
             meetings::meeting_export_text,
             meeting_recording::meeting_recording_start,
             meeting_detection::meeting_auto_recording,
@@ -159,16 +158,9 @@ pub fn run() {
             meeting_models::meeting_model_cancel,
             meeting_recording::meeting_model_choose,
             meeting_recording::meeting_transcribe,
-            meeting_analysis::meeting_analyze,
             meeting_analysis::meeting_ask,
-            meeting_analysis::meeting_promote_action,
-            meeting_analysis::meeting_dismiss_action,
             meetings::meeting_list,
             meetings::meeting_get,
-            meetings::meeting_create,
-            meetings::meeting_save_transcript,
-            meetings::meeting_save_notes,
-            meetings::meeting_delete,
             meetings::meeting_cleanup_audio,
             meetings::meeting_recover_interrupted,
             device_cache::cache_read,
