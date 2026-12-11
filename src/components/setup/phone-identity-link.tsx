@@ -9,7 +9,8 @@ import {
 
 export function PhoneIdentityLink({
   onVerified,
-}: { onVerified?: () => void } = {}) {
+  inline = false,
+}: { onVerified?: () => void; inline?: boolean } = {}) {
   const [link, setLink] = useState<PhoneLink>();
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -74,7 +75,9 @@ export function PhoneIdentityLink({
             <label>
               {confirm
                 ? `Code sent to •••• ${link.pending}`
-                : "Account phone number"}
+                : link.verified
+                  ? "New phone number"
+                  : "Account phone number"}
               <Input
                 key={String(confirm)}
                 required
@@ -120,7 +123,7 @@ export function PhoneIdentityLink({
       )}
     </>
   );
-  return onVerified ? (
+  return onVerified || inline ? (
     <div className="text-sm">{content}</div>
   ) : (
     <details className="mt-5 border-t pt-3 text-sm">

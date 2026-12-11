@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AuthLayout } from "@/components/auth-layout";
 import { PhoneIdentityLink } from "@/components/setup/phone-identity-link";
 import { Button } from "@/components/ui/button";
+import type { ShellTab } from "@/components/shell/shell-tabs";
 import { HomeShell } from "@/components/home-shell";
 import { PhoneEntryScreen } from "@/components/phone-entry-screen";
 import { useDesktopControl } from "@/hooks/use-desktop-control";
@@ -16,6 +17,7 @@ export default function App({
   showWorkspaceFeatures?: boolean;
 }) {
   const auth = useAuth();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [verifiedAccount, setVerifiedAccount] = useState<string>();
   const accountId = auth.auth.user_id;
   const supabase = auth.auth.requires_phone === false;
@@ -29,8 +31,11 @@ export default function App({
   const callSession = useCallSession(workspaceEnabled);
 
   const context = useDesktopControl(auth.auth.signed_in && phoneReady);
-  const activeTab = context.page;
-  const setActiveTab = desktopStore.navigate.bind(desktopStore);
+  const activeTab = settingsOpen ? "settings" : context.page;
+  function setActiveTab(tab: ShellTab) {
+    setSettingsOpen(tab === "settings");
+    if (tab !== "settings") desktopStore.navigate(tab);
+  }
 
   const {
     auth: authState,
@@ -142,6 +147,7 @@ export default function App({
         showWorkspaceFeatures={showWorkspaceFeatures}
         onTabChange={setActiveTab}
         accountId={authState.user_id ?? ""}
+        usesSupabase={supabase}
         accountLabel={authState.email ?? authState.user_id ?? "Signed in"}
         userName={
           authState.user_name ??
@@ -150,6 +156,7 @@ export default function App({
         avatarUrl={authState.avatar_url ?? null}
         onSignOut={() => {
           setVerifiedAccount(undefined);
+          setSettingsOpen(false);
           void signOut();
         }}
         isActive={isActive}

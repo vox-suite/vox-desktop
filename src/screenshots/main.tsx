@@ -172,6 +172,11 @@ let phoneLink = {
   verified: null as string | null,
   pending: null as string | null,
 };
+let agentIdentity = {
+  name: "Adam",
+  persona: "mature_man",
+  voice: "aai-buford",
+};
 const mock: Platform = {
   meetings: meetingFixturePort,
   cache: {
@@ -184,6 +189,10 @@ const mock: Platform = {
     request: async (req) => {
       const { path, body } = req;
       const b = (body ?? {}) as Record<string, unknown>;
+      if (path === "/v1/connector-accounts/agent/identity") {
+        if (req.method === "POST") agentIdentity = { ...agentIdentity, ...b };
+        return agentIdentity as never;
+      }
       if (path === "/v1/connector-accounts/agent/phone") {
         if (req.method === "POST" && typeof b.number === "string") {
           phoneLink = { ...phoneLink, pending: b.number.slice(-4) };
@@ -287,7 +296,9 @@ export default function Capture() {
       <HomeShell
         activeTab={context.page}
         showWorkspaceFeatures={!["home", "apps", "setup"].includes(page)}
-        onTabChange={(tab) => desktopStore.navigate(tab)}
+        onTabChange={(tab) => {
+          if (tab !== "settings") desktopStore.navigate(tab);
+        }}
         accountId="fixture-user"
         accountLabel="alex.morgan@example.com"
         userName="Alex Morgan"

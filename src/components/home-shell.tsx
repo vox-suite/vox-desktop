@@ -33,6 +33,7 @@ import {
   isShellTabAvailable,
   type ShellTab,
 } from "@/components/shell/shell-tabs";
+import { UserSettingsPage } from "@/components/user-settings-page";
 import { UpdatesView } from "@/components/updates-view";
 import { TimelineView } from "@/components/timeline-view";
 import { useMissionMap } from "@/hooks/use-mission-map";
@@ -56,6 +57,7 @@ export function HomeShell({
   onTabChange,
   accountLabel,
   accountId,
+  usesSupabase = false,
   userName,
   avatarUrl,
   onSignOut,
@@ -72,6 +74,7 @@ export function HomeShell({
   onTabChange: (tab: ShellTab) => void;
   accountLabel: string;
   accountId?: string;
+  usesSupabase?: boolean;
   userName?: string | null;
   avatarUrl?: string | null;
   onSignOut: () => void;
@@ -128,6 +131,17 @@ export function HomeShell({
       <Suspense fallback={<PageLoadingFrame title="Usage" accent="violet" />}>
         <UsagePage />
       </Suspense>
+    );
+  } else if (activeTab === "settings") {
+    body = (
+      <UserSettingsPage
+        key={accountId ?? accountLabel}
+        accountLabel={accountLabel}
+        userName={userName}
+        avatarUrl={avatarUrl}
+        usesSupabase={usesSupabase}
+        onSignOut={requestSignOut}
+      />
     );
   } else if (activeTab === "updates") {
     body = <UpdatesView />;

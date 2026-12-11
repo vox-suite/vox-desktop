@@ -12,6 +12,7 @@ import {
   Moon,
   Network,
   Sun,
+  Settings,
   Terminal,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -435,6 +436,10 @@ export function AppSidebar({
                     Vox Desktop · v{__APP_VERSION__}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem className="rounded-xl" onSelect={() => onTabChange("settings")}>
+                    <Settings />
+                    Settings
+                  </DropdownMenuItem>
                   <DropdownMenuItem
                     variant="destructive"
                     className="rounded-xl"

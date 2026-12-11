@@ -21,7 +21,9 @@ const voices = [
   ["aai-carrie", "Carrie · British English"],
 ];
 
-export function AgentIdentityEditor() {
+export function AgentIdentityEditor({
+  showPhoneSettings = true,
+}: { showPhoneSettings?: boolean } = {}) {
   const [draft, setDraft] = useState<AgentIdentity>();
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
@@ -118,7 +120,7 @@ export function AgentIdentityEditor() {
           {status && <p role="status">{status}</p>}
         </fieldset>
       </form>
-      <PhoneIdentityLink />
+      {showPhoneSettings && <PhoneIdentityLink />}
     </>
   );
 }
