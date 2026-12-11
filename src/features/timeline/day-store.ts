@@ -232,7 +232,7 @@ class TimelineDayStore {
     const current = this.entry(scope, day);
     if (current.done || !current.cursor) return Promise.resolve();
     return this.once(`more:${scope}:${day}:${current.cursor}`, async () => {
-      this.patch(scope, day, { loading: true });
+      this.patch(scope, day, { loading: true, error: "" });
       try {
         const page = await timelineApi.query({
           start_at: dayStart(day).toISOString(),
@@ -242,6 +242,7 @@ class TimelineDayStore {
           cursor: current.cursor,
         });
         const latest = this.entry(scope, day);
+        if (latest.cursor !== current.cursor || latest.rev !== current.rev) return;
         const seen = new Set(latest.items.map((e) => e.event.id));
         this.patch(scope, day, {
           items: [

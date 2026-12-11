@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import devrevLogo from "@/assets/brands/devrev.svg";
 import googleCalendarLogo from "@/assets/brands/google-calendar.svg";
+import githubLogo from "@/assets/brands/github.svg";
 import gmailLogo from "@/assets/brands/gmail.svg";
 import playstationLogo from "@/assets/brands/playstation.svg";
 import spotifyLogo from "@/assets/brands/spotify.svg";
@@ -32,7 +33,7 @@ export const BRANDS: Record<string, BrandConfig> = {
     color: token("slate"),
     tagline: "Assigned work",
   },
-  github: { icon: GitBranch, color: token("slate"), tagline: "Commits and pull requests" },
+  github: { icon: GitBranch, logo: githubLogo, monochrome: true, color: token("slate"), tagline: "Commits and pull requests" },
   strava: { icon: Activity, color: token("orange"), tagline: "Workout activity" },
   gmail: {
     icon: Mail,

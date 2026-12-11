@@ -85,8 +85,9 @@ export function useTimelineDays(
         if (last) frontiers.push({ day: key, ms: new Date(last).getTime() });
       }
     }
-    const countsLoading = !rangeError && !timelineDays.hasLoadedCounts(scope, keys[0], keys[keys.length - 1]);
-    return { counts, entries, frontiers, loading, error, countsLoading };
+    const countsReady = timelineDays.hasLoadedCounts(scope, keys[0], keys[keys.length - 1]);
+    const countsLoading = !rangeError && !countsReady;
+    return { counts, countsReady, entries, frontiers, loading, error, countsLoading };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, signature, rangeError]);
 }

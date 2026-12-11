@@ -8,5 +8,6 @@ export type BrandConfig = {
   color: string;
   tagline: string;
   logo?: string;
+  monochrome?: boolean;
   bare?: boolean;
 };

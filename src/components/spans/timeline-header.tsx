@@ -1,7 +1,17 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  RotateCw,
+  Plus,
+} from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-container";
@@ -19,6 +29,7 @@ export function TimelineHeader({
   onNext,
   onBack,
   onReload,
+  onAdd,
   loading,
   range,
   onRangeChange,
@@ -32,12 +43,13 @@ export function TimelineHeader({
   onNext: () => void;
   onBack?: () => void;
   onReload: () => void;
+  onAdd: () => void;
   loading: boolean;
   range: DateRange | null;
   onRangeChange: (range: DateRange | null) => void;
 }) {
   return (
-    <PageHeader className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-background px-3 py-2.5 sm:px-6 sm:py-3">
+    <PageHeader className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-[var(--canvas-surface)] px-3 py-2.5 sm:px-6 sm:py-3">
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
         {onBack ? (
           <Button
@@ -101,7 +113,7 @@ export function TimelineHeader({
         ) : null}
       </div>
 
-      <div className="no-drag flex w-full items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
+      <div className="no-drag flex w-full flex-wrap items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
         <Button
           variant="secondary"
           size="icon"
@@ -109,9 +121,7 @@ export function TimelineHeader({
           disabled={loading}
           title="Refresh"
         >
-          <RotateCw
-            className={`size-3.5 ${loading ? "animate-spin" : ""}`}
-          />
+          <RotateCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
         </Button>
 
         <div className="flex h-8 items-center rounded-lg border border-border bg-card p-0.5 shadow-sm">
@@ -136,10 +146,7 @@ export function TimelineHeader({
           </Button>
         </div>
 
-        <Tabs
-          value={mode}
-          onValueChange={(v) => onModeChange(v as ViewMode)}
-        >
+        <Tabs value={mode} onValueChange={(v) => onModeChange(v as ViewMode)}>
           <TabsList className="h-8 border border-border bg-card p-0.5">
             <TabsTrigger value="day" className="h-7 px-3 text-[11.5px]">
               Day
@@ -152,6 +159,9 @@ export function TimelineHeader({
             </TabsTrigger>
           </TabsList>
         </Tabs>
+        <Button size="sm" variant="secondary" onClick={onAdd}>
+          <Plus aria-hidden="true" /> Add
+        </Button>
       </div>
     </PageHeader>
   );

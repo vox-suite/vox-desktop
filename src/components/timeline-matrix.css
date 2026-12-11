@@ -6,7 +6,7 @@
   min-inline-size: 0;
   gap: var(--vox-content-gutter);
   padding: var(--vox-content-gutter);
-  background: var(--sidebar);
+  background: var(--canvas-surface);
 }
 
 .timeline-matrix-frame,
@@ -74,14 +74,10 @@
 }
 
 .timeline-matrix-grid {
-  --timeline-lane-width: 112px;
   --timeline-cell-width: 43px;
   position: relative;
   isolation: isolate;
-  min-inline-size: calc(
-    var(--timeline-lane-width) + var(--timeline-columns) *
-      var(--timeline-cell-width)
-  );
+  min-inline-size: calc(var(--timeline-columns) * var(--timeline-cell-width));
 }
 
 .timeline-matrix-grid[data-scope="week"] {
@@ -94,7 +90,7 @@
 
 .timeline-matrix-row {
   display: grid;
-  grid-template-columns: var(--timeline-lane-width) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   min-block-size: 51px;
 }
 
@@ -113,24 +109,13 @@
   background: var(--vox-surface-raised);
 }
 
-.timeline-matrix-lane {
+.timeline-matrix-lane-label {
   position: sticky;
-  z-index: 3;
   inset-inline-start: 0;
-  display: flex;
-  align-items: center;
-  padding-inline: 12px 8px;
-  border-block-end: 1px solid var(--border);
-  border-inline-end: 1px solid var(--border);
-  background: var(--vox-surface-raised);
+  justify-self: start;
+  padding: 4px 8px;
   color: var(--muted-foreground);
-  overflow-wrap: anywhere;
   font-size: 11px;
-}
-
-.timeline-matrix-axis .timeline-matrix-lane {
-  border-block-end: 0;
-  font-size: 10px;
 }
 
 .timeline-matrix-tick {
@@ -146,8 +131,7 @@
 }
 
 button.timeline-matrix-tick:hover,
-.timeline-matrix-tick[data-active="true"],
-.timeline-matrix-lane[data-active="true"] {
+.timeline-matrix-tick[data-active="true"] {
   background: color-mix(
     in oklab,
     var(--vox-sky) 12%,
@@ -209,13 +193,15 @@ button.timeline-matrix-tick:hover,
 
 .timeline-matrix-cell-source {
   display: grid;
+  flex: 0 1 18px;
+  grid-template-rows: 18px 11px;
   min-inline-size: 0;
-  justify-items: center;
+  place-items: center;
 }
 
-.timeline-matrix-cell-source:only-child .timeline-matrix-mark {
-  inline-size: 25px;
-  block-size: 25px;
+.timeline-matrix-cell-source .timeline-matrix-mark {
+  inline-size: 18px;
+  block-size: 18px;
 }
 
 .timeline-matrix-count,
@@ -254,10 +240,7 @@ button.timeline-matrix-tick:hover,
   position: absolute;
   z-index: 2;
   inset-block: 34px 0;
-  inset-inline-start: calc(
-    var(--timeline-lane-width) + (100% - var(--timeline-lane-width)) *
-      var(--timeline-position)
-  );
+  inset-inline-start: calc(100% * var(--timeline-position));
   border-inline-start: 1px dashed
     color-mix(in srgb, var(--vox-sky) 60%, transparent);
   pointer-events: none;

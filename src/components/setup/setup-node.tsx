@@ -15,7 +15,6 @@ import {
   Database,
   Gamepad2,
   Blocks,
-  GitBranch,
   Route,
   type LucideIcon,
 } from "lucide-react";
@@ -23,6 +22,7 @@ import { Card } from "@/components/ui/card";
 import { IconTile } from "@/components/ui/icon-tile";
 import { VoxLogo } from "@/components/vox-logo";
 import devrevLogo from "@/assets/brands/devrev.svg";
+import githubLogo from "@/assets/brands/github.svg";
 import gmailLogo from "@/assets/brands/gmail.svg";
 import googleCalendarLogo from "@/assets/brands/google-calendar.svg";
 import youtubeLogo from "@/assets/brands/youtube.svg";
@@ -49,7 +49,7 @@ const icons: Record<string, string | LucideIcon> = {
   gmail: gmailLogo,
   devrev: devrevLogo,
   youtube: youtubeLogo,
-  github: GitBranch,
+  github: githubLogo,
   steam: Gamepad2,
   strava: Activity,
 };
@@ -76,7 +76,7 @@ export function ModuleIcon({ module }: { module: ModuleDefinition }) {
       {typeof Icon === "string" ? (
         <img
           alt=""
-          className={id === "devrev" ? "dark:invert" : undefined}
+          className={id === "devrev" || id === "github" ? "dark:invert" : undefined}
           src={Icon}
         />
       ) : (

@@ -1,10 +1,16 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { ArrowDownRight, ArrowUpRight, Circle, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandMark } from "@/components/connected-apps/brand-mark";
 import { BRANDS, getBrand } from "@/components/connected-apps/brands";
 import type { TimelineEntry, TimelineGroup } from "@/features/timeline/api";
-import { dayKey, dayStart } from "@/features/timeline/day-store";
+import { dayKey } from "@/features/timeline/day-store";
 import type { TimelineFrontier } from "@/hooks/use-timeline-days";
 import { addDays } from "@/lib/span-layout";
 import { cn } from "@/lib/utils";
@@ -135,6 +141,7 @@ export function TimelineMatrix({
   entries,
   groups,
   frontiers,
+  totalCount,
   loading,
   unavailable,
   onOpenDay,
@@ -146,12 +153,15 @@ export function TimelineMatrix({
   entries: TimelineEntry[];
   groups: TimelineGroup[];
   frontiers: TimelineFrontier[];
+  totalCount: number | null;
   loading: boolean;
   unavailable: boolean;
   onOpenDay: (date: Date) => void;
   onSelect: (entry: TimelineEntry) => void;
   onLoadMore: (day: string) => void;
 }) {
+  const eventScroll = useRef<HTMLDivElement>(null);
+  const pageSentinel = useRef<HTMLDivElement>(null);
   const [entryId, setEntryId] = useState<string | null>(null);
   const [showDateOnly, setShowDateOnly] = useState(false);
   const buckets = useMemo(() => makeBuckets(days, scope), [days, scope]);
@@ -231,9 +241,46 @@ export function TimelineMatrix({
     : activeColumn !== undefined && activeLane
       ? (activeLane.cells.get(activeColumn) ?? [])
       : marks;
-  const moreDay = active
-    ? frontiers.find(({ day }) => day === dayKey(new Date(active.start)))
-    : frontiers.at(-1);
+  const more = [...frontiers].reverse().find(({ day, ms }) => {
+    if (dateOnlyActive) return day === dayKey(days[0]);
+    if (!activeBucket) return true;
+    return (
+      day === dayKey(new Date(activeBucket.start)) && ms >= activeBucket.start
+    );
+  });
+  // Each day is fetched newest first. Wait for newer pages before displaying
+  // earlier days so that subsequent pages append without moving the reader.
+  const visibleMarks = scopedMarks
+    .filter((mark) => !more || mark.start >= more.ms)
+    .reverse();
+  const count =
+    dateOnlyActive || activeBucket
+      ? scopedMarks.length
+      : (totalCount ?? marks.length);
+  const countText = `${count.toLocaleString()}${more && (dateOnlyActive || activeBucket || totalCount === null) ? "+" : ""}`;
+  const moreDay = more?.day;
+  useEffect(() => {
+    const root = eventScroll.current;
+    const target = pageSentinel.current;
+    if (
+      !root ||
+      !target ||
+      !moreDay ||
+      loading ||
+      unavailable ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) onLoadMore(moreDay);
+      },
+      { root, rootMargin: "0px 0px 120px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [moreDay, more?.ms, marks.length, loading, unavailable, onLoadMore]);
+
   const progress = (time: number) => {
     if (time >= end) return 1;
     const index = Math.floor((time - start) / hour);
@@ -281,7 +328,7 @@ export function TimelineMatrix({
             <span className="timeline-matrix-caption">
               {loading
                 ? "Updating…"
-                : `${marks.length}${frontiers.length ? "+" : ""} events`}
+                : `${(totalCount ?? marks.length).toLocaleString()}${totalCount === null && frontiers.length ? "+" : ""} events`}
             </span>
           </div>
         </header>
@@ -297,7 +344,6 @@ export function TimelineMatrix({
             style={{ "--timeline-columns": buckets.length } as CSSProperties}
           >
             <div className="timeline-matrix-row timeline-matrix-axis">
-              <span className="timeline-matrix-lane">Activity</span>
               <div className="timeline-matrix-columns">
                 {buckets.map((bucket, index) =>
                   scope === "day" ? (
@@ -325,12 +371,11 @@ export function TimelineMatrix({
             </div>
             {lanes.map((lane) => (
               <div className="timeline-matrix-row" key={lane.groupId}>
-                <span
-                  className="timeline-matrix-lane"
-                  data-active={lane.groupId === activeGroup}
-                >
-                  {lane.label}
-                </span>
+                {lanes.length > 1 && (
+                  <span className="timeline-matrix-lane-label">
+                    {lane.label}
+                  </span>
+                )}
                 <div className="timeline-matrix-columns">
                   {buckets.map((bucket, index) => {
                     const cell = lane.cells.get(index);
@@ -452,6 +497,10 @@ export function TimelineMatrix({
                   ? activeLane.label
                   : "Events"}
             </h2>
+            <span className="timeline-matrix-caption">
+              {countText}{" "}
+              {count === 1 && !countText.endsWith("+") ? "event" : "events"}
+            </span>
             {activeBucket && (
               <span className="timeline-matrix-caption">
                 {scope === "day" && active
@@ -484,8 +533,8 @@ export function TimelineMatrix({
             )}
           </div>
         </header>
-        <div className="timeline-matrix-events">
-          {scopedMarks.map((mark) => {
+        <div className="timeline-matrix-events" ref={eventScroll}>
+          {visibleMarks.map((mark) => {
             const event = mark.entry.event;
             const hasTime = !dateOnly.has(event.time_precision);
             const duration =
@@ -520,15 +569,27 @@ export function TimelineMatrix({
             );
           })}
           {moreDay && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={loading}
-              className="m-2"
-              onClick={() => onLoadMore(moreDay.day)}
-            >
-              Load more for {calendarDay.format(dayStart(moreDay.day))}
-            </Button>
+            <div ref={pageSentinel}>
+              {loading && (
+                <p
+                  role="status"
+                  className="px-4 py-3 text-xs text-muted-foreground"
+                >
+                  Loading more events…
+                </p>
+              )}
+              {(unavailable || typeof IntersectionObserver === "undefined") && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={loading}
+                  className="m-2"
+                  onClick={() => onLoadMore(moreDay)}
+                >
+                  {unavailable ? "Retry loading events" : "Load more events"}
+                </Button>
+              )}
+            </div>
           )}
           {!scopedMarks.length && !moreDay && (
             <p className="px-4 py-3 text-xs text-muted-foreground">

@@ -6,7 +6,13 @@ export function BrandMark({
   brand,
   className,
 }: {
-  brand: { icon: LucideIcon; color: string; logo?: string; bare?: boolean };
+  brand: {
+    icon: LucideIcon;
+    color: string;
+    logo?: string;
+    bare?: boolean;
+    monochrome?: boolean;
+  };
   className?: string;
 }) {
   if (brand.logo && brand.bare) {
@@ -30,7 +36,14 @@ export function BrandMark({
       }}
     >
       {brand.logo ? (
-        <img src={brand.logo} alt="" className="size-7 object-contain" />
+        <img
+          src={brand.logo}
+          alt=""
+          className={cn(
+            "size-7 object-contain",
+            brand.monochrome && "dark:invert",
+          )}
+        />
       ) : (
         <brand.icon className="size-6" style={{ color: brand.color }} />
       )}
