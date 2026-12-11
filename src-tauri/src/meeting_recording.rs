@@ -167,13 +167,30 @@ pub(crate) fn start_recording(
     tauri::async_runtime::spawn(async move {
         // Recheck auth independently of renderer lifecycle and polling.
         let worker_stop = stop.clone();
+        #[cfg(target_os = "macos")]
+        let notification_app = handle.clone();
+        #[cfg(target_os = "macos")]
+        let notification_owner = owner.clone();
         let task = tauri::async_runtime::spawn_blocking(move || {
             let _lease = lease;
-            anyhow::ensure!(
-                !worker_stop.load(Ordering::SeqCst),
-                "Recording cancelled before starting"
-            );
-            library::record_existing(&root, account, id, 7200, &worker_stop)
+            let mut began = false;
+            let result = (|| {
+                anyhow::ensure!(
+                    !worker_stop.load(Ordering::SeqCst),
+                    "Recording cancelled before starting"
+                );
+                library::record_existing_observed(&root, account, id, 7200, &worker_stop, || {
+                    began = automatic;
+                    #[cfg(target_os = "macos")]
+                    if began
+                        && self::owner(&notification_app.state::<AuthManager>()).as_ref()
+                            == Ok(&notification_owner)
+                    {
+                        crate::meeting_notifications::started(&notification_app, id);
+                    }
+                })
+            })();
+            (result, began)
         });
         tokio::pin!(task);
         let result = loop {
@@ -184,14 +201,28 @@ pub(crate) fn start_recording(
                 }
             }
         };
-        let error = match result {
-            Ok(Ok(m)) if matches!(m.state, MeetingState::Captured | MeetingState::Partial) => None,
-            Ok(Ok(_)) => Some(
-                "Recording ended incompletely. Recover local audio before transcription.".into(),
+        let (error, began) = match result {
+            Ok((Ok(m), began))
+                if matches!(m.state, MeetingState::Captured | MeetingState::Partial) =>
+            {
+                (None, began)
+            }
+            Ok((Ok(_), began)) => (
+                Some(
+                    "Recording ended incompletely. Recover local audio before transcription."
+                        .into(),
+                ),
+                began,
             ),
-            Ok(Err(e)) => Some(e.to_string()),
-            Err(e) => Some(e.to_string()),
+            Ok((Err(e), began)) => (Some(e.to_string()), began),
+            Err(e) => (Some(e.to_string()), false),
         };
+        #[cfg(target_os = "macos")]
+        if began && self::owner(&handle.state::<AuthManager>()).as_ref() == Ok(&owner) {
+            crate::meeting_notifications::ended(&handle, id, error.is_none());
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = began;
         finish(
             &handle,
             id,

@@ -24,6 +24,17 @@ pub fn record_existing(
     seconds: u64,
     stopped: &AtomicBool,
 ) -> Result<Meeting> {
+    record_existing_observed(root, owner, id, seconds, stopped, || {})
+}
+
+pub fn record_existing_observed(
+    root: &Path,
+    owner: Uuid,
+    id: Uuid,
+    seconds: u64,
+    stopped: &AtomicBool,
+    started: impl FnOnce(),
+) -> Result<Meeting> {
     let mut store = Store::open(root, owner)?;
     let token = Uuid::new_v4();
     let mut command = Command::new(std::env::current_exe()?);
@@ -36,6 +47,7 @@ pub fn record_existing(
         .arg("--seconds")
         .arg(seconds.to_string())
         .arg("--capture-worker");
+    let mut started = Some(started);
     let mut mic = 0;
     let mut system = 0;
     let result = supervisor::supervise_with_checkpoint(
@@ -46,10 +58,22 @@ pub fn record_existing(
         || {
             mic = mic.max(frames(&output.join("mic.wav")));
             system = system.max(frames(&output.join("system.wav")));
-            store.checkpoint(id, token, mic, system, now_ms()?)
+            store.checkpoint(id, token, mic, system, now_ms()?)?;
+            if mic > 0 && system > 0 {
+                if let Some(started) = started.take() {
+                    started();
+                }
+            }
+            Ok(())
         },
     );
-    finalize(&mut store, id, token, &output, result)
+    let meeting = finalize(&mut store, id, token, &output, result)?;
+    if meeting.mic_frames > 0 && meeting.system_frames > 0 {
+        if let Some(started) = started {
+            started();
+        }
+    }
+    Ok(meeting)
 }
 
 fn finalize(

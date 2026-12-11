@@ -14,6 +14,31 @@ import {
 import { meetingRecording } from "@/features/meetings/api";
 import type { RecordingSession } from "@/features/meetings/recording";
 
+function useRecordingStatus(session: RecordingSession) {
+  useEffect(() => {
+    const poll = () => void session.poll();
+    poll();
+    const timer = setInterval(poll, 1000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
+  }, [session]);
+}
+
+export function MeetingRecordingUpdates({ accountId }: { accountId: string }) {
+  const session = meetingRecording(accountId);
+  return session ? (
+    <BackgroundUpdates key={accountId} session={session} />
+  ) : null;
+}
+
+function BackgroundUpdates({ session }: { session: RecordingSession }) {
+  useRecordingStatus(session);
+  return <SpeechModelDialog session={session} />;
+}
+
 export function RecordingControls({ accountId }: { accountId: string }) {
   const session = meetingRecording(accountId);
   return session ? <Controls key={accountId} session={session} /> : null;
@@ -23,12 +48,7 @@ function Controls({ session }: { session: RecordingSession }) {
     useSyncExternalStore(session.subscribe, session.snapshot);
   const [open, setOpen] = useState(false),
     [title, setTitle] = useState("");
-  useEffect(() => {
-    void session.poll();
-    void session.checkModel();
-    const timer = setInterval(() => void session.poll(), 1000);
-    return () => clearInterval(timer);
-  }, [session]);
+  useRecordingStatus(session);
   const recording = status.phase === "recording" || status.phase === "stopping";
   const processing = status.phase === "transcribing";
   const active = recording || processing;

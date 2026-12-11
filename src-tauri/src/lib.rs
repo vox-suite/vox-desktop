@@ -12,6 +12,8 @@ mod live_link;
 mod local_voice;
 mod meeting_analysis;
 mod meeting_detection;
+#[cfg(target_os = "macos")]
+mod meeting_notifications;
 mod meetings;
 mod meeting_recording;
 mod meeting_models;

@@ -1,4 +1,4 @@
-import { RecordingControls } from "@/components/meetings/recording-controls";
+import { MeetingRecordingUpdates } from "@/components/meetings/recording-controls";
 import { hasUnsavedMeetingNotes } from "@/features/meetings/api";
 import {
   Dialog,
@@ -169,7 +169,7 @@ export function HomeShell({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {showWorkspaceFeatures && (
-        <RecordingControls accountId={accountId ?? accountLabel} />
+        <MeetingRecordingUpdates accountId={accountId ?? accountLabel} />
       )}
       <SidebarProvider
         mobileMode={activeTab === "meetings" ? "drawer" : "inline"}
