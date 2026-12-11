@@ -13,6 +13,12 @@ const assert = require("node:assert/strict");
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("http://127.0.0.1:1432/tests/meetings-preview.html");
+    const meetingAction = async (name) => {
+      await page.getByRole("button", { name: "Meeting actions" }).click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    const openNotes = () => meetingAction("Your notes");
+    const closeNotes = () => page.keyboard.press("Escape");
     const open = (title) =>
       page.getByRole("button", { name: new RegExp(title) }).first();
     await open("Product planning").click();
@@ -29,12 +35,13 @@ const assert = require("node:assert/strict");
       page.getByText("No passages match your search."),
     ).toBeVisible();
     await page.getByLabel("Search transcript").fill("");
-    await page.getByRole("tab", { name: "Your notes" }).click();
+    await openNotes();
     const notes = page.getByRole("textbox", { name: "Your notes" });
     await notes.fill("Draft that must survive switching.");
+    await closeNotes();
     await open("Design review").click();
     await open("Product planning").click();
-    await page.getByRole("tab", { name: "Your notes" }).click();
+    await openNotes();
     await expect(notes).toHaveValue("Draft that must survive switching.");
     await page.evaluate(() => {
       window.meetingFixture.failSave = true;
@@ -56,14 +63,13 @@ const assert = require("node:assert/strict");
       page.getByRole("button", { name: "Save notes", exact: true }),
     ).toBeDisabled();
     assert.equal(await page.evaluate(() => window.meetingFixture.saveCount), 1);
-    await page.getByRole("button", { name: "Export saved meeting" }).click();
+    await closeNotes();
+    await meetingAction("Export Markdown");
     assert.equal(
       await page.evaluate(() => window.meetingFixture.exports.length),
       1,
     );
-    await page
-      .getByRole("button", { name: "Import transcript", exact: true })
-      .click();
+    await meetingAction("Import transcript");
     await page.getByRole("button", { name: "Choose transcript" }).click();
     await page.getByRole("tab", { name: "Transcript", exact: true }).click();
     await expect(page.getByText("Imported transcript passage.")).toBeVisible();
@@ -75,12 +81,12 @@ const assert = require("node:assert/strict");
     await expect(
       page.getByRole("heading", { name: "Customer conversation" }),
     ).toBeVisible();
+    await openNotes();
     await expect(
       page.getByRole("textbox", { name: "Your notes" }),
     ).toBeVisible();
-    await page
-      .getByRole("button", { name: "Delete meeting", exact: true })
-      .click();
+    await closeNotes();
+    await meetingAction("Delete meeting");
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Delete meeting", exact: true })

@@ -1,4 +1,6 @@
+mod backup;
 mod cleanup;
+pub use backup::MeetingBackup;
 mod document;
 mod markdown;
 pub use document::{export_text, parse_transcript_import, MAX_IMPORT_BYTES};
@@ -68,7 +70,7 @@ impl Store {
         let mut conn = Connection::open(db)?;
         conn.busy_timeout(Duration::from_secs(5))?;
         let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        ensure!(version <= 5, "meeting library requires a newer Vox version");
+        ensure!(version <= 6, "meeting library requires a newer Vox version");
         conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;
             CREATE TABLE IF NOT EXISTS meetings(id TEXT PRIMARY KEY, title TEXT NOT NULL, state TEXT NOT NULL,
             revision INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '', created_ms INTEGER NOT NULL,
@@ -77,10 +79,10 @@ impl Store {
             CREATE TABLE IF NOT EXISTS transcripts(meeting_id TEXT NOT NULL REFERENCES meetings(id), source TEXT NOT NULL,
             input_json TEXT NOT NULL, saved_json TEXT NOT NULL, PRIMARY KEY(meeting_id,source));
 ")?;
-        if version < 5 {
+        if version < 6 {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let version: i64 = tx.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-            ensure!(version <= 5, "meeting library requires a newer Vox version");
+            ensure!(version <= 6, "meeting library requires a newer Vox version");
             if version < 2 {
                 tx.execute_batch("ALTER TABLE meetings ADD COLUMN audio_cleanup_pending INTEGER NOT NULL DEFAULT 0;
                   ALTER TABLE meetings ADD COLUMN audio_deleted INTEGER NOT NULL DEFAULT 0;
@@ -111,6 +113,13 @@ impl Store {
                     WHERE auto_transcribe=1 AND deleted=0 AND audio_deleted=0 AND state IN ('captured','partial');
                     PRAGMA user_version=5;")?;
             }
+            if version < 6 {
+                // NULL exempts existing meetings from automatic cloud backup.
+                tx.execute_batch(
+                    "ALTER TABLE meetings ADD COLUMN backup_revision INTEGER;
+                    PRAGMA user_version=6;",
+                )?;
+            }
             tx.commit()?;
         }
         let store = Self {
@@ -140,7 +149,7 @@ impl Store {
             !title.is_empty() && title.chars().count() <= 200,
             "meeting title must be 1–200 characters"
         );
-        self.conn.execute("INSERT INTO meetings(id,title,state,created_ms,updated_ms,auto_transcribe) VALUES(?1,?2,'prepared',?3,?3,?4)", params![id.to_string(),title,now,automatic]).context("meeting already exists or was deleted")?;
+        self.conn.execute("INSERT INTO meetings(id,title,state,created_ms,updated_ms,auto_transcribe,backup_revision) VALUES(?1,?2,'prepared',?3,?3,?4,-1)", params![id.to_string(),title,now,automatic]).context("meeting already exists or was deleted")?;
         self.flush_meeting_file(id)?;
         self.get(id)
     }

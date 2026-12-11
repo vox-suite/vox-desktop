@@ -11,6 +11,7 @@ mod device_link;
 mod live_link;
 mod local_voice;
 mod meeting_analysis;
+mod meeting_backup;
 mod meeting_detection;
 #[cfg(target_os = "macos")]
 mod meeting_notifications;
@@ -138,6 +139,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(device_link::run_supervisor(app.handle().clone()));
             }
             tauri::async_runtime::spawn(live_link::run_supervisor(app.handle().clone()));
+            tauri::async_runtime::spawn(meeting_backup::supervise(app.handle().clone()));
             #[cfg(target_os = "macos")]
             tauri::async_runtime::spawn(meeting_detection::supervise(app.handle().clone()));
             Ok(())

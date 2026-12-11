@@ -124,6 +124,18 @@ export const meetingFixturePort: MeetingsPort = {
               text: "The team agreed to focus on reliable local recording and durable notes.",
               evidence_ids: [first.id],
             },
+            {
+              text: "[How you contributed] You offered a short proposal to move the discussion forward.",
+              evidence_ids: [action.id],
+            },
+            {
+              text: "[How people responded] A participant agreed and suggested testing the capture.",
+              evidence_ids: [first.id],
+            },
+            {
+              text: "[Try next time] Offer a concrete date when you propose a follow-up.",
+              evidence_ids: [action.id],
+            },
           ],
           decisions: [],
           open_questions: [],

@@ -122,6 +122,7 @@ export function HomeShell({
         <MeetingsPage
           key={accountId ?? accountLabel}
           accountId={accountId ?? accountLabel}
+          subjectName={userName}
           navigation
         />
       </Suspense>

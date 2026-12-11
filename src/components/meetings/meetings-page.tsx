@@ -1,7 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { HardDrive, Plus, RefreshCw, RotateCcw } from "lucide-react";
+import { Plus, RefreshCw, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -34,9 +34,11 @@ const stateLabel: Record<MeetingState, string> = {
 export function MeetingsPage({
   accountId,
   navigation = false,
+  subjectName,
 }: {
   accountId: string;
   navigation?: boolean;
+  subjectName?: string | null;
 }) {
   const { timezone } = useDesktopContext();
   const library = meetingLibrary(accountId);
@@ -68,18 +70,9 @@ export function MeetingsPage({
           {navigation && <SidebarTrigger className="md:hidden" />}
           <div className="min-w-0">
             <h1 className="text-base font-semibold tracking-tight">Meetings</h1>
-            <p className="text-xs text-muted-foreground">
-              {state.loaded && state.items.length
-                ? `${state.items.length} shown`
-                : "Local meeting notes"}
-            </p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <span className="meetings-local-label mr-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <HardDrive className="size-3.5" aria-hidden="true" />
-            On this computer
-          </span>
           <Button
             variant="ghost"
             size="icon"
@@ -237,6 +230,7 @@ export function MeetingsPage({
                   library={library}
                   state={state}
                   timezone={timezone}
+                  subjectName={subjectName}
                 />
               ) : (
                 <div className="meetings-empty">

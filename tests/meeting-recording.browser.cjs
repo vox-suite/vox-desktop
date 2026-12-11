@@ -12,6 +12,12 @@ const assert = require("node:assert/strict");
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("http://127.0.0.1:1432/tests/meetings-preview.html");
+    const meetingAction = async (name) => {
+      await page.getByRole("button", { name: "Meeting actions" }).click();
+      await page.getByRole("menuitem", { name, exact: true }).click();
+    };
+    const openNotes = () => meetingAction("Your notes");
+    const closeNotes = () => page.keyboard.press("Escape");
     const bar = page.getByRole("region", { name: "Meeting recording" });
     await bar.getByRole("button", { name: "Set up local speech" }).click();
     const setup = page.getByRole("dialog", {
@@ -49,10 +55,11 @@ const assert = require("node:assert/strict");
       page.getByRole("button", { name: /Offline planning/ }),
     ).toBeVisible();
     await page.getByRole("button", { name: /Offline planning/ }).click();
-    await page.getByRole("tab", { name: "Your notes" }).click();
+    await openNotes();
     await page
       .getByRole("textbox", { name: "Your notes" })
       .fill("Keep my live meeting draft.");
+    await closeNotes();
     await page.evaluate(() => (window.recordingFixture.failStop = true));
     await bar.getByRole("button", { name: "Stop recording" }).click();
     await expect(bar.getByRole("alert")).toContainText("retry");
@@ -61,26 +68,26 @@ const assert = require("node:assert/strict");
     await expect(bar.getByRole("status")).toContainText(
       "Recording saved locally",
     );
+    await openNotes();
     await expect(page.getByRole("textbox", { name: "Your notes" })).toHaveValue(
       "Keep my live meeting draft.",
     );
+    await closeNotes();
+    await page.getByRole("tab", { name: "Transcript", exact: true }).click();
     await page
       .getByRole("button", { name: "Transcribe local audio", exact: true })
       .click();
     await expect(bar.getByRole("status")).toContainText(
       "Transcript saved locally",
     );
+    await openNotes();
     await expect(page.getByRole("textbox", { name: "Your notes" })).toHaveValue(
       "Keep my live meeting draft.",
     );
+    await closeNotes();
     await page.getByRole("tab", { name: "Transcript", exact: true }).click();
     await expect(
       page.getByText("Local speech recognition completed."),
-    ).toBeVisible();
-    await expect(
-      page.getByText(
-        "No local audio retained. Your transcript and notes remain.",
-      ),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Transcribe local audio", exact: true }),

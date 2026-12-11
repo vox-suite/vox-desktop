@@ -2,14 +2,28 @@ use super::*;
 use std::io::Write;
 
 pub fn export_markdown(meeting: &Meeting) -> String {
+    render_markdown(meeting, true)
+}
+
+pub(crate) fn backup_markdown(meeting: &Meeting) -> String {
+    render_markdown(meeting, false)
+}
+
+fn render_markdown(meeting: &Meeting, include_notes: bool) -> String {
     let title = meeting.title.replace(['\r', '\n'], " ");
     let created = chrono::DateTime::from_timestamp_millis(meeting.created_ms)
         .map(|time| time.to_rfc3339())
         .unwrap_or_else(|| meeting.created_ms.to_string());
     let mut output = format!(
-        "# {title}\n\nMeeting ID: {}  \nCreated: {created}  \nState: {}  \nRevision: {}\n\n## Notes\n\n{}\n\n## Summary\n\n",
-        meeting.id, meeting.state.as_str(), meeting.revision, meeting.notes
+        "# {title}\n\nMeeting ID: {}  \nCreated: {created}  \nState: {}  \nRevision: {}\n",
+        meeting.id,
+        meeting.state.as_str(),
+        meeting.revision
     );
+    if include_notes {
+        output.push_str(&format!("\n## Notes\n\n{}\n", meeting.notes));
+    }
+    output.push_str("\n## Summary\n\n");
     match meeting.analysis.as_ref().filter(|analysis| !analysis.stale) {
         Some(analysis) => output.push_str(&summary_markdown(&analysis.response.analysis)),
         None => output.push_str("No current summary.\n"),
@@ -29,24 +43,69 @@ pub fn export_markdown(meeting: &Meeting) -> String {
 
 pub(crate) fn summary_markdown(analysis: &vox_shared::meetings::MeetingAnalysis) -> String {
     let mut output = String::new();
-    for (heading, entries) in [
-        ("Overview", &analysis.overview),
-        ("Decisions", &analysis.decisions),
-        ("Open questions", &analysis.open_questions),
-    ] {
+    const PERSONAL: [&str; 3] = [
+        "How you contributed",
+        "How people responded",
+        "Try next time",
+    ];
+    let write_section = |output: &mut String, heading: &str, entries: Vec<&str>| {
         if entries.is_empty() {
-            continue;
+            return;
         }
         output.push_str(&format!("### {heading}\n\n"));
         for entry in entries {
-            output.push_str(&format!("- {}\n", entry.text));
+            output.push_str(&format!("- {entry}\n"));
         }
         output.push('\n');
+    };
+    write_section(
+        &mut output,
+        "The takeaway",
+        analysis
+            .overview
+            .iter()
+            .map(|item| item.text.as_str())
+            .filter(|text| {
+                !PERSONAL
+                    .iter()
+                    .any(|heading| text.starts_with(&format!("[{heading}] ")))
+            })
+            .collect(),
+    );
+    for heading in PERSONAL {
+        let prefix = format!("[{heading}] ");
+        write_section(
+            &mut output,
+            heading,
+            analysis
+                .overview
+                .iter()
+                .filter_map(|item| item.text.strip_prefix(&prefix))
+                .collect(),
+        );
+    }
+    for (heading, entries) in [
+        ("Decisions", &analysis.decisions),
+        ("Open questions", &analysis.open_questions),
+    ] {
+        write_section(
+            &mut output,
+            heading,
+            entries.iter().map(|item| item.text.as_str()).collect(),
+        );
     }
     if !analysis.actions.is_empty() {
         output.push_str("### Action items\n\n");
         for action in &analysis.actions {
-            output.push_str(&format!("- {}\n", action.title));
+            let owner = match action.owner {
+                vox_shared::meetings::ActionOwner::Me => "Yours",
+                vox_shared::meetings::ActionOwner::Other => "Someone else",
+                vox_shared::meetings::ActionOwner::Unknown => "Unconfirmed",
+            };
+            output.push_str(&format!("- {} ({owner})\n", action.title));
+            if !action.notes.is_empty() {
+                output.push_str(&format!("  {}\n", action.notes.replace('\n', "\n  ")));
+            }
         }
     }
     output

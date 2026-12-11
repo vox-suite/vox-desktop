@@ -54,7 +54,7 @@ function Section({
 }) {
   return items.length ? (
     <section>
-      <h3 className="mb-2 text-sm font-semibold">{title}</h3>
+      <h3 className="meeting-section-title">{title}</h3>
       <ul className="space-y-3">
         {items.map((item, i) => (
           <li key={i}>
@@ -73,14 +73,24 @@ export function MeetingSummary({
   library,
   busy,
   timezone,
+  subjectName,
 }: {
   meeting: Meeting;
   library: MeetingLibrary;
   busy: boolean;
   timezone: string;
+  subjectName?: string | null;
 }) {
   const saved = meeting.analysis;
-  const [names, setNames] = useState(() => saved?.my_names.join(", ") ?? "");
+  const [names, setNames] = useState(
+    () => saved?.my_names.join(", ") || defaultAliases(subjectName),
+  );
+  const personalHeadings = [
+    "How you contributed",
+    "How people responded",
+    "Try next time",
+  ];
+  const overview = contentItems(meeting, personalHeadings);
   const available = meeting.tracks.some((t) => t.segments.length);
   const content = saved?.response.analysis;
   const rows: { key: string; action: ActionCandidate }[] = content
@@ -108,29 +118,39 @@ export function MeetingSummary({
     });
   }
   return (
-    <div className="space-y-6 px-5 py-5">
-      <section className="space-y-3 border-b border-line pb-5">
-        <h3 className="text-sm font-semibold">Summary and suggested tasks</h3>
-        <p className="text-xs leading-relaxed text-muted-foreground">
-          Generate sends this transcript and the name aliases below to Vox’s
-          cloud text model. Audio stays local. Review suggestions before adding
-          tasks to your Timeline.
-        </p>
-        <label className="block space-y-1.5">
-          <span className="text-xs text-muted-foreground">
-            Names people use for you (optional)
-          </span>
-          <Input
-            value={names}
-            maxLength={800}
-            onChange={(e) => setNames(e.target.value)}
-            placeholder="Names or aliases, separated by commas"
-          />
-        </label>
-        <p className="text-xs text-muted-foreground">
-          Capture sources don’t identify speakers. Unclear assignments stay
-          marked as uncertain.
-        </p>
+    <div className="meeting-debrief">
+      <section className="meeting-summary-tools">
+        <div className="min-w-0">
+          <h3 className="font-medium">Your meeting debrief</h3>
+          {!saved && (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Use the transcript to review what you contributed and what you own
+              next.
+            </p>
+          )}
+        </div>
+        <details className="meeting-summary-settings">
+          <summary className="cursor-pointer text-xs text-muted-foreground">
+            Summary settings
+          </summary>
+          <div className="mt-3 space-y-2">
+            <label className="block space-y-1.5">
+              <span className="text-xs text-muted-foreground">
+                Names people use for you
+              </span>
+              <Input
+                value={names}
+                maxLength={800}
+                onChange={(e) => setNames(e.target.value)}
+                placeholder="Names or aliases, separated by commas"
+              />
+            </label>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Generate sends the transcript and these names to Vox’s cloud text
+              model. Audio stays local.
+            </p>
+          </div>
+        </details>
         <Button
           size="sm"
           disabled={busy || !available || meeting.state === "recording"}
@@ -165,14 +185,21 @@ export function MeetingSummary({
       </section>
       {content && (
         <>
-          <p className="text-xs text-muted-foreground">
-            Generated{" "}
-            {new Date(saved!.created_ms).toLocaleString(undefined, {
-              timeZone: timezone,
-            })}
-            . Your handwritten notes remain separate.
-          </p>
-          <Section title="Summary" items={content.overview} meeting={meeting} />
+          <div className="meeting-summary-lead">
+            <Section
+              title="The takeaway"
+              items={overview.takeaway}
+              meeting={meeting}
+            />
+          </div>
+          {personalHeadings.map((title, index) => (
+            <Section
+              key={title}
+              title={title}
+              items={overview.personal[index]}
+              meeting={meeting}
+            />
+          ))}
           <Section
             title="Decisions"
             items={content.decisions}
@@ -184,82 +211,91 @@ export function MeetingSummary({
             meeting={meeting}
           />
           <section>
-            <h3 className="text-sm font-semibold">Suggested tasks</h3>
-            <p className="mb-3 mt-1 text-xs text-muted-foreground">
-              Adding a suggestion makes it your human to-do. It does not start
-              an agent or schedule a reminder.
-            </p>
+            <h3 className="meeting-section-title">Follow-ups</h3>
+
             {rows.length ? (
               <ul className="divide-y divide-line">
-                {rows.map(({ action, key }) => {
-                  const review = meeting.action_reviews.find(
-                      (r) => r.key === key,
-                    ),
-                    approved = review?.approved_task,
-                    due = approved ? approved.due_at : action.due_at;
-                  return (
-                    <li key={key} className="py-4">
-                      <h4 className="select-text break-words text-sm font-medium">
-                        {approved?.title ?? action.title}
-                      </h4>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {action.owner === "me"
-                          ? "Suggested for you"
-                          : action.owner === "other"
-                            ? "Suggested for someone else"
-                            : "Owner uncertain"}
-                        {due
-                          ? ` · Suggested deadline ${new Date(due).toLocaleString(undefined, { timeZone: timezone })}`
-                          : " · No deadline"}
-                      </p>
-                      {(approved?.notes ?? action.notes) && (
-                        <p className="mt-2 select-text whitespace-pre-wrap break-words text-sm">
-                          {approved?.notes ?? action.notes}
+                {[...rows]
+                  .sort(
+                    (a, b) =>
+                      Number(b.action.owner === "me") -
+                      Number(a.action.owner === "me"),
+                  )
+                  .map(({ action, key }) => {
+                    const review = meeting.action_reviews.find(
+                        (r) => r.key === key,
+                      ),
+                      approved = review?.approved_task,
+                      due = approved ? approved.due_at : action.due_at;
+                    return (
+                      <li key={key} className="py-4">
+                        <h4 className="select-text break-words text-sm font-medium">
+                          {approved?.title ?? action.title}
+                        </h4>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {action.owner === "me"
+                            ? "Your action"
+                            : action.owner === "other"
+                              ? "Someone else’s action"
+                              : "Owner uncertain"}
+                          {due
+                            ? ` · Suggested deadline ${new Date(due).toLocaleString(undefined, { timeZone: timezone })}`
+                            : " · No deadline"}
                         </p>
-                      )}
-                      <Evidence
-                        meeting={meeting}
-                        ids={action.evidence_ids}
-                        quote={action.evidence_quote}
-                      />
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        {review?.state === "saved" ? (
-                          <span className="text-xs text-mint">
-                            Added previously to Timeline
-                          </span>
-                        ) : review?.state === "dismissed" ? (
-                          <span className="text-xs text-muted-foreground">
-                            Dismissed
-                          </span>
-                        ) : (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={
-                                busy ||
-                                (!!saved?.stale && review?.state !== "pending")
-                              }
-                              onClick={() => void library.promoteAction(key)}
-                            >
-                              {review?.state === "pending"
-                                ? "Retry saving approved task"
-                                : "Add to my tasks"}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={busy || review?.state === "pending"}
-                              onClick={() => void library.dismissAction(key)}
-                            >
-                              Dismiss
-                            </Button>
-                          </>
+                        {(approved?.notes ?? action.notes) && (
+                          <p className="mt-2 select-text whitespace-pre-wrap break-words text-sm">
+                            <span className="font-medium">
+                              {action.owner === "me"
+                                ? "Why it’s yours. "
+                                : "Context. "}
+                            </span>
+                            {approved?.notes ?? action.notes}
+                          </p>
                         )}
-                      </div>
-                    </li>
-                  );
-                })}
+                        <Evidence
+                          meeting={meeting}
+                          ids={action.evidence_ids}
+                          quote={action.evidence_quote}
+                        />
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          {review?.state === "saved" ? (
+                            <span className="text-xs text-mint">
+                              Added previously to Timeline
+                            </span>
+                          ) : review?.state === "dismissed" ? (
+                            <span className="text-xs text-muted-foreground">
+                              Dismissed
+                            </span>
+                          ) : (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={
+                                  busy ||
+                                  (!!saved?.stale &&
+                                    review?.state !== "pending")
+                                }
+                                onClick={() => void library.promoteAction(key)}
+                              >
+                                {review?.state === "pending"
+                                  ? "Retry saving approved task"
+                                  : "Add to my tasks"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={busy || review?.state === "pending"}
+                                onClick={() => void library.dismissAction(key)}
+                              >
+                                Dismiss
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
               </ul>
             ) : (
               <p className="mt-3 text-sm text-muted-foreground">
@@ -271,4 +307,25 @@ export function MeetingSummary({
       )}
     </div>
   );
+}
+
+function contentItems(meeting: Meeting, headings: string[]) {
+  const takeaway: CitedText[] = [];
+  const personal: CitedText[][] = headings.map(() => []);
+  for (const item of meeting.analysis?.response.analysis.overview ?? []) {
+    const end = item.text.indexOf("] ");
+    const number = end < 0 ? -1 : headings.indexOf(item.text.slice(1, end));
+    if (number !== -1 && item.text.startsWith("[")) {
+      personal[number].push({ ...item, text: item.text.slice(end + 2) });
+    } else {
+      takeaway.push(item);
+    }
+  }
+  return { takeaway, personal };
+}
+
+function defaultAliases(name: string | null | undefined) {
+  if (!name) return "";
+  const first = name.trim().split(/\s+/)[0];
+  return first.length >= 2 && first !== name ? `${name}, ${first}` : name;
 }

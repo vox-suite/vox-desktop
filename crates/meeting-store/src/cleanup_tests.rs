@@ -149,7 +149,7 @@ fn schema_one_migrates_without_marking_old_transcripts_for_cleanup() {
     drop(store);
     let conn =
         Connection::open(temp.path().join(owner.to_string()).join("meetings.sqlite3")).unwrap();
-    conn.execute_batch("DROP INDEX meetings_auto_transcribe; ALTER TABLE meetings DROP COLUMN auto_transcribe; ALTER TABLE meetings DROP COLUMN audio_cleanup_pending; ALTER TABLE meetings DROP COLUMN audio_deleted; PRAGMA user_version=1;").unwrap();
+    conn.execute_batch("DROP INDEX meetings_auto_transcribe; ALTER TABLE meetings DROP COLUMN auto_transcribe; ALTER TABLE meetings DROP COLUMN backup_revision; ALTER TABLE meetings DROP COLUMN audio_cleanup_pending; ALTER TABLE meetings DROP COLUMN audio_deleted; PRAGMA user_version=1;").unwrap();
     drop(conn);
     let mut store = Store::open(temp.path(), owner).unwrap();
     let m = store.get(id).unwrap();

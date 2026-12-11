@@ -2,7 +2,16 @@ import { AskAboutMeeting } from "./ask-about-meeting";
 import { MeetingSummary } from "./meeting-summary";
 import { TranscribeRecording } from "./recording-controls";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Download, FileUp, Trash2, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  FileUp,
+  Trash2,
+  RefreshCw,
+  MoreHorizontal,
+  NotebookPen,
+  MessageCircle,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,6 +21,14 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { platform } from "@/platform";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import type {
   MeetingLibrary,
@@ -23,15 +40,19 @@ export function MeetingDetail({
   library,
   state,
   timezone,
+  subjectName,
 }: {
   accountId: string;
   library: MeetingLibrary;
   state: MeetingLibraryState;
   timezone: string;
+  subjectName?: string | null;
 }) {
   const meeting = state.detail!;
   const [deleting, setDeleting] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
   useEffect(() => {
     const save = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key === "s") {
@@ -62,7 +83,7 @@ export function MeetingDetail({
             <ArrowLeft aria-hidden="true" />
           </Button>
           <div className="min-w-0">
-            <h2 className="select-text break-words text-lg font-semibold tracking-tight">
+            <h2 className="meeting-document-title select-text break-words">
               {meeting.title}
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
@@ -79,40 +100,65 @@ export function MeetingDetail({
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Reload meeting"
-            disabled={locked}
-            onClick={() => void library.select(meeting.id)}
-          >
-            <RefreshCw aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Export saved meeting"
-            title={
-              state.dirty
-                ? "Save notes before exporting"
-                : "Export saved meeting"
-            }
-            disabled={locked || state.dirty}
-            onClick={() => void library.exportText()}
-          >
-            <Download aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Delete meeting"
-            disabled={locked || activeRecording}
-            onClick={() => setDeleting(true)}
-          >
-            <Trash2 aria-hidden="true" />
-          </Button>
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Meeting actions"
+              className="shrink-0"
+            >
+              <MoreHorizontal aria-hidden="true" />
+              {state.dirty && (
+                <span
+                  className="absolute size-2 translate-x-2 -translate-y-2 rounded-full bg-foreground"
+                  aria-label="Unsaved notes"
+                />
+              )}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {platform().meetings?.ask && (
+              <DropdownMenuItem onSelect={() => setAskOpen(true)}>
+                <MessageCircle />
+                Ask your agent
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onSelect={() => setNotesOpen(true)}>
+              <NotebookPen />
+              Your notes
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={locked || state.dirty}
+              onSelect={() => void library.exportText()}
+            >
+              <Download />
+              Export Markdown
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={locked || activeRecording}
+              onSelect={beginImport}
+            >
+              <FileUp />
+              Import transcript
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={locked}
+              onSelect={() => void library.select(meeting.id)}
+            >
+              <RefreshCw />
+              Reload meeting
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={locked || activeRecording}
+              onSelect={() => setDeleting(true)}
+            >
+              <Trash2 />
+              Delete meeting
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </header>
       {state.detailError && (
         <p role="alert" className="mx-6 mb-3 text-sm text-destructive">
@@ -132,88 +178,76 @@ export function MeetingDetail({
               : "The recording did not finish. Saved notes are still available."}
         </p>
       )}
-      {meeting.audio_cleanup_pending ? (
-        <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-xs">
-          <p className="flex-1" role="status">
-            Transcript saved. Temporary audio cleanup needs a retry.
-          </p>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={locked}
-            onClick={() => void library.cleanupAudio()}
-          >
-            Retry audio cleanup
-          </Button>
-        </div>
-      ) : !meeting.audio_available &&
-        (meeting.mic_frames > 0 || meeting.system_frames > 0) ? (
-        <p
-          role="status"
-          className="border-b border-line px-4 py-2 text-xs text-muted-foreground"
-        >
-          No local audio retained. Your transcript and notes remain.
-        </p>
-      ) : null}
-      <TranscribeRecording
-        accountId={accountId}
-        id={meeting.id}
-        available={
-          !activeRecording &&
-          meeting.audio_available &&
-          !meeting.audio_cleanup_pending &&
-          (meeting.mic_frames > 0 || meeting.system_frames > 0)
-        }
-      />
       <Tabs
-        defaultValue={meeting.tracks.length ? "transcript" : "notes"}
+        defaultValue={
+          meeting.analysis || !meeting.tracks.length ? "summary" : "transcript"
+        }
         className="flex min-h-0 flex-1 flex-col gap-0"
       >
         <div className="meeting-detail-toolbar">
           <TabsList variant="line">
             <TabsTrigger value="summary">Summary</TabsTrigger>
-            <TabsTrigger value="ask">Ask agent</TabsTrigger>
             <TabsTrigger value="transcript">Transcript</TabsTrigger>
-            <TabsTrigger value="notes">
-              Your notes
-              {state.dirty && (
-                <span
-                  className="ml-1 size-1.5 rounded-full bg-current"
-                  aria-label="Unsaved changes"
-                />
-              )}
-            </TabsTrigger>
           </TabsList>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={locked || activeRecording}
-            onClick={beginImport}
-          >
-            <FileUp aria-hidden="true" />
-            Import transcript
-          </Button>
         </div>
-        <TabsContent value="ask" className="meeting-tab-body">
-          <AskAboutMeeting key={accountId + meeting.id} meeting={meeting} />
-        </TabsContent>
         <TabsContent value="summary" className="meeting-tab-body">
           <MeetingSummary
             meeting={meeting}
             library={library}
             busy={locked}
             timezone={timezone}
+            subjectName={subjectName}
           />
         </TabsContent>
         <TabsContent value="transcript" className="meeting-tab-body min-h-0">
-          <MeetingTranscript
-            meeting={meeting}
-            onImport={beginImport}
-            importing={locked || activeRecording}
-          />
+          <div className="flex h-full min-h-0 flex-col">
+            {meeting.audio_cleanup_pending ? (
+              <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-xs">
+                <p className="flex-1" role="status">
+                  Transcript saved. Temporary audio cleanup needs a retry.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={locked}
+                  onClick={() => void library.cleanupAudio()}
+                >
+                  Retry audio cleanup
+                </Button>
+              </div>
+            ) : null}
+            <TranscribeRecording
+              accountId={accountId}
+              id={meeting.id}
+              available={
+                !activeRecording &&
+                meeting.audio_available &&
+                !meeting.audio_cleanup_pending &&
+                (meeting.mic_frames > 0 || meeting.system_frames > 0)
+              }
+            />
+            <MeetingTranscript
+              meeting={meeting}
+              onImport={beginImport}
+              importing={locked || activeRecording}
+            />
+          </div>
         </TabsContent>
-        <TabsContent value="notes" className="meeting-tab-body min-h-0">
-          <div className="meeting-notes-editor">
+      </Tabs>
+      <Dialog open={askOpen} onOpenChange={setAskOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Ask about this meeting</DialogTitle>
+          </DialogHeader>
+          <AskAboutMeeting key={accountId + meeting.id} meeting={meeting} />
+        </DialogContent>
+      </Dialog>
+      <Dialog open={notesOpen} onOpenChange={setNotesOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Your notes</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
             <div className="mb-3 flex items-center justify-between gap-2">
               <label
                 htmlFor={`meeting-notes-${meeting.id}`}
@@ -284,8 +318,8 @@ export function MeetingDetail({
               </section>
             )}
           </div>
-        </TabsContent>
-      </Tabs>
+        </DialogContent>
+      </Dialog>
       <Dialog open={deleting} onOpenChange={setDeleting}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>

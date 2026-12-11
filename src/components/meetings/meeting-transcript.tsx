@@ -37,8 +37,8 @@ export function MeetingTranscript({
       <div className="meetings-empty">
         <h3>No transcript yet</h3>
         <p>
-          Add a transcript from a local recording. Your written notes are
-          available in the next tab.
+          A recorded meeting will appear here after transcription. You can also
+          import an existing transcript.
         </p>
         <Button variant="outline" disabled={importing} onClick={onImport}>
           Import transcript
@@ -46,7 +46,7 @@ export function MeetingTranscript({
       </div>
     );
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <div className="meeting-transcript-controls">
         <div role="group" aria-label="Audio source" className="flex gap-1">
           {(["mic", "system"] as const)
