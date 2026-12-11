@@ -47,6 +47,7 @@ impl Store {
         );
         ensure!(self.conn.execute("UPDATE meetings SET state=?1,lease_token=NULL,lease_until=NULL,revision=revision+1,updated_ms=?2 WHERE id=?3 AND deleted=0 AND state='recording' AND lease_token=?4",params![state.as_str(),now,id.to_string(),token.to_string()])? == 1,"recording lease lost");
         self.recording_locks.remove(&id);
+        self.flush_meeting_file(id)?;
         self.get(id)
     }
     pub fn recover_expired(&mut self, now: i64) -> Result<Vec<Uuid>> {
@@ -76,6 +77,9 @@ impl Store {
             locks.push(lock);
         }
         tx.commit()?;
+        for id in &recovered {
+            self.flush_meeting_file(*id)?;
+        }
         Ok(recovered)
     }
     /// Retryable repair of expired or already-interrupted sessions. Never resumes capture.
@@ -129,6 +133,7 @@ impl Store {
             }
             tx.execute("UPDATE meetings SET mic_frames=?1,system_frames=?2,updated_ms=?3,revision=revision+?4 WHERE id=?5 AND state='interrupted'",params![mic,system,now,i64::from(before!=(mic,system)),raw])?;
             tx.commit()?;
+            self.flush_meeting_file(id)?;
             reports.push(RecoveryReport {
                 id,
                 tracks,

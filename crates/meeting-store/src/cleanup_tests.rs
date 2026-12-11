@@ -149,7 +149,7 @@ fn schema_one_migrates_without_marking_old_transcripts_for_cleanup() {
     drop(store);
     let conn =
         Connection::open(temp.path().join(owner.to_string()).join("meetings.sqlite3")).unwrap();
-    conn.execute_batch("ALTER TABLE meetings DROP COLUMN audio_cleanup_pending; ALTER TABLE meetings DROP COLUMN audio_deleted; PRAGMA user_version=1;").unwrap();
+    conn.execute_batch("DROP INDEX meetings_auto_transcribe; ALTER TABLE meetings DROP COLUMN auto_transcribe; ALTER TABLE meetings DROP COLUMN audio_cleanup_pending; ALTER TABLE meetings DROP COLUMN audio_deleted; PRAGMA user_version=1;").unwrap();
     drop(conn);
     let mut store = Store::open(temp.path(), owner).unwrap();
     let m = store.get(id).unwrap();
@@ -224,4 +224,36 @@ fn processing_save_does_not_adopt_a_revision_changed_after_its_write() {
         .is_err());
     assert!(store.recording_path(id).exists());
     assert_eq!(store.get(id).unwrap().notes, "Concurrent note");
+}
+
+#[test]
+fn only_automatic_captures_are_queued_after_restart() {
+    let temp = tempfile::tempdir().unwrap();
+    let owner = Uuid::new_v4();
+    let auto = Uuid::new_v4();
+    let manual = Uuid::new_v4();
+    let mut store = Store::open(temp.path(), owner).unwrap();
+    for (id, automatic) in [(auto, true), (manual, false)] {
+        let token = Uuid::new_v4();
+        store
+            .create_with_transcription(id, "Test call", 1, automatic)
+            .unwrap();
+        store.begin_recording(id, token, 2).unwrap();
+        assert!(store
+            .pending_auto_transcriptions()
+            .unwrap()
+            .iter()
+            .all(|pending| *pending != id));
+        store.checkpoint(id, token, 16000, 16000, 3).unwrap();
+        store
+            .finish_recording(id, token, MeetingState::Captured, 4)
+            .unwrap();
+    }
+    drop(store);
+    let mut store = Store::open(temp.path(), owner).unwrap();
+    assert_eq!(store.pending_auto_transcriptions().unwrap(), vec![auto]);
+    store
+        .delete(auto, store.get(auto).unwrap().revision, 5)
+        .unwrap();
+    assert!(store.pending_auto_transcriptions().unwrap().is_empty());
 }

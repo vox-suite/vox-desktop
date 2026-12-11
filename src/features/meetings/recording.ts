@@ -81,8 +81,10 @@ export class RecordingSession {
       });
       if (
         next.id &&
-        next.phase !== previous.phase &&
-        ["captured", "ready", "failed"].includes(next.phase)
+        (next.id !== previous.id || next.phase !== previous.phase) &&
+        ["recording", "captured", "transcribing", "ready", "failed"].includes(
+          next.phase,
+        )
       )
         this.changed();
     } catch (e) {
@@ -111,7 +113,6 @@ export class RecordingSession {
   start(title: string) {
     return this.run(async () => {
       await this.port.start(title);
-      if (this.active) this.changed();
     });
   }
   stop() {

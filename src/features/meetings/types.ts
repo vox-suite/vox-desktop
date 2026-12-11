@@ -42,8 +42,15 @@ export type RecoveryReport = {
     error: string | null;
   }[];
 };
+export type MeetingView = "summary" | "transcript";
+
 export interface MeetingsPort {
+  ask?(id: string, view: MeetingView, question: string): Promise<string>;
   recording?: MeetingRecordingPort;
+  autoRecording?: {
+    get(): Promise<{ supported: boolean; enabled: boolean }>;
+    set(enabled: boolean): Promise<void>;
+  };
   list(offset: number, limit: number): Promise<MeetingSummary[]>;
   get(id: string): Promise<Meeting>;
   create(title: string): Promise<Meeting>;

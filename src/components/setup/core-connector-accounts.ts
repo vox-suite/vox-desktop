@@ -405,3 +405,13 @@ export function getPhoneLink() {
 export function updatePhoneLink(input: {number: string} | {code: string}) {
   return request("POST", "/agent/phone", input);
 }
+
+export type MeetingAccess = { summary: boolean; transcript: boolean };
+
+export function getMeetingAccess() {
+  return request<MeetingAccess>("GET", "/meetings/access");
+}
+
+export function setMeetingAccess(access: Partial<MeetingAccess>) {
+  return request<MeetingAccess>("POST", "/meetings/access", access);
+}

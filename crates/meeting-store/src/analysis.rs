@@ -173,6 +173,7 @@ impl Store {
             params![now, id.to_string()],
         )?;
         tx.commit()?;
+        self.flush_meeting_file(id)?;
         self.get(id)
     }
     pub fn prepare_action(&mut self, id: Uuid, key: &str) -> Result<Option<serde_json::Value>> {

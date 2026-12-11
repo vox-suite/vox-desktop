@@ -25,6 +25,7 @@ pub struct Status {
 }
 struct Job {
     owner: String,
+    automatic: bool,
     stop: Arc<AtomicBool>,
     status: Status,
 }
@@ -66,7 +67,7 @@ fn owner(auth: &AuthManager) -> Result<String, String> {
         .map(|s| s.user_id)
         .ok_or("Sign in first".into())
 }
-fn root(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn root(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app
         .path()
         .app_data_dir()
@@ -115,10 +116,21 @@ pub async fn meeting_recording_start(
     auth: State<'_, AuthManager>,
     title: String,
 ) -> Result<Meeting, String> {
-    let owner = owner(&auth)?;
+    start_recording(&app, owner(&auth)?, &title, false)
+}
+
+pub(crate) fn start_recording(
+    app: &AppHandle,
+    owner: String,
+    title: &str,
+    automatic: bool,
+) -> Result<Meeting, String> {
+    if owner != self::owner(&app.state::<AuthManager>())? {
+        return Err("Account changed".into());
+    }
     let account = Uuid::parse_str(&owner).map_err(|e| e.to_string())?;
     let lease = app.state::<AudioOwnership>().acquire()?;
-    let root = root(&app)?;
+    let root = root(app)?;
     let recording_state = app.state::<RecordingState>();
     let mut job = recording_state
         .0
@@ -136,11 +148,12 @@ pub async fn meeting_recording_start(
     let id = Uuid::new_v4();
     let started = now_ms().map_err(|e| e.to_string())?;
     let meeting = store
-        .create(id, &title, started)
+        .create_with_transcription(id, title, started, automatic)
         .map_err(|e| e.to_string())?;
     let stop = Arc::new(AtomicBool::new(false));
     *job = Some(Job {
         owner: owner.clone(),
+        automatic,
         stop: stop.clone(),
         status: Status {
             id: Some(id),
@@ -156,6 +169,10 @@ pub async fn meeting_recording_start(
         let worker_stop = stop.clone();
         let task = tauri::async_runtime::spawn_blocking(move || {
             let _lease = lease;
+            anyhow::ensure!(
+                !worker_stop.load(Ordering::SeqCst),
+                "Recording cancelled before starting"
+            );
             library::record_existing(&root, account, id, 7200, &worker_stop)
         });
         tokio::pin!(task);
@@ -187,6 +204,21 @@ pub async fn meeting_recording_start(
         );
     });
     Ok(meeting)
+}
+impl RecordingState {
+    pub(crate) fn stop_automatic_recording(&self, owner: &str) {
+        if let Ok(mut job) = self.0.lock() {
+            if let Some(job) = job.as_mut().filter(|job| {
+                job.automatic && job.owner == owner && job.status.phase == "recording"
+            }) {
+                job.stop.store(true, Ordering::SeqCst);
+                job.status.phase = "stopping".into();
+            }
+        }
+    }
+    pub(crate) fn shutting_down(&self) -> bool {
+        self.1.load(Ordering::SeqCst)
+    }
 }
 #[tauri::command]
 pub fn meeting_recording_stop(
@@ -320,6 +352,14 @@ pub async fn meeting_transcribe(
     id: Uuid,
 ) -> Result<(), String> {
     let owner = owner(&auth)?;
+    start_transcription(app, owner, id).await
+}
+pub(crate) async fn start_transcription(
+    app: AppHandle,
+    owner: String,
+    id: Uuid,
+) -> Result<(), String> {
+    let auth = app.state::<AuthManager>();
     let account = Uuid::parse_str(&owner).map_err(|e| e.to_string())?;
     let root = root(&app)?;
     let config_app = app.clone();
@@ -344,6 +384,7 @@ pub async fn meeting_transcribe(
         }
         *job = Some(Job {
             owner: owner.clone(),
+            automatic: false,
             stop: stop.clone(),
             status: Status {
                 id: Some(id),
@@ -428,6 +469,7 @@ mod tests {
         let state = RecordingState::default();
         *state.0.lock().unwrap() = Some(Job {
             owner: Uuid::new_v4().to_string(),
+            automatic: false,
             stop: Arc::new(AtomicBool::new(false)),
             status: Status {
                 phase: "transcribing".into(),

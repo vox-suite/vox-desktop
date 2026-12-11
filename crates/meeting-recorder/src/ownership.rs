@@ -6,6 +6,10 @@ use std::sync::{
 pub struct AudioOwnership(Arc<AtomicBool>);
 pub struct AudioLease(Arc<AtomicBool>);
 impl AudioOwnership {
+    pub fn in_use(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+
     pub fn acquire(&self) -> Result<AudioLease, String> {
         self.0
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)

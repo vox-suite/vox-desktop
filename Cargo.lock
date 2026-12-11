@@ -6496,7 +6496,7 @@ dependencies = [
 
 [[package]]
 name = "vox-desktop"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -6506,6 +6506,7 @@ dependencies = [
  "futures-util",
  "keyring",
  "objc2",
+ "objc2-core-audio",
  "objc2-core-location",
  "objc2-foundation",
  "portable-pty",

@@ -87,16 +87,18 @@ pub async fn meeting_analyze(
     if let Some(meeting) = cached {
         return Ok(meeting);
     }
-    let (status, value) = post(
+    let token = auth.connector_access_token_for(Some(&owner)).await?;
+    require_owner(&auth, &owner)?;
+    let value = crate::sync_client::connector_request_with_token(
         &auth,
-        &session.vox_token,
-        "/v1/meetings/analyze",
-        &serde_json::to_value(&input).map_err(|e| e.to_string())?,
+        &token,
+        reqwest::Method::POST,
+        "/v1/connector-accounts/meetings/analyze",
+        &[],
+        Some(serde_json::to_value(&input).map_err(|e| e.to_string())?),
+        std::time::Duration::from_secs(75),
     )
     .await?;
-    if status != 200 {
-        return Err(error(status, &value));
-    }
     let response: AnalysisResponse =
         serde_json::from_value(value).map_err(|_| "Vox returned an invalid meeting analysis")?;
     access_for_owner(app, &auth, owner, move |store| {
@@ -152,4 +154,79 @@ pub async fn meeting_dismiss_action(
     key: String,
 ) -> Result<Meeting, String> {
     access(app, &auth, move |store| store.dismiss_action(id, &key)).await
+}
+
+fn require_owner(auth: &AuthManager, owner: &str) -> Result<(), String> {
+    if auth.current_session().as_ref().map(|s| s.user_id.as_str()) != Some(owner) {
+        return Err("Account changed; reopen the meeting".into());
+    }
+    Ok(())
+}
+
+#[derive(Clone, Copy, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MeetingView {
+    Summary,
+    Transcript,
+}
+
+#[tauri::command]
+pub async fn meeting_ask(
+    app: AppHandle,
+    auth: State<'_, AuthManager>,
+    id: Uuid,
+    view: MeetingView,
+    question: String,
+) -> Result<String, String> {
+    use crate::sync_client::connector_request_with_token;
+    use std::time::Duration;
+    if question.trim().is_empty() || question.len() > 4096 {
+        return Err("Enter a question of up to 4,096 bytes".into());
+    }
+    let owner = auth.current_session().ok_or("Sign in first")?.user_id;
+    let token = auth.connector_access_token_for(Some(&owner)).await?;
+    require_owner(&auth, &owner)?;
+    let grants = connector_request_with_token(
+        &auth,
+        &token,
+        reqwest::Method::GET,
+        "/v1/connector-accounts/meetings/access",
+        &[],
+        None,
+        Duration::from_secs(12),
+    )
+    .await?;
+    let scope = match view {
+        MeetingView::Summary => "summary",
+        MeetingView::Transcript => "transcript",
+    };
+    if grants[scope].as_bool() != Some(true) {
+        return Err(format!(
+            "Enable {scope} access in Connections → Meetings first."
+        ));
+    }
+    let context = access_for_owner(app, &auth, owner.clone(), move |store| {
+        let meeting = store.get(id)?;
+        match view {
+            MeetingView::Summary => vox_meeting_store::agent_summary(&meeting),
+            MeetingView::Transcript => vox_meeting_store::agent_transcript(&meeting),
+        }
+    })
+    .await?;
+    require_owner(&auth, &owner)?;
+    let result = connector_request_with_token(
+        &auth,
+        &token,
+        reqwest::Method::POST,
+        "/v1/connector-accounts/meetings/ask",
+        &[],
+        Some(serde_json::json!({"view":view,"question":question,"context":context})),
+        Duration::from_secs(75),
+    )
+    .await?;
+    require_owner(&auth, &owner)?;
+    result["reply"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or("Invalid agent answer".into())
 }

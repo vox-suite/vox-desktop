@@ -11,6 +11,7 @@ mod device_link;
 mod live_link;
 mod local_voice;
 mod meeting_analysis;
+mod meeting_detection;
 mod meetings;
 mod meeting_recording;
 mod meeting_models;
@@ -88,6 +89,7 @@ pub fn run() {
         .manage(SessionManager::new())
         .manage(vox_meeting_recorder::ownership::AudioOwnership::default())
         .manage(meeting_recording::RecordingState::default())
+        .manage(meeting_detection::AutoMeetingState::default())
         .manage(meeting_models::MeetingModelsState::default())
         .manage(device_link::DeviceLinkState::default())
         .manage(device_link::RemoteControl::load())
@@ -134,12 +136,16 @@ pub fn run() {
                 tauri::async_runtime::spawn(device_link::run_supervisor(app.handle().clone()));
             }
             tauri::async_runtime::spawn(live_link::run_supervisor(app.handle().clone()));
+            #[cfg(target_os = "macos")]
+            tauri::async_runtime::spawn(meeting_detection::supervise(app.handle().clone()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             meetings::meeting_import_transcript,
             meetings::meeting_export_text,
             meeting_recording::meeting_recording_start,
+            meeting_detection::meeting_auto_recording,
+            meeting_detection::meeting_set_auto_recording,
             meeting_recording::meeting_recording_status,
             meeting_recording::meeting_recording_stop,
             meeting_recording::meeting_model_ready,
@@ -149,6 +155,7 @@ pub fn run() {
             meeting_recording::meeting_model_choose,
             meeting_recording::meeting_transcribe,
             meeting_analysis::meeting_analyze,
+            meeting_analysis::meeting_ask,
             meeting_analysis::meeting_promote_action,
             meeting_analysis::meeting_dismiss_action,
             meetings::meeting_list,

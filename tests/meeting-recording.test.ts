@@ -62,7 +62,7 @@ test("failed stop stays visible and can be retried", async () => {
   await session.stop();
   assert.equal(count, 2);
 });
-test("completed capture notifies library exactly once per phase transition", async () => {
+test("background capture notifies the library at start and completion", async () => {
   let phase: RecordingStatus["phase"] = "recording",
     changes = 0;
   const session = new RecordingSession(
@@ -72,10 +72,11 @@ test("completed capture notifies library exactly once per phase transition", asy
     },
   );
   await session.poll();
+  assert.equal(changes, 1);
   phase = "captured";
   await session.poll();
   await session.poll();
-  assert.equal(changes, 1);
+  assert.equal(changes, 2);
 });
 
 test("a status request started before recording cannot overwrite the new session", async () => {

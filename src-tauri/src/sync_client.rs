@@ -107,6 +107,19 @@ async fn connector_request(
     body: Option<Value>,
     timeout: Duration,
 ) -> Result<Value, String> {
+    let token = auth.connector_access_token().await?;
+    connector_request_with_token(auth, &token, method, path, query, body, timeout).await
+}
+
+pub(crate) async fn connector_request_with_token(
+    auth: &AuthManager,
+    token: &str,
+    method: reqwest::Method,
+    path: &str,
+    query: &[(String, String)],
+    body: Option<Value>,
+    timeout: Duration,
+) -> Result<Value, String> {
     let url = connector_endpoint(&auth.config().connector_api_url, path)?;
     static CLIENT: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
     let client = CLIENT
@@ -117,7 +130,6 @@ async fn connector_request(
         })
         .as_ref()
         .map_err(|_| "Connector API client could not start")?;
-    let token = auth.connector_access_token().await?;
     let request = client
         .request(method, url)
         .bearer_auth(token)

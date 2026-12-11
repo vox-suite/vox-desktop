@@ -623,10 +623,20 @@ impl AuthManager {
     }
 
     pub async fn connector_access_token(&self) -> Result<String, String> {
+        self.connector_access_token_for(None).await
+    }
+
+    pub(crate) async fn connector_access_token_for(
+        &self,
+        owner: Option<&str>,
+    ) -> Result<String, String> {
         use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 
         let _refresh = self.session_refresh.lock().await;
-        let session = self.current_session().ok_or("Not signed in")?;
+        let session = self
+            .current_session()
+            .filter(|session| owner.is_none_or(|owner| session.user_id == owner))
+            .ok_or("Not signed in or account changed")?;
         let expiry = session
             .access_token
             .split('.')

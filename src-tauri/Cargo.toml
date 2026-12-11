@@ -1,6 +1,6 @@
 [package]
 name = "vox-desktop"
-version = "0.1.6"
+version = "0.1.7"
 description = "Vox desktop voice client"
 authors = ["Vox"]
 edition = "2021"
@@ -53,5 +53,6 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
 objc2 = "0.6"
+objc2-core-audio = { version = "0.3", default-features = false, features = ["AudioHardware", "objc2-core-audio-types", "libc"] }
 objc2-foundation = { version = "0.3", features = ["NSArray", "NSError", "NSObject", "NSString"] }
 objc2-core-location = { version = "0.3", features = ["CLLocation", "CLLocationManager", "CLLocationManagerDelegate"] }

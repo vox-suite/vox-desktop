@@ -34,6 +34,7 @@ import {
   type OnEdgesChange,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { MeetingAccessEditor } from "./meeting-access-editor";
 import { AgentIdentityEditor } from "./agent-identity-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -643,14 +644,20 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
               className="setup-inspector-content"
               key={inspector && `${inspector.type}:${inspector.id}`}
             >
-              {selectedNode?.id === "agent_identity" && <AgentIdentityEditor key={accountId} />}
-              {selectedNode && selectedNode.id !== "agent_identity" && (
-                <ModuleDetails
-                  module={selectedNode.data.module}
-                  catalog={catalog}
-                  coreAccounts={coreAccounts}
-                />
+              {selectedNode?.id === "agent_identity" && (
+                <AgentIdentityEditor key={accountId} />
               )}
+              {selectedNode?.id === "meetings" && (
+                <MeetingAccessEditor key={accountId} />
+              )}
+              {selectedNode &&
+                !["agent_identity", "meetings"].includes(selectedNode.id) && (
+                  <ModuleDetails
+                    module={selectedNode.data.module}
+                    catalog={catalog}
+                    coreAccounts={coreAccounts}
+                  />
+                )}
               {selectedNode &&
                 selectedNode.id === chatModule?.id &&
                 agentCanInvoke && <AgentPrompt label={chatModule.label} />}

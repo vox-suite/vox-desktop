@@ -51,6 +51,7 @@ impl Store {
             meeting.mic_frames > 0 || meeting.system_frames > 0,
             "No recorded audio to finalize"
         );
+        self.flush_meeting_file(id)?;
         let directory = self.recording_path(id);
         ensure!(
             !directory.is_symlink(),
@@ -105,6 +106,7 @@ impl Store {
         #[cfg(unix)]
         File::open(self.account_dir.join("recordings"))?.sync_all()?;
         self.conn.execute("UPDATE meetings SET audio_cleanup_pending=0,revision=revision+1,updated_ms=?1 WHERE id=?2 AND deleted=0 AND audio_cleanup_pending=1",params![now,id.to_string()])?;
+        self.flush_meeting_file(id)?;
         self.get(id)
     }
     pub fn cleanup_pending_audio(&mut self, now: i64) -> Result<Vec<Uuid>> {

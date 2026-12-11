@@ -1,3 +1,4 @@
+import { AskAboutMeeting } from "./ask-about-meeting";
 import { MeetingSummary } from "./meeting-summary";
 import { TranscribeRecording } from "./recording-controls";
 import { useEffect, useState } from "react";
@@ -171,6 +172,7 @@ export function MeetingDetail({
         <div className="meeting-detail-toolbar">
           <TabsList variant="line">
             <TabsTrigger value="summary">Summary</TabsTrigger>
+            <TabsTrigger value="ask">Ask agent</TabsTrigger>
             <TabsTrigger value="transcript">Transcript</TabsTrigger>
             <TabsTrigger value="notes">
               Your notes
@@ -192,6 +194,9 @@ export function MeetingDetail({
             Import transcript
           </Button>
         </div>
+        <TabsContent value="ask" className="meeting-tab-body">
+          <AskAboutMeeting key={accountId + meeting.id} meeting={meeting} />
+        </TabsContent>
         <TabsContent value="summary" className="meeting-tab-body">
           <MeetingSummary
             meeting={meeting}

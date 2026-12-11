@@ -140,6 +140,7 @@ export function HomeShell({
         userName={userName}
         avatarUrl={avatarUrl}
         usesSupabase={usesSupabase}
+        showMeetingRecording={showWorkspaceFeatures}
         onSignOut={requestSignOut}
       />
     );
