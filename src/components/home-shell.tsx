@@ -38,7 +38,6 @@ import { TimelineView } from "@/components/timeline-view";
 import { useMissionMap } from "@/hooks/use-mission-map";
 import type { Collection } from "@/lib/tauri";
 import { PageLoading } from "@/components/ui/page-loading";
-import type { VoxColor } from "@/lib/theme";
 
 const loadMeetings = () => import("@/components/meetings/meetings-page");
 const MeetingsPage = lazy(() =>
@@ -65,7 +64,6 @@ export function HomeShell({
   callState,
   callError,
   onToggleCall,
-  collections,
 }: {
   activeTab: ShellTab;
   showWorkspaceFeatures?: boolean;
@@ -86,6 +84,12 @@ export function HomeShell({
   const activeTab = isShellTabAvailable(requestedTab, showWorkspaceFeatures)
     ? requestedTab
     : "agent";
+  const connectionsActive = activeTab === "connections";
+  const connectionAccount = accountId ?? accountLabel;
+  const [openedConnectionsFor, setOpenedConnectionsFor] = useState<string>();
+  if (connectionsActive && openedConnectionsFor !== connectionAccount) {
+    setOpenedConnectionsFor(connectionAccount);
+  }
   const [signOutConfirm, setSignOutConfirm] = useState(false);
   const requestSignOut = () => {
     if (hasUnsavedMeetingNotes(accountId ?? accountLabel))
@@ -107,15 +111,10 @@ export function HomeShell({
       />
     );
   } else if (activeTab === "timeline") {
-    body = (
-      <TimelineView
-        collections={collections}
-        onCollapse={() => onTabChange("agent")}
-      />
-    );
+    body = <TimelineView />;
   } else if (activeTab === "meetings") {
     body = (
-      <Suspense fallback={<PageLoadingFrame title="Meetings" accent="mint" />}>
+      <Suspense fallback={<PageLoadingFrame title="Meetings" />}>
         <MeetingsPage
           key={accountId ?? accountLabel}
           accountId={accountId ?? accountLabel}
@@ -125,30 +124,12 @@ export function HomeShell({
     );
   } else if (activeTab === "usage") {
     body = (
-      <Suspense fallback={<PageLoadingFrame title="Usage" accent="violet" />}>
+      <Suspense fallback={<PageLoadingFrame title="Usage" />}>
         <UsagePage />
       </Suspense>
     );
   } else if (activeTab === "updates") {
     body = <UpdatesView />;
-  } else if (activeTab === "connections") {
-    body = (
-      <Suspense
-        fallback={
-          <PageContainer
-            aria-busy="true"
-            className="vox-connections-panel items-center justify-center bg-surface"
-          >
-            <PageLoading accent="coral" label={`Loading ${connectionsTitle}…`} />
-          </PageContainer>
-        }
-      >
-        <SetupCanvas
-          key={accountId ?? accountLabel}
-          accountId={accountId ?? accountLabel}
-        />
-      </Suspense>
-    );
   }
 
   return (
@@ -186,8 +167,8 @@ export function HomeShell({
         <SidebarInset
           data-tauri-drag-region
           className={
-            activeTab === "connections"
-              ? "vox-connections-inset"
+            activeTab === "connections" || activeTab === "timeline"
+              ? "vox-canvas-inset"
               : activeTab === "agent"
                 ? "vox-content-frame pointer-events-none"
                 : "vox-content-frame"
@@ -198,6 +179,29 @@ export function HomeShell({
           </div>
           {showWorkspaceFeatures && activeTab === "agent" && <ActivityLogs />}
           {body}
+          {openedConnectionsFor === connectionAccount && (
+            <div hidden={!connectionsActive} className="min-h-0 flex-1">
+              <Suspense
+                fallback={
+                  <PageContainer
+                    aria-busy="true"
+                    className="vox-canvas-panel items-center justify-center bg-surface"
+                  >
+                    <PageLoading
+                      accent="text"
+                      label={`Loading ${connectionsTitle}…`}
+                    />
+                  </PageContainer>
+                }
+              >
+                <SetupCanvas
+                  key={connectionAccount}
+                  active={connectionsActive}
+                  accountId={connectionAccount}
+                />
+              </Suspense>
+            </div>
+          )}
           {showWorkspaceFeatures && (
             <>
               <DesktopActionOverlay />
@@ -248,13 +252,7 @@ export function HomeShell({
   );
 }
 
-function PageLoadingFrame({
-  title,
-  accent,
-}: {
-  title: string;
-  accent: VoxColor;
-}) {
+function PageLoadingFrame({ title }: { title: string }) {
   return (
     <PageContainer aria-busy="true" aria-label={`Loading ${title}`}>
       <PageHeader className="h-16 px-6 py-0">
@@ -274,7 +272,7 @@ function PageLoadingFrame({
       </PageHeader>
       <PageBody className="flex items-center justify-center">
         <PageLoading
-          accent={accent}
+          accent="text"
           label={`Loading ${title.toLowerCase()}…`}
         />
       </PageBody>

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { timelineDays } from "@/features/timeline/day-store";
 import { errorMessage } from "@/lib/errors";
 import { platform } from "@/platform";
 import {
   parseModuleLinks,
   parseTopology,
+  type ConnectorContract,
   type ModuleLink,
   type ModuleLinkInput,
   type Topology,
@@ -64,12 +66,35 @@ const request = <T>(
     timeoutMs: method === "POST" ? 75_000 : 12_000,
   });
 
-export async function askAgent(message: string) {
+export type AgentIdentity = { name: string; persona: string; voice: string };
+
+export function getAgentIdentity() {
+  return request<AgentIdentity>("GET", "/agent/identity");
+}
+
+export function saveAgentIdentity(identity: AgentIdentity) {
+  return request<AgentIdentity>("POST", "/agent/identity", identity);
+}
+
+export async function askAgent(message: string, activitySource?: string) {
   const result = await request<{ reply: unknown }>("POST", "/agent/chat", {
     message,
+    activity_source: activitySource,
   });
   if (typeof result?.reply !== "string") throw new Error("Invalid Agent reply");
   return result.reply;
+}
+
+export function invokeConnectorFunction(
+  provider: string,
+  id: string,
+  args: unknown,
+) {
+  return request<unknown>(
+    "POST",
+    `/${segment(provider)}/functions/${segment(id)}`,
+    args,
+  );
 }
 
 function statusCode(error: unknown) {
@@ -97,7 +122,7 @@ function requestMessage(error: unknown) {
   }
 }
 
-export function useCoreConnectorAccounts(accountId: string) {
+export function useCoreConnectorAccounts(accountId: string, active: boolean) {
   const key = `vox.connector-link.v1:${accountId}`;
   const legacyKey = `vox.spotify-link.v1:${accountId}`;
   const [pending, setPending] = useState<PendingLink | null>(() => {
@@ -184,7 +209,8 @@ export function useCoreConnectorAccounts(accountId: string) {
   const hasLinkedAccount = Boolean(data?.accounts.length);
 
   useEffect(() => {
-    let active = true;
+    if (!active) return;
+    let listening = true;
     let receivedStatus = false;
     const live = platform().live;
     const unsubscribe = live.subscribe((event) => {
@@ -203,36 +229,41 @@ export function useCoreConnectorAccounts(accountId: string) {
     void live
       .canvasConnected?.()
       .then((connected) => {
-        if (active && !receivedStatus) setLiveConnected(connected);
+        if (listening && !receivedStatus) setLiveConnected(connected);
       })
       .catch(() => {});
     return () => {
-      active = false;
+      listening = false;
       unsubscribe();
       clearBufferedCanvasActivity();
     };
-  }, [reload, accountId]);
+  }, [active, reload, accountId]);
 
   useEffect(() => {
+    if (!active) return;
+    let visible = true;
     const requests = revision.current;
     const permissionRequests = topologyRevision;
-    void Promise.resolve().then(reload);
+    void Promise.resolve().then(() => {
+      if (visible) void reload();
+    });
     const onFocus = () => void reload();
     const timer = window.setInterval(() => {
       if (!document.hidden) void reloadTopology();
     }, 15_000);
     window.addEventListener("focus", onFocus);
     return () => {
+      visible = false;
       ++requests.request;
       ++permissionRequests.current;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [reload, reloadTopology]);
+  }, [active, reload, reloadTopology]);
 
   useEffect(() => {
-    if (!pending && (!hasLinkedAccount || liveConnected)) return;
-    let active = true;
+    if (!active || (!pending && (!hasLinkedAccount || liveConnected))) return;
+    let polling = true;
     let checking = false;
     const poll = async () => {
       if (checking || document.hidden) return;
@@ -243,7 +274,7 @@ export function useCoreConnectorAccounts(accountId: string) {
             "GET",
             `/${segment(pending.provider)}/setup/${segment(pending.id)}`,
           );
-          if (!active) return;
+          if (!polling) return;
           if (state.status !== "pending" && state.status !== "exchanging") {
             savePending(null);
             setMessage(
@@ -253,9 +284,9 @@ export function useCoreConnectorAccounts(accountId: string) {
             );
           }
         }
-        if (active) await reload();
+        if (polling) await reload();
       } catch (error) {
-        if (active && pending && statusCode(error) === "404") {
+        if (polling && pending && statusCode(error) === "404") {
           savePending(null);
           setMessage("Setup expired. Start again to connect.");
         }
@@ -272,11 +303,12 @@ export function useCoreConnectorAccounts(accountId: string) {
     };
     window.addEventListener("focus", onFocus);
     return () => {
-      active = false;
+      polling = false;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
   }, [
+    active,
     pending,
     hasLinkedAccount,
     hasRunningSync,
@@ -308,6 +340,7 @@ export function useCoreConnectorAccounts(accountId: string) {
     moduleLinks,
     topology,
     loadError,
+    liveConnected,
     message,
     busy,
     pending,
@@ -356,7 +389,13 @@ export function useCoreConnectorAccounts(accountId: string) {
     disconnectModule: (id: string) =>
       run(async () => {
         await request("DELETE", `/module-links/${segment(id)}`);
+        timelineDays.invalidate({ dropCachedData: true });
         setMessage("Module connection removed.");
+      }),
+    saveModuleContract: (module: string, contract: ConnectorContract) =>
+      run(async () => {
+        await request("POST", `/${segment(module)}/contract`, contract);
+        setMessage("Module contract saved.");
       }),
     githubRepositories: async (instance: string) => {
       try {
@@ -374,14 +413,31 @@ export function useCoreConnectorAccounts(accountId: string) {
           selected,
         });
       }),
-    importActivity: (provider: string, contents: string) =>
+    importActivity: (provider: string, contents: string, functionId?: string) =>
       run(async () => {
-        await request("POST", `/${segment(provider)}/import`, { contents });
+        if (functionId)
+          await invokeConnectorFunction(provider, functionId, { contents });
+        else
+          await request("POST", `/${segment(provider)}/import`, { contents });
         setMessage("Import started.");
       }),
-    sync: (instance: string) =>
+    sync: (instance: string, provider?: string, functionId?: string) =>
       run(async () => {
-        await request("POST", `/${segment(instance)}/sync`);
+        if (provider && functionId)
+          await invokeConnectorFunction(provider, functionId, {
+            instance_id: instance,
+          });
+        else await request("POST", `/${segment(instance)}/sync`);
       }),
   };
+}
+
+export type PhoneLink = { verified: string | null; pending: string | null };
+
+export function getPhoneLink() {
+  return request<PhoneLink>("GET", "/agent/phone");
+}
+
+export function updatePhoneLink(input: {number: string} | {code: string}) {
+  return request("POST", "/agent/phone", input);
 }

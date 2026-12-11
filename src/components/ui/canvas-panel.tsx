@@ -1,0 +1,161 @@
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { X } from "lucide-react";
+import { PageBody, PageHeader } from "./page-container";
+import { Button } from "./button";
+import { PanelResizeHandle } from "./panel-resize-handle";
+import "./canvas-panel.css";
+
+const minInspectorWidth = 288;
+const maxInspectorWidth = 576;
+const defaultInspectorWidth = 360;
+
+export function CanvasWorkbench({
+  children,
+  panel,
+  id,
+  resizeLabel,
+  widthKey,
+}: {
+  children: ReactNode;
+  panel: ReactNode;
+  id: string;
+  resizeLabel: string;
+  widthKey: string;
+}) {
+  const workbench = useRef<HTMLDivElement>(null);
+  const [widthLimit, setWidthLimit] = useState(maxInspectorWidth);
+  const [preferredWidth, setPreferredWidth] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(widthKey));
+      return saved >= minInspectorWidth && saved <= maxInspectorWidth
+        ? saved
+        : defaultInspectorWidth;
+    } catch {
+      return defaultInspectorWidth;
+    }
+  });
+  const inspectorWidth = Math.min(preferredWidth, widthLimit);
+  useEffect(() => {
+    const element = workbench.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setWidthLimit(
+        Math.max(
+          minInspectorWidth,
+          Math.min(
+            maxInspectorWidth,
+            Math.floor(entry.contentRect.width * 0.55),
+          ),
+        ),
+      );
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  function resizeInspector(width: number) {
+    setPreferredWidth(width);
+    try {
+      localStorage.setItem(widthKey, String(width));
+    } catch {
+      // The selected width still applies for this session.
+    }
+  }
+  return (
+    <PageBody
+      scroll={false}
+      ref={workbench}
+      className="canvas-workbench"
+      data-inspecting={Boolean(panel)}
+      style={{ "--canvas-panel-width": `${inspectorWidth}px` } as CSSProperties}
+    >
+      {children}
+      {panel && (
+        <>
+          <PanelResizeHandle
+            className="canvas-panel-resize"
+            aria-label={resizeLabel}
+            aria-controls={id}
+            value={inspectorWidth}
+            min={minInspectorWidth}
+            max={widthLimit}
+            onResize={resizeInspector}
+          />
+          {panel}
+        </>
+      )}
+    </PageBody>
+  );
+}
+
+export function CanvasPanel({
+  id,
+  title,
+  icon,
+  description,
+  actions,
+  onClose,
+  children,
+  focusOnOpen,
+}: {
+  id: string;
+  title: string;
+  icon?: ReactNode;
+  description?: string | null;
+  actions?: ReactNode;
+  onClose: () => void;
+  children: ReactNode;
+  focusOnOpen?: boolean;
+}) {
+  return (
+    <aside
+      id={id}
+      className="vox-canvas-panel canvas-inspector no-drag"
+      aria-labelledby={id + "-title"}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <PageHeader className="items-start gap-2 bg-transparent px-4 py-3.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {icon}
+          <div className="min-w-0">
+            <h2
+              id={id + "-title"}
+              className="break-words font-heading text-base font-semibold"
+            >
+              {title}
+            </h2>
+            {description && (
+              <p className="break-words text-xs leading-relaxed text-muted-foreground">
+                {description}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {actions}
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            autoFocus={focusOnOpen}
+            aria-label="Close details"
+            onClick={onClose}
+          >
+            <X />
+          </Button>
+        </div>
+      </PageHeader>
+      <div className="canvas-panel-content">{children}</div>
+    </aside>
+  );
+}

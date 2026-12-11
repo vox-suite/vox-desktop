@@ -37,6 +37,7 @@ export const timelineApi = {
     ),
   query: async (
     body: S["TimelineQuery"] & {
+      source?: string;
       spending_only?: boolean;
       merchant?: string | null;
       category?: string | null;
@@ -65,12 +66,6 @@ export const timelineApi = {
     requireList(page?.days, "day summaries");
     return page;
   },
-  create: (body: S["IngestTimelineEventInput"]) =>
-    platform().http.request<TimelineEntry>({
-      method: "POST",
-      path: "/v1/timeline/events",
-      body,
-    }),
   update: (
     id: string,
     body: {

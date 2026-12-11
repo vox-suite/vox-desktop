@@ -115,7 +115,7 @@ a,
    masked, soft-light version read as too bright/white on the widgets). */
 
 .vox-content-frame,
-.vox-connections-inset {
+.vox-canvas-inset {
   z-index: 10;
   min-inline-size: 0;
   margin: var(--vox-content-gutter);
@@ -125,7 +125,7 @@ a,
 }
 
 .vox-content-frame,
-.vox-connections-panel {
+.vox-canvas-panel {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }

@@ -14,6 +14,9 @@ import {
 } from "lucide-react";
 import devrevLogo from "@/assets/brands/devrev.svg";
 import googleCalendarLogo from "@/assets/brands/google-calendar.svg";
+import githubLogo from "@/assets/brands/github.svg";
+import steamLogo from "@/assets/brands/steam.svg";
+import stravaLogo from "@/assets/brands/strava.svg";
 import gmailLogo from "@/assets/brands/gmail.svg";
 import playstationLogo from "@/assets/brands/playstation.svg";
 import spotifyLogo from "@/assets/brands/spotify.svg";
@@ -32,8 +35,20 @@ export const BRANDS: Record<string, BrandConfig> = {
     color: token("slate"),
     tagline: "Assigned work",
   },
-  github: { icon: GitBranch, color: token("slate"), tagline: "Commits and pull requests" },
-  strava: { icon: Activity, color: token("orange"), tagline: "Workout activity" },
+  github: {
+    icon: GitBranch,
+    logo: githubLogo,
+    bare: true,
+    color: token("slate"),
+    tagline: "Commits and pull requests",
+  },
+  strava: {
+    icon: Activity,
+    logo: stravaLogo,
+    bare: true,
+    color: token("orange"),
+    tagline: "Workout activity",
+  },
   gmail: {
     icon: Mail,
     logo: gmailLogo,
@@ -48,7 +63,13 @@ export const BRANDS: Record<string, BrandConfig> = {
     color: brandToken("google-calendar"),
     tagline: "Calendar events on your timeline",
   },
-  steam: { icon: Gamepad2, color: "#66c0f4", tagline: "Games and observed playtime" },
+  steam: {
+    icon: Gamepad2,
+    logo: steamLogo,
+    bare: true,
+    color: "#66c0f4",
+    tagline: "Games and observed playtime",
+  },
   playstation: {
     icon: Gamepad2,
     logo: playstationLogo,

@@ -78,42 +78,31 @@ const NAV_ITEMS = [
     id: "agent",
     label: "Home",
     icon: House,
-    activeColor:
-      "data-[active=true]:text-foreground data-[active=true]:hover:text-foreground",
   },
   {
     id: "connections",
     label: connectionsTitle,
     icon: Network,
-    activeColor:
-      "data-[active=true]:text-coral data-[active=true]:hover:text-coral",
   },
   {
     id: "timeline",
     label: "Timeline",
     icon: GanttChart,
-    activeColor:
-      "data-[active=true]:text-sky data-[active=true]:hover:text-sky",
   },
   {
     id: "meetings",
     label: "Meetings",
     icon: NotebookPen,
-    activeColor:
-      "data-[active=true]:text-mint data-[active=true]:hover:text-mint",
   },
   {
     id: "usage",
     label: "Usage",
     icon: Gauge,
-    activeColor:
-      "data-[active=true]:text-violet data-[active=true]:hover:text-violet",
   },
 ] as const satisfies readonly {
   id: ShellTab;
   label: string;
   icon: unknown;
-  activeColor: string;
 }[];
 
 const THEMES = [
@@ -299,10 +288,7 @@ export function AppSidebar({
                       onTabChange(item.id);
                       if (isMobile) setOpenMobile(false);
                     }}
-                    className={cn(
-                      "h-8 rounded-lg px-3 text-[13px] text-muted-foreground data-[active=true]:bg-ink/[0.08] [&>svg]:size-4",
-                      item.activeColor,
-                    )}
+                    className="h-8 rounded-lg px-3 text-[13px] text-muted-foreground data-[active=true]:bg-ink/[0.08] data-[active=true]:text-foreground data-[active=true]:hover:text-foreground [&>svg]:size-4"
                   >
                     <item.icon />
                     <span>{item.label}</span>

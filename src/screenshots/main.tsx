@@ -7,12 +7,13 @@ import { SpanPanel } from "@/components/span-panel";
 import { purchaseSpan } from "./fixtures";
 import { HomeShell } from "@/components/home-shell";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { installPlatform, type Platform } from "@/platform";
+import { installPlatform, type LiveEvent, type Platform } from "@/platform";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
 import { desktopStore } from "@/features/desktop-control/store";
 import type { CoreAccount } from "@/components/setup/core-connector-accounts";
 import type {
   ModuleDefinition,
+  ModuleFunction,
   Topology,
 } from "@/components/setup/setup-model";
 import { entries, groups, spending, stamp, purchaseEvidence } from "./fixtures";
@@ -95,7 +96,54 @@ const connectors = [
   { id: "playstation", name: "PlayStation", description: "Games and playtime" },
   { id: "steam", name: "Steam", description: "Games and observed playtime" },
   { id: "youtube", name: "YouTube", description: "Imported watch history" },
+  { id: "github", name: "GitHub", description: "Commits and pull requests" },
+  { id: "devrev", name: "DevRev", description: "Assigned work" },
+  { id: "strava", name: "Strava", description: "Imported workouts" },
 ];
+let spotifyContract = {
+  orchestrator: ["get_songs_played"],
+  sync_to_database: true,
+};
+const connectorFunctions: Record<string, ModuleFunction[]> = {
+  spotify: [
+    {
+      id: "get_songs_played",
+      label: "Get songs",
+      icon: "list-music",
+      model_access: "display_selected_account",
+      operation: "read",
+      purpose: "Read songs played in a date range.",
+    },
+    {
+      id: "sync_songs_played",
+      label: "Sync songs",
+      icon: "music",
+      operation: "sync",
+      purpose:
+        "Fetch recent plays and save them in Spotify’s Songs played table.",
+    },
+    {
+      id: "emit_songs_played_event",
+      label: "Emit songs played event",
+      icon: "radio",
+      operation: "emit",
+      event_export: "activity",
+      purpose:
+        "Publish a committed change to Songs played for linked subscribers.",
+    },
+  ],
+  github: [
+    {
+      id: "format_repository_activity",
+      label: "Format repository activity",
+      icon: "git-commit-horizontal",
+      operation: "project",
+      export_id: "activity",
+      model_access: "selected_account",
+      purpose: "Format repository activity for Timeline.",
+    },
+  ],
+};
 const moduleFixture = {
   available: true,
   setup: null,
@@ -115,10 +163,32 @@ const modules: ModuleDefinition[] = [
   },
   {
     ...moduleFixture,
+    id: "agent_identity",
+    label: "Agent Identity",
+    kind: "core",
+    description: "Choose the agent name, persona, and speaking voice",
+  },
+  {
+    ...moduleFixture,
     id: "orchestrator",
     label: "Orchestrator",
     kind: "core",
     description: "Tools",
+    capabilities: [
+      {
+        id: "get_utc_time",
+        label: "UTC time",
+        icon: "clock",
+        purpose: "Read the current time in UTC from Vox Core.",
+      },
+    ],
+  },
+  {
+    ...moduleFixture,
+    id: "model",
+    label: "Model",
+    kind: "core",
+    description: "Model completions",
   },
   {
     ...moduleFixture,
@@ -132,7 +202,45 @@ const modules: ModuleDefinition[] = [
     id: "timeline",
     label: "Timeline",
     kind: "module",
-    description: "Activity",
+    description: "Dated entries",
+    inputs: [
+      {
+        id: "activity",
+        schema: "vox.activity.v1",
+        purpose: "Receive linked activity.",
+      },
+    ],
+    capabilities: [
+      {
+        id: "create_timeline_entry",
+        label: "Create timeline entry",
+        icon: "calendar-plus",
+        purpose: "Save a new Timeline entry.",
+        operation: "create",
+      },
+      {
+        id: "update_timeline_entry",
+        label: "Update timeline entry",
+        icon: "pencil",
+        purpose: "Edit a Timeline entry.",
+        operation: "update",
+      },
+      {
+        id: "fetch_timeline_entries",
+        label: "Fetch timeline entries",
+        icon: "calendar-search",
+        purpose: "Fetch by time range and optional source.",
+        operation: "read",
+      },
+    ],
+    exports: [
+      {
+        id: "entries",
+        resource: "events",
+        fields: ["title", "occurred_at"],
+        purpose: "Show shared Timeline entries.",
+      },
+    ],
   },
   ...connectors.map(({ id, name, description }) => ({
     ...moduleFixture,
@@ -140,33 +248,138 @@ const modules: ModuleDefinition[] = [
     label: name,
     description,
     kind: "connector" as const,
+    capabilities: connectorFunctions[id],
+    resources:
+      id === "spotify"
+        ? [
+            {
+              name: "playback",
+              label: "Songs played",
+              icon: "database",
+              fields: {
+                played_at: { type: "instant" },
+                title: { type: "text" },
+              },
+            },
+          ]
+        : [],
+    exports:
+      id === "gmail"
+        ? []
+        : [
+            {
+              id: "activity",
+              schema: "vox.activity.v1",
+              resource: id === "spotify" ? "playback" : "activity",
+              fields: ["title"],
+              purpose: "Show selected activity in the user’s Timeline.",
+            },
+          ],
   })),
 ];
-const accounts: CoreAccount[] = connectors.map(({ id }) => ({
-  instance_id: `demo-${id}`,
-  provider: id,
-  account_id: "fixture-user",
-  display_name: "alex.morgan@example.com",
-  sync_state: "succeeded",
-  sync_error: null,
-  last_attempt_at: stamp,
-  last_synced_at: stamp,
-  sync_counts: { fetched: 4, changed: 4, skipped: 0 },
-}));
+const unlinked = ["gmail", "steam", "youtube"];
+const accounts: CoreAccount[] = connectors
+  .filter(({ id }) => !unlinked.includes(id))
+  .map(({ id }) => ({
+    instance_id: `demo-${id}`,
+    provider: id,
+    account_id: "fixture-user",
+    display_name: "alex.morgan@example.com",
+    sync_state: "succeeded",
+    sync_error: null,
+    last_attempt_at: stamp,
+    last_synced_at: stamp,
+    sync_counts: { fetched: 4, changed: 4, skipped: 0 },
+  }));
 const topology: Topology = {
   coverage: "partial",
   modules,
-  edges: accounts.map(({ instance_id, provider }) => ({
-    id: `storage:${instance_id}:activity`,
-    from: provider,
-    to: "database",
-    kind: "storage",
-    operations: ["read", "write"],
-    purpose: "Store and retrieve imported activity",
-    resource: "activity",
-    instance_id,
-  })),
+  edges: [
+    {
+      id: "agent-agent_identity",
+      from: "agent",
+      to: "agent_identity",
+      kind: "invocation",
+      operations: ["invoke"],
+      purpose: "Load the agent identity for this conversation",
+      resource: null,
+      instance_id: null,
+    },
+    {
+      id: "agent-orchestrator",
+      from: "agent",
+      to: "orchestrator",
+      kind: "invocation",
+      operations: ["invoke"],
+      purpose: "Dispatch registered agent tools",
+      resource: null,
+      instance_id: null,
+    },
+    ...Object.keys(connectorFunctions).map((provider) => ({
+      id: `orchestrator-functions-${provider}`,
+      from: "orchestrator",
+      to: provider,
+      kind: "invocation",
+      operations: ["invoke"],
+      purpose: "Route registered connector functions",
+      resource: null,
+      instance_id: null,
+    })),
+    {
+      id: "timeline-database",
+      from: "timeline",
+      to: "database",
+      kind: "storage",
+      operations: ["read", "write", "delete"],
+      purpose: "Store and manage Timeline entries",
+      resource: "events",
+      instance_id: "demo-timeline",
+    },
+    {
+      id: "spotify-timeline",
+      from: "timeline",
+      to: "spotify",
+      kind: "source_read",
+      operations: ["read"],
+      purpose: "Read the linked Spotify account for Timeline",
+      resource: "playback",
+      instance_id: "demo-spotify",
+    },
+    {
+      id: "spotify-timeline:event",
+      from: "spotify",
+      to: "timeline",
+      kind: "event_delivery",
+      operations: ["publish"],
+      purpose: "Deliver committed changes to Songs played",
+      resource: "playback",
+      instance_id: "demo-spotify",
+      source_capability: "emit_songs_played_event",
+    },
+    {
+      id: "storage:demo-spotify:playback:sync",
+      from: "spotify",
+      to: "database",
+      kind: "sync_storage",
+      operations: ["write"],
+      purpose: "Write synchronized records to owned storage",
+      resource: "playback",
+      instance_id: "demo-spotify",
+      source_capability: "sync_songs_played",
+    },
+    ...accounts.map(({ instance_id, provider }) => ({
+      id: `storage:${instance_id}:${provider === "spotify" ? "playback" : "activity"}`,
+      from: provider,
+      to: "database",
+      kind: "storage",
+      operations: ["read", "write"],
+      purpose: "Store and retrieve imported activity",
+      resource: provider === "spotify" ? "playback" : "activity",
+      instance_id,
+    })),
+  ],
 };
+const liveListeners = new Set<(event: LiveEvent) => void>();
 const mock: Platform = {
   meetings: meetingFixturePort,
   cache: {
@@ -174,7 +387,15 @@ const mock: Platform = {
     write: async () => {},
     clear: async () => {},
   },
-  live: { subscribe: () => () => {} },
+  live: {
+    canvasConnected: async () => true,
+    subscribe: (listener) => {
+      liveListeners.add(listener);
+      return () => {
+        liveListeners.delete(listener);
+      };
+    },
+  },
   http: {
     request: async (req) => {
       const { path, body } = req;
@@ -221,16 +442,147 @@ const mock: Platform = {
           next_cursor: null,
         } as never;
       }
-      if (path === "/v1/connector-accounts/topology") return topology as never;
+      if (path === "/v1/connector-accounts/spotify/contract") {
+        spotifyContract = b as typeof spotifyContract;
+        return undefined as never;
+      }
+      if (path === "/v1/connector-accounts/topology") {
+        return {
+          ...topology,
+          modules: topology.modules.map((module) =>
+            module.id === "spotify"
+              ? { ...module, contract: spotifyContract }
+              : module,
+          ),
+          edges: topology.edges.filter((edge) => {
+            if (edge.kind === "sync_storage")
+              return spotifyContract.sync_to_database;
+            return (
+              edge.from !== "orchestrator" ||
+              edge.to !== "spotify" ||
+              spotifyContract.orchestrator.length > 0
+            );
+          }),
+        } as never;
+      }
+      if (path === "/v1/connector-accounts/agent/phone") {
+        const key = "vox.fixture.phone-link";
+        const link = JSON.parse(localStorage.getItem(key) ?? '{"verified":null,"pending":null}');
+        if (req.method === "POST") {
+          if (typeof b.number === "string") link.pending = b.number.slice(-4);
+          else if (b.code === "123456" && link.pending) {
+            link.verified = link.pending;
+            link.pending = null;
+          } else throw new Error("Invalid fixture code");
+          localStorage.setItem(key, JSON.stringify(link));
+        }
+        return link as never;
+      }
+      if (path === "/v1/connector-accounts/agent/identity") {
+        const key = "vox.fixture.agent-identity";
+        if (req.method === "POST") localStorage.setItem(key, JSON.stringify(body));
+        return JSON.parse(localStorage.getItem(key) ?? '{"name":"Vox","persona":"calm_colleague","voice":"aai-kyla"}') as never;
+      }
+      if (path === "/v1/connector-accounts/agent/chat") {
+        const sharedGithub = b.activity_source === "demo-github";
+        const sharedSpotify = b.activity_source === "demo-spotify";
+        liveListeners.forEach((listener) =>
+          listener({ type: "agent_trace", phase: "discover" }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 650));
+        liveListeners.forEach((listener) =>
+          listener({
+            type: "agent_trace",
+            phase: "invoke",
+            module: sharedSpotify
+              ? "spotify"
+              : sharedGithub
+                ? "github"
+                : "orchestrator",
+            capability: sharedSpotify
+              ? "get_songs_played"
+              : sharedGithub
+                ? "format_repository_activity"
+                : "get_utc_time",
+          }),
+        );
+        return {
+          reply: sharedSpotify
+            ? "Songs played in that range\n\nExample song — Example artist · 2026-12-07 09:00 UTC"
+            : sharedGithub
+              ? "One recent commit updated the canvas."
+              : `It’s ${new Date().toISOString()} UTC.`,
+        } as never;
+      }
+      const named = path.match(
+        /^\/v1\/connector-accounts\/([^/]+)\/functions\/([^/]+)$/,
+      );
+      if (named) {
+        liveListeners.forEach((listener) =>
+          listener({
+            type: "agent_trace",
+            phase: "invoke",
+            module: named[1],
+            capability: named[2],
+            from_agent: false,
+          }),
+        );
+        if (named[1] === "spotify" && named[2] === "sync_songs_played") {
+          window.setTimeout(() => {
+            for (const listener of liveListeners) {
+              listener({
+                type: "canvas_activity",
+                id: crypto.randomUUID(),
+                edge_id: "storage:demo-spotify:playback",
+                instance_id: "demo-spotify",
+                from: "spotify",
+                to: "database",
+                operation: "storage.write",
+                count: 3,
+              });
+              const event = {
+                type: "connector_event",
+                module: "spotify",
+                capability: "emit_songs_played_event",
+              };
+              listener({ ...event, listener: null });
+              listener({ ...event, listener: "timeline" });
+            }
+          }, 800);
+          return { accepted: true } as never;
+        }
+        return {
+          records: [{ title: "Sample activity", occurred_at: stamp }],
+          next_cursor: null,
+        } as never;
+      }
       if (path === "/v1/connector-accounts") return { accounts } as never;
       if (path === "/v1/connector-accounts/module-links")
-        return { links: [] } as never;
+        return {
+          links: [
+            {
+              id: "spotify-timeline",
+              source: {
+                module: "spotify",
+                instance_id: "demo-spotify",
+                export: "activity",
+              },
+              target_module: "timeline",
+              input: "activity",
+            },
+          ],
+        } as never;
       return [] as never;
     },
   },
 };
 installPlatform(mock);
 const page = new URLSearchParams(location.search).get("screen") ?? "home";
+if (page === "apps" || page === "setup") {
+  const key = "vox.setup.v1:fixture-user";
+  if (localStorage.getItem(key) === null)
+    localStorage.setItem(key, JSON.stringify(unlinked));
+}
 const tabs = {
   home: "agent",
   meetings: "meetings",

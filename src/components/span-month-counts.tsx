@@ -48,7 +48,7 @@ export function SpanMonthCounts({
   }, [spans]);
 
   return (
-    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background select-none">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface select-none">
       <div className="grid grid-cols-7 border-b border-border">
         {WEEKDAYS.map((name) => (
           <div
