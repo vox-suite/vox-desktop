@@ -17,6 +17,7 @@ const voices = [
   ["aai-kyla", "Kyla · American English"],
   ["aai-peter", "Peter · American English"],
   ["aai-titus", "Titus · American English"],
+  ["aai-buford", "Buford · British English, older male"],
   ["aai-carrie", "Carrie · British English"],
 ];
 
