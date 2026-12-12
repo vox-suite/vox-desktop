@@ -13,7 +13,7 @@
   overflow: auto;
   padding: calc(var(--spacing) * 3);
   border-inline-end: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--vox-surface);
   scrollbar-gutter: stable;
 }
 
@@ -28,7 +28,7 @@
 }
 
 .meeting-document-header {
-  background: var(--surface);
+  background: var(--vox-surface);
 }
 
 .meeting-detail {
@@ -51,16 +51,6 @@
 
 .meeting-back {
   display: none;
-}
-
-.meetings-empty {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: calc(var(--spacing) * 2);
-  block-size: 100%;
-  padding: calc(var(--spacing) * 6);
-  text-align: center;
 }
 
 @container meetings (max-width: 38rem) {

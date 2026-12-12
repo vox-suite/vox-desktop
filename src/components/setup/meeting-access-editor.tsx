@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { Switch } from "radix-ui";
+import { WorkspaceState, StateRows } from "@/components/ui/workspace-state";
 import { Button } from "@/components/ui/button";
 import {
   getMeetingAccess,
@@ -6,11 +8,27 @@ import {
   type MeetingAccess,
 } from "./core-connector-accounts";
 
+const permissions = [
+  {
+    key: "summary",
+    label: "Summaries",
+    description: "Decisions, highlights, and follow-ups.",
+  },
+  {
+    key: "transcript",
+    label: "Transcripts",
+    description: "What was said during the meeting.",
+  },
+] as const;
+
 export function MeetingAccessEditor() {
+  const id = useId();
   const [draft, setDraft] = useState<MeetingAccess>();
   const [saved, setSaved] = useState<MeetingAccess>();
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     void getMeetingAccess().then(
@@ -21,16 +39,13 @@ export function MeetingAccessEditor() {
         }
       },
       () => {
-        if (active)
-          setNotice(
-            "Could not load meeting access. Reopen this node to retry.",
-          );
+        if (active) setLoadFailed(true);
       },
     );
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadAttempt]);
 
   async function save(access: MeetingAccess) {
     setSaving(true);
@@ -55,33 +70,76 @@ export function MeetingAccessEditor() {
   }
 
   return (
-    <section aria-label="Meeting access" className="space-y-3 text-sm">
-      <p className="text-muted-foreground">
-        Allow your agent to use the selected content when you ask about a
-        meeting in Desktop.
-      </p>
+    <section aria-labelledby={id + "-title"} className="space-y-4 text-sm">
+      <div className="space-y-1">
+        <h3 id={id + "-title"} className="font-heading font-semibold">
+          Agent access
+        </h3>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          Choose what your agent can use when you ask about a meeting in
+          Desktop.
+        </p>
+      </div>
+      {!draft &&
+        (loadFailed ? (
+          <WorkspaceState
+            error
+            title="Couldn’t load meeting access"
+            onRetry={() => {
+              setLoadFailed(false);
+              setLoadAttempt((current) => current + 1);
+            }}
+          />
+        ) : (
+          <StateRows
+            label="Loading meeting access…"
+            count={2}
+            className="rounded-lg border border-border"
+          />
+        ))}
       {draft && (
-        <fieldset disabled={saving} className="space-y-2">
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={draft.summary}
-              onChange={(event) =>
-                setDraft({ ...draft, summary: event.target.checked })
-              }
-            />
-            Allow summaries
-          </label>
-          <label className="flex items-center gap-2">
-            <input
-              type="checkbox"
-              checked={draft.transcript}
-              onChange={(event) =>
-                setDraft({ ...draft, transcript: event.target.checked })
-              }
-            />
-            Allow transcripts
-          </label>
+        <>
+          <fieldset
+            aria-labelledby={id + "-title"}
+            disabled={saving}
+            className="divide-y divide-border rounded-lg border border-border bg-surface-raised"
+          >
+            {permissions.map(({ key, label, description }) => {
+              const switchId = id + "-" + key;
+              return (
+                <div key={key} className="flex items-center gap-3 px-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <label
+                      htmlFor={switchId}
+                      className="block w-fit cursor-pointer font-medium"
+                    >
+                      {label}
+                    </label>
+                    <p
+                      id={switchId + "-description"}
+                      className="mt-0.5 text-xs leading-relaxed text-muted-foreground"
+                    >
+                      {description}
+                    </p>
+                  </div>
+                  <Switch.Root
+                    id={switchId}
+                    aria-describedby={switchId + "-description"}
+                    className="inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full bg-muted-foreground/40 p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface-raised disabled:cursor-default disabled:opacity-50 data-[state=checked]:bg-primary"
+                    checked={draft[key]}
+                    disabled={saving}
+                    onCheckedChange={(checked) =>
+                      setDraft(
+                        (current) => current && { ...current, [key]: checked },
+                      )
+                    }
+                  >
+                    <Switch.Thumb className="size-4 rounded-full bg-background transition-transform data-[state=checked]:translate-x-4 data-[state=checked]:bg-primary-foreground motion-reduce:transition-none" />
+                  </Switch.Root>
+                </div>
+              );
+            })}
+          </fieldset>
           <Button
             size="sm"
             disabled={
@@ -93,9 +151,11 @@ export function MeetingAccessEditor() {
           >
             {saving ? "Saving…" : "Save access"}
           </Button>
-        </fieldset>
+        </>
       )}
-      <p role="status">{notice || (!draft && "Loading meeting access…")}</p>
+      <p role="status" className="text-xs text-muted-foreground empty:hidden">
+        {notice}
+      </p>
     </section>
   );
 }

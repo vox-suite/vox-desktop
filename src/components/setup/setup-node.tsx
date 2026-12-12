@@ -186,7 +186,6 @@ export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
       data-kind={module.id}
       data-family={family}
       data-selected={selected}
-      title={module.label}
       data-trace-target={id}
     >
       {module.setup?.kind === "chat" ? (
@@ -202,7 +201,6 @@ export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
             <div
               className="setup-module-subtitle truncate"
               data-status={status}
-              title={subtitle}
             >
               {subtitle}
             </div>

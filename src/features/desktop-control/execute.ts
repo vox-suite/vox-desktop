@@ -2,13 +2,7 @@ import { desktopStore } from "./store.ts";
 import type { AppCommand, DesktopPage } from "./types.ts";
 import { resolveTimelineFilter } from "../timeline/filters.ts";
 import { desktopActions } from "./action-state.ts";
-const pages = new Set([
-  "agent",
-  "timeline",
-  "meetings",
-  "connections",
-  "updates",
-]);
+const pages = new Set(["agent", "timeline", "meetings", "connections"]);
 const text = (value: unknown, label: string) => {
   if (typeof value !== "string" || !value.trim())
     throw new Error(`Specify ${label}`);

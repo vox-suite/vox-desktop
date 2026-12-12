@@ -1,6 +1,16 @@
 import { useId, useState, type ReactNode } from "react";
-import { CalendarDays, Pencil, Trash2 } from "lucide-react";
+import { CalendarDays, Loader2, Pencil, Trash2 } from "lucide-react";
 import { CanvasPanel } from "@/components/ui/canvas-panel";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -122,7 +132,8 @@ export function TimelineEntryPanel({
   onChanged: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"save" | "delete" | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [error, setError] = useState("");
   const e = entry.event;
   const manual = entry.evidence.every(
@@ -134,17 +145,26 @@ export function TimelineEntryPanel({
     icon: CalendarDays,
   };
 
-  async function run(action: () => Promise<unknown>) {
-    setBusy(true);
+  async function run(
+    operation: "save" | "delete",
+    action: () => Promise<unknown>,
+  ) {
+    if (busy) return;
+    setBusy(operation);
     setError("");
     try {
       await action();
       setEditing(false);
+      setDeleteOpen(false);
       onChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+    } catch {
+      setError(
+        operation === "delete"
+          ? "Couldn’t delete this entry. Try again."
+          : "Couldn’t save this entry. Check the details and try again.",
+      );
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -169,7 +189,7 @@ export function TimelineEntryPanel({
             const form = new FormData(ev.currentTarget);
             const start = String(form.get("occurred_at"));
             const end = String(form.get("ended_at") ?? "");
-            void run(() =>
+            void run("save", () =>
               timelineApi.update(e.id, {
                 title: String(form.get("title")),
                 summary: String(form.get("summary")),
@@ -213,12 +233,19 @@ export function TimelineEntryPanel({
             <Button
               type="button"
               variant="ghost"
-              onClick={() => setEditing(false)}
+              disabled={Boolean(busy)}
+              onClick={() => {
+                setError("");
+                setEditing(false);
+              }}
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={busy}>
-              Save
+            <Button type="submit" disabled={Boolean(busy)}>
+              {busy === "save" && (
+                <Loader2 aria-hidden className="motion-safe:animate-spin" />
+              )}
+              {busy === "save" ? "Saving…" : "Save"}
             </Button>
           </div>
         </form>
@@ -294,20 +321,68 @@ export function TimelineEntryPanel({
           </section>
           {manual && (
             <div className="mt-4 flex justify-end gap-2 border-t border-border pt-3">
-              <Button
-                variant="ghost"
-                className="text-destructive"
-                disabled={busy}
-                onClick={() => {
-                  if (window.confirm(`Delete “${e.title}” from your timeline?`))
-                    void run(() => timelineApi.remove(e.id));
+              <Dialog
+                open={deleteOpen}
+                onOpenChange={(open) => {
+                  if (busy) return;
+                  setError("");
+                  setDeleteOpen(open);
                 }}
               >
-                <Trash2 /> Delete
-              </Button>
+                <DialogTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    className="text-destructive"
+                    disabled={Boolean(busy)}
+                  >
+                    <Trash2 aria-hidden /> Delete
+                  </Button>
+                </DialogTrigger>
+                <DialogContent showCloseButton={false}>
+                  <DialogHeader>
+                    <DialogTitle>Delete this event?</DialogTitle>
+                    <DialogDescription className="wrap-anywhere">
+                      “{e.title}” will be removed from Timeline.
+                    </DialogDescription>
+                  </DialogHeader>
+                  {error && (
+                    <Alert variant="destructive">
+                      <AlertDescription>{error}</AlertDescription>
+                    </Alert>
+                  )}
+                  <DialogFooter>
+                    <Button
+                      autoFocus
+                      variant="outline"
+                      disabled={Boolean(busy)}
+                      onClick={() => {
+                        setError("");
+                        setDeleteOpen(false);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      disabled={Boolean(busy)}
+                      onClick={() =>
+                        void run("delete", () => timelineApi.remove(e.id))
+                      }
+                    >
+                      {busy === "delete" && (
+                        <Loader2
+                          aria-hidden
+                          className="motion-safe:animate-spin"
+                        />
+                      )}
+                      {busy === "delete" ? "Deleting…" : "Delete event"}
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
               <Button
                 variant="secondary"
-                disabled={busy}
+                disabled={Boolean(busy)}
                 onClick={() => setEditing(true)}
               >
                 <Pencil /> Edit
@@ -316,10 +391,10 @@ export function TimelineEntryPanel({
           )}
         </>
       )}
-      {error && (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
+      {error && !deleteOpen && (
+        <Alert variant="destructive">
+          <AlertDescription className="text-xs">{error}</AlertDescription>
+        </Alert>
       )}
     </CanvasPanel>
   );

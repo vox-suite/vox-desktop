@@ -7,6 +7,7 @@ import {
 } from "react";
 import { ArrowDownRight, ArrowUpRight, Circle, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { BrandMark } from "@/components/connected-apps/brand-mark";
 import { BRANDS, getBrand } from "@/components/connected-apps/brands";
 import type { TimelineEntry, TimelineGroup } from "@/features/timeline/api";
@@ -144,6 +145,7 @@ export function TimelineMatrix({
   totalCount,
   loading,
   unavailable,
+  onRetry,
   onOpenDay,
   onSelect,
   onLoadMore,
@@ -156,6 +158,7 @@ export function TimelineMatrix({
   totalCount: number | null;
   loading: boolean;
   unavailable: boolean;
+  onRetry: () => void;
   onOpenDay: (date: Date) => void;
   onSelect: (entry: TimelineEntry) => void;
   onLoadMore: (day: string) => void;
@@ -498,8 +501,11 @@ export function TimelineMatrix({
                   : "Events"}
             </h2>
             <span className="timeline-matrix-caption">
-              {countText}{" "}
-              {count === 1 && !countText.endsWith("+") ? "event" : "events"}
+              {loading && !scopedMarks.length
+                ? "Updating…"
+                : unavailable && !scopedMarks.length
+                  ? "Unavailable"
+                  : `${countText} ${count === 1 && !countText.endsWith("+") ? "event" : "events"}`}
             </span>
             {activeBucket && (
               <span className="timeline-matrix-caption">
@@ -591,11 +597,22 @@ export function TimelineMatrix({
               )}
             </div>
           )}
-          {!scopedMarks.length && !moreDay && (
-            <p className="px-4 py-3 text-xs text-muted-foreground">
-              {loading ? "Loading events…" : "No events to show."}
-            </p>
-          )}
+          {!scopedMarks.length &&
+            !moreDay &&
+            (loading ? (
+              <StateRows label="Loading events…" />
+            ) : unavailable ? (
+              <WorkspaceState
+                error
+                title="Couldn’t load events"
+                onRetry={onRetry}
+              />
+            ) : (
+              <WorkspaceState
+                title="No events to show."
+                className="items-start px-4 py-5 text-left"
+              />
+            ))}
         </div>
       </section>
     </div>

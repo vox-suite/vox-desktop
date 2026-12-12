@@ -25,7 +25,6 @@ import {
   type ShellTab,
 } from "@/components/shell/shell-tabs";
 import { UserSettingsPage } from "@/components/user-settings-page";
-import { UpdatesView } from "@/components/updates-view";
 import { TimelineView } from "@/components/timeline-view";
 import { useMissionMap } from "@/hooks/use-mission-map";
 import type { Collection } from "@/lib/tauri";
@@ -126,8 +125,6 @@ export function HomeShell({
         onSignOut={onSignOut}
       />
     );
-  } else if (activeTab === "updates") {
-    body = <UpdatesView />;
   }
 
   return (

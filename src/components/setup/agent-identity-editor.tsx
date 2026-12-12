@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { WorkspaceState, StateRows } from "@/components/ui/workspace-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -55,21 +56,17 @@ export function AgentIdentityEditor() {
   }
 
   if (!draft)
-    return (
-      <div className="space-y-2 text-sm" role="status">
-        {status || "Loading identity…"}
-        {status && (
-          <Button
-            variant="outline"
-            onClick={() => {
-              setStatus("");
-              setAttempt((n) => n + 1);
-            }}
-          >
-            Retry
-          </Button>
-        )}
-      </div>
+    return status ? (
+      <WorkspaceState
+        error
+        title={status}
+        onRetry={() => {
+          setStatus("");
+          setAttempt((n) => n + 1);
+        }}
+      />
+    ) : (
+      <StateRows label="Loading identity…" count={3} />
     );
   function change(field: keyof AgentIdentity, value: string) {
     setStatus("");

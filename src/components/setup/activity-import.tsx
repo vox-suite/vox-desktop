@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Upload } from "lucide-react";
+import { Loader2, Upload } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { useCoreConnectorAccounts } from "./core-connector-accounts";
@@ -67,17 +68,25 @@ export function ActivityImport({
         />
       </label>
       {error && (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription className="text-xs">{error}</AlertDescription>
+        </Alert>
       )}
       <Button
         size="sm"
         type="submit"
         disabled={reading || running || service.busy}
       >
-        <Upload aria-hidden />{" "}
-        {reading ? "Reading file…" : (operation?.label ?? "Import activity")}
+        {reading || running ? (
+          <Loader2 aria-hidden className="motion-safe:animate-spin" />
+        ) : (
+          <Upload aria-hidden />
+        )}
+        {reading
+          ? "Reading file…"
+          : running
+            ? "Importing activity…"
+            : (operation?.label ?? "Import activity")}
       </Button>
     </form>
   );

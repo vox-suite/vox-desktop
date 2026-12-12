@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { cn } from "@/lib/utils";
+import { useRef, useState } from "react";
 import {
   House,
   NotebookPen,
-  Bell,
   ChevronsUpDown,
   GanttChart,
   LogOut,
@@ -40,8 +38,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { windowControls } from "@/lib/tauri";
-import { platform } from "@/platform";
-import { updatesApi } from "@/features/updates/api";
 import { useAppUpdate } from "@/hooks/use-app-update";
 import {
   setThemePref,
@@ -107,29 +103,6 @@ const THEMES = [
   icon: unknown;
 }[];
 
-function useHasUpdates(enabled: boolean) {
-  const [hasUpdates, setHasUpdates] = useState(false);
-  useEffect(() => {
-    if (!enabled) return;
-    let alive = true;
-    const load = () =>
-      updatesApi
-        .list()
-        .then((items) => alive && setHasUpdates(items.length > 0))
-        .catch(() => {});
-    void load();
-    const unsubscribe = platform().live.subscribe((event) => {
-      if (event.type === "updates_updated" || event.type === "live_reconnected")
-        void load();
-    });
-    return () => {
-      alive = false;
-      unsubscribe();
-    };
-  }, [enabled]);
-  return hasUpdates;
-}
-
 const INTERACTIVE = "button, a, input, textarea, select, [role='menuitem']";
 
 export function AppSidebar({
@@ -156,7 +129,6 @@ export function AppSidebar({
   const [imgError, setImgError] = useState(false);
   const themePref = useThemePref();
   const resolvedTheme = useTheme();
-  const hasUpdates = useHasUpdates(showWorkspaceFeatures);
   const appUpdate = useAppUpdate();
   const [updateDismissed, setUpdateDismissed] = useState<string | null>(null);
   const themeIndex = THEMES.findIndex(
@@ -234,25 +206,6 @@ export function AppSidebar({
           <span className="truncate font-heading text-sm font-normal text-muted-foreground group-data-[collapsible=icon]:hidden">
             Vox · {__APP_VERSION__}
           </span>
-          {showWorkspaceFeatures && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              title="Updates"
-              aria-label={hasUpdates ? "Updates, new items" : "Updates"}
-              aria-pressed={activeTab === "updates"}
-              onClick={() => onTabChange("updates")}
-              className={cn(
-                "relative text-muted-foreground hover:text-foreground",
-                activeTab === "updates" && "text-orange hover:text-orange",
-              )}
-            >
-              <Bell className="size-3.5" />
-              {hasUpdates && (
-                <span className="absolute right-0.5 top-0.5 size-1.5 rounded-full bg-destructive ring-2 ring-sidebar" />
-              )}
-            </Button>
-          )}
         </div>
       </SidebarHeader>
 

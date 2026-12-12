@@ -3,7 +3,9 @@ import { desktopStore } from "@/features/desktop-control/store";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageContainer, PageBody } from "@/components/ui/page-container";
 import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
+import { CircleAlert } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { TimelineMatrix } from "@/components/timeline-matrix";
 import { CanvasWorkbench } from "@/components/ui/canvas-panel";
 import { TimelineEntryPanel } from "@/components/timeline-entry-panel";
@@ -67,30 +69,26 @@ export function TimelineView() {
 
   useEffect(() => {
     let active = true;
-    timelineApi
-      .groups()
-      .then((g) => {
-        if (active) setGroups(g);
-      })
-      .catch((e: unknown) => {
-        if (active) setMetaError(String(e));
-      });
-    timelineApi
-      .types()
-      .then((t) => {
-        if (active) setTypes(t);
-      })
-      .catch((e: unknown) => {
-        if (active) setMetaError(String(e));
-      });
+    void Promise.allSettled([timelineApi.groups(), timelineApi.types()]).then(
+      ([nextGroups, nextTypes]) => {
+        if (!active) return;
+        if (nextGroups.status === "fulfilled") setGroups(nextGroups.value);
+        if (nextTypes.status === "fulfilled") setTypes(nextTypes.value);
+        setMetaError(
+          nextGroups.status === "rejected" || nextTypes.status === "rejected"
+            ? "Some event details are unavailable."
+            : "",
+        );
+      },
+    );
     return () => {
       active = false;
     };
-  }, []);
+  }, [refresh]);
 
   const [voiceEntries, setVoiceEntries] = useState<TimelineEntry[]>([]);
   const [voiceCursor, setVoiceCursor] = useState<string | null>(null);
-  const [voiceLoading, setVoiceLoading] = useState(false);
+  const [voiceLoading, setVoiceLoading] = useState(Boolean(voiceFilter));
   const [voiceError, setVoiceError] = useState("");
   const voiceTicket = useRef(0);
   const voiceQuery = useMemo(
@@ -136,6 +134,7 @@ export function TimelineView() {
     if (!voiceCursor || voiceLoading || !voiceQuery) return;
     const current = voiceTicket.current;
     setVoiceLoading(true);
+    setVoiceError("");
     try {
       const page = await timelineApi.query({
         ...voiceQuery,
@@ -155,9 +154,14 @@ export function TimelineView() {
   const loading = voiceFilter
     ? voiceLoading
     : store.loading || store.countsLoading;
-  const error = metaError || (voiceFilter ? voiceError : store.error);
-  const reload = () =>
-    voiceFilter ? setRefresh((n) => n + 1) : timelineDays.invalidate();
+  const error = voiceFilter ? voiceError : store.error;
+  const hasEntries = voiceFilter
+    ? voiceEntries.length > 0
+    : store.entries.length > 0;
+  const reload = () => {
+    setRefresh((n) => n + 1);
+    if (!voiceFilter) timelineDays.invalidate();
+  };
   const opener = useRef<HTMLButtonElement | null>(null);
   const closePanel = () => {
     setSelected(null);
@@ -249,10 +253,23 @@ export function TimelineView() {
               );
             }}
           />
-          {error && (
-            <p role="alert" className="px-6 py-2 text-xs text-destructive">
-              {error}
-            </p>
+          {(metaError || (error && hasEntries)) && (
+            <Alert className="mx-3 mt-2 w-auto">
+              <CircleAlert aria-hidden />
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                {error && hasEntries
+                  ? "Couldn’t refresh all activity. Showing available events."
+                  : metaError}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={loading}
+                  onClick={reload}
+                >
+                  Try again
+                </Button>
+              </AlertDescription>
+            </Alert>
           )}
           <PageBody scroll={false} className="flex flex-col">
             {voiceFilter ? (
@@ -273,17 +290,16 @@ export function TimelineView() {
                   </Button>
                 </div>
                 {voiceLoading && !voiceEntries.length ? (
-                  <div
-                    role="status"
-                    aria-label="Loading entries"
-                    className="flex h-32 items-center justify-center gap-2 text-sm text-muted-foreground"
-                  >
-                    <Loader2
-                      aria-hidden="true"
-                      className="size-4 animate-spin motion-reduce:animate-none"
-                    />
-                    Loading entries…
-                  </div>
+                  <StateRows
+                    label="Loading entries…"
+                    className="rounded-lg border border-border"
+                  />
+                ) : voiceError && !voiceEntries.length ? (
+                  <WorkspaceState
+                    error
+                    title="Couldn’t load entries"
+                    onRetry={reload}
+                  />
                 ) : voiceEntries.length ? (
                   voiceEntries.map((entry) => (
                     <button
@@ -305,9 +321,10 @@ export function TimelineView() {
                     </button>
                   ))
                 ) : (
-                  <p className="text-sm text-muted-foreground">
-                    No matching entries.
-                  </p>
+                  <WorkspaceState
+                    title="No matching entries"
+                    description="Clear the selection to see all activity."
+                  />
                 )}
                 {voiceCursor && (
                   <Button
@@ -328,6 +345,7 @@ export function TimelineView() {
                 groups={groups}
                 loading={loading}
                 unavailable={!!error}
+                onRetry={reload}
                 frontiers={store.frontiers}
                 onOpenDay={openDay}
                 onSelect={setSelected}

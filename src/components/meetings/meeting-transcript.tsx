@@ -1,5 +1,6 @@
+import { WorkspaceState } from "@/components/ui/workspace-state";
 import { useEffect, useRef, useState } from "react";
-import { Mic, Volume2 } from "lucide-react";
+import { AudioLines, Mic, Volume2 } from "lucide-react";
 import { IconTile } from "@/components/ui/icon-tile";
 import { formatTranscriptTime } from "@/features/meetings/transcript-time";
 import type { Meeting } from "@/features/meetings/types";
@@ -71,15 +72,24 @@ export function MeetingTranscript({
 }) {
   const tracks = meeting.tracks.filter((track) => track.segments.length);
   if (!tracks.length) {
+    const pending =
+      meeting.state === "recording" ||
+      Boolean(meeting.auto_summary && meeting.audio_available);
     return (
-      <div className="space-y-1">
-        <h3 className="text-sm font-semibold">No transcript yet</h3>
-        <p className="text-sm text-muted-foreground">
-          {meeting.auto_summary &&
-          (meeting.state === "recording" || meeting.audio_available)
-            ? "Vox transcribes the recording after the call ends."
-            : "This meeting has no saved speech."}
-        </p>
+      <div className="rounded-lg border border-border bg-surface" role="status">
+        <WorkspaceState
+          artwork={
+            <IconTile>
+              <AudioLines />
+            </IconTile>
+          }
+          title={pending ? "Transcript pending" : "No transcript available"}
+          description={
+            pending
+              ? "Vox transcribes the recording after the call ends."
+              : "This meeting has no saved speech."
+          }
+        />
       </div>
     );
   }

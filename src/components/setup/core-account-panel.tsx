@@ -1,6 +1,13 @@
 import { useState } from "react";
-import { CircleAlert, ExternalLink, Loader2, RefreshCw } from "lucide-react";
+import {
+  ChevronDown,
+  CircleAlert,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+} from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { WorkspaceState, StateRows } from "@/components/ui/workspace-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +33,8 @@ const failures: Record<string, string> = {
     "Spotify’s available history did not reach the previous sync. Some older plays may be missing.",
   rate_limited: "The provider is rate limiting requests. Try again later.",
   provider_unavailable: "This provider is unavailable on Core.",
-  interrupted: "The sync was interrupted. Run it again.",
+  interrupted:
+    "Core couldn’t finish this sync before the attempt expired. Try syncing again.",
   sync_failed: "The sync failed. Try again.",
   invalid_input: "Check the file format or connector setup and try again.",
 };
@@ -64,6 +72,60 @@ export function CoreAccountPanel({
     (account) => account.sync_error === "reconnect_required",
   );
 
+  const setupHelp = available && (
+    <>
+      {setup?.help && (
+        <p className="text-xs text-muted-foreground">{setup.help}</p>
+      )}
+      {helpUrl && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void platform().browser?.openExternal(helpUrl)}
+        >
+          {setup?.help_url_label || "Open setup instructions"}{" "}
+          <ExternalLink aria-hidden />
+        </Button>
+      )}
+    </>
+  );
+  const credentialForm = available &&
+    setup?.kind === "credential" &&
+    setup.field && (
+      <form
+        className="grid gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (setup.field && credential.trim())
+            void linkCredential(provider, setup.field, credential.trim()).then(
+              (linked) => {
+                if (linked) setCredential("");
+              },
+            );
+        }}
+      >
+        <label className="grid gap-1.5 text-xs">
+          {setup.label || `${title} credential`}
+          <Input
+            type="password"
+            value={credential}
+            onChange={(event) => setCredential(event.target.value)}
+            autoComplete="off"
+            maxLength={8192}
+            required
+          />
+        </label>
+        <Button type="submit" disabled={busy || !credential.trim()}>
+          {needsLink
+            ? `Reconnect ${title}`
+            : accounts.length
+              ? `Link another ${title} account`
+              : `Link ${title}`}
+        </Button>
+      </form>
+    );
+
   return (
     <section className="grid min-w-0 gap-3" aria-label={`${title} accounts`}>
       {loadError && (
@@ -86,15 +148,31 @@ export function CoreAccountPanel({
         </Alert>
       )}
       {!data && !loadError && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading accounts…
-        </p>
+        <StateRows
+          label="Loading accounts…"
+          count={2}
+          className="rounded-lg border border-border"
+        />
       )}
       {data && !loadError && !available && (
-        <p className="text-sm text-muted-foreground">
-          {title} setup is unavailable on the Vox server.
-        </p>
+        <WorkspaceState
+          error
+          title={`${title} setup is unavailable`}
+          description="Core has not enabled this connector."
+          className="rounded-lg border border-border"
+        />
       )}
+      {data &&
+        available &&
+        !accounts.length &&
+        !isImport &&
+        pending?.provider !== provider && (
+          <WorkspaceState
+            title="No linked accounts"
+            description={`Link a ${title} account to sync activity.`}
+            className="rounded-lg border border-border py-5"
+          />
+        )}
       {message && (
         <p role="status" className="rounded-md border p-2 text-sm">
           {message}
@@ -103,10 +181,10 @@ export function CoreAccountPanel({
       {accounts.map((account) => (
         <div
           key={account.instance_id}
-          className="setup-account-record grid min-w-0 gap-2"
+          className="grid min-w-0 gap-3 rounded-lg border border-border bg-surface-raised p-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 break-all text-sm font-medium">
+            <p className="min-w-0 wrap-anywhere text-sm font-medium">
               {account.display_name || account.account_id}
             </p>
             <span role="status">
@@ -122,42 +200,19 @@ export function CoreAccountPanel({
               </Badge>
             </span>
           </div>
-          {account.last_synced_at && (
-            <p className="text-xs text-muted-foreground">
-              Last synced{" "}
-              <time dateTime={account.last_synced_at}>
-                {new Date(account.last_synced_at).toLocaleString()}
-              </time>
-            </p>
-          )}
-          {account.sync_state === "failed" && account.last_attempt_at && (
-            <p className="text-xs text-muted-foreground">
-              Last attempt{" "}
-              <time dateTime={account.last_attempt_at}>
-                {new Date(account.last_attempt_at).toLocaleString()}
-              </time>
-            </p>
-          )}
-          {account.sync_counts && (
-            <p className="text-xs text-muted-foreground">
-              {account.sync_counts.fetched} fetched ·{" "}
-              {account.sync_counts.changed} changed ·{" "}
-              {account.sync_counts.skipped} skipped
-            </p>
-          )}
           {account.sync_error && (
-            <p className="text-xs text-muted-foreground">
-              {failures[account.sync_error] ?? failures.sync_failed}
-            </p>
+            <Alert className="border-destructive/25 bg-destructive/5">
+              <CircleAlert className="size-3.5 text-destructive" aria-hidden />
+              <AlertDescription className="text-xs leading-relaxed">
+                {failures[account.sync_error] ?? failures.sync_failed}
+              </AlertDescription>
+            </Alert>
           )}
-          {setup?.addons?.includes("repositories") && available && (
-            <GithubRepositories account={account} service={service} />
-          )}
+          <AccountSyncDetails account={account} />
           {!isImport && (
             <Button
               variant="outline"
               size="sm"
-              className="justify-self-start"
               disabled={
                 !available ||
                 busy ||
@@ -169,8 +224,14 @@ export function CoreAccountPanel({
                 void sync(account.instance_id, provider, syncFunction?.id)
               }
             >
-              <RefreshCw aria-hidden /> {syncFunction?.label ?? "Sync now"}
+              <RefreshCw aria-hidden />
+              {account.sync_state === "failed"
+                ? "Retry sync"
+                : (syncFunction?.label ?? "Sync now")}
             </Button>
+          )}
+          {setup?.addons?.includes("repositories") && available && (
+            <GithubRepositories account={account} service={service} />
           )}
         </div>
       ))}
@@ -199,20 +260,7 @@ export function CoreAccountPanel({
           <ExternalLink aria-hidden />
         </Button>
       )}
-      {available && setup?.help && (
-        <p className="text-xs text-muted-foreground">{setup.help}</p>
-      )}
-      {available && helpUrl && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => void platform().browser?.openExternal(helpUrl)}
-        >
-          {setup?.help_url_label || "Open setup instructions"}{" "}
-          <ExternalLink aria-hidden />
-        </Button>
-      )}
+      {!credentialForm && setupHelp}
       {isImport && available && (
         <ActivityImport
           module={module}
@@ -221,42 +269,93 @@ export function CoreAccountPanel({
           running={accounts.some((account) => account.sync_state === "running")}
         />
       )}
-      {available && setup?.kind === "credential" && setup.field && (
-        <form
-          className="grid gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (setup.field && credential.trim())
-              void linkCredential(
-                provider,
-                setup.field,
-                credential.trim(),
-              ).then((linked) => {
-                if (linked) setCredential("");
-              });
-          }}
-        >
-          <label className="grid gap-1.5 text-xs">
-            {setup.label || `${title} credential`}
-            <Input
-              type="password"
-              value={credential}
-              onChange={(event) => setCredential(event.target.value)}
-              autoComplete="off"
-              maxLength={8192}
-              required
-            />
-          </label>
-          <Button type="submit" disabled={busy || !credential.trim()}>
-            {needsLink
-              ? `Reconnect ${title}`
-              : accounts.length
-                ? `Link another ${title} account`
-                : `Link ${title}`}
-          </Button>
-        </form>
-      )}
+      {credentialForm &&
+        (provider === "github" && accounts.length > 0 && !needsLink ? (
+          <details className="group rounded-lg border border-border">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+              Link another GitHub account
+              <ChevronDown
+                aria-hidden
+                className="size-4 text-muted-foreground group-open:rotate-180"
+              />
+            </summary>
+            <div className="grid gap-3 border-t border-border p-3">
+              {setupHelp}
+              {credentialForm}
+            </div>
+          </details>
+        ) : (
+          <div className="grid gap-3">
+            {setupHelp}
+            {credentialForm}
+          </div>
+        ))}
     </section>
+  );
+}
+
+const syncTime = new Intl.DateTimeFormat(undefined, {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+
+function AccountSyncDetails({ account }: { account: CoreAccount }) {
+  const {
+    last_synced_at: lastSuccess,
+    last_attempt_at: lastAttempt,
+    sync_counts: counts,
+  } = account;
+  if (!lastSuccess && !lastAttempt) return null;
+
+  return (
+    <div className="space-y-2">
+      <dl className="grid gap-1.5 text-xs">
+        {lastAttempt && account.sync_state !== "succeeded" && (
+          <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
+            <dt className="text-muted-foreground">Latest attempt</dt>
+            <dd>
+              <time dateTime={lastAttempt}>
+                {syncTime.format(new Date(lastAttempt))}
+              </time>
+            </dd>
+          </div>
+        )}
+        {lastSuccess && (
+          <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
+            <dt className="text-muted-foreground">Last successful sync</dt>
+            <dd>
+              <time dateTime={lastSuccess}>
+                {syncTime.format(new Date(lastSuccess))}
+              </time>
+            </dd>
+          </div>
+        )}
+      </dl>
+      {lastSuccess && counts && (
+        <dl
+          aria-label="Last successful sync results"
+          className="grid grid-cols-3 divide-x divide-border rounded-md border border-border bg-surface"
+        >
+          {(
+            [
+              ["Fetched", counts.fetched],
+              ["Changed", counts.changed],
+              ["Skipped", counts.skipped],
+            ] as const
+          ).map(([label, count]) => (
+            <div
+              key={label}
+              className="flex min-w-0 flex-col gap-0.5 px-2 py-1.5"
+            >
+              <dt className="order-2 text-xs text-muted-foreground">{label}</dt>
+              <dd className="font-mono text-sm tabular-nums">
+                {count.toLocaleString()}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
   );
 }
 

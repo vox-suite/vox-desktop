@@ -1,4 +1,4 @@
-import { ArrowLeft, Download, Info } from "lucide-react";
+import { ArrowLeft, CircleAlert, Download, Info, Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -59,14 +59,21 @@ export function MeetingDetail({
               disabled={!!state.busy || meeting.state === "recording"}
               onClick={() => void library.exportText()}
             >
-              <Download aria-hidden />
+              {state.busy === "export" ? (
+                <Loader2 aria-hidden className="motion-safe:animate-spin" />
+              ) : (
+                <Download aria-hidden />
+              )}
               {state.busy === "export" ? "Exporting…" : "Export"}
             </Button>
           </div>
           {state.detailError && (
-            <p role="alert" className="mt-3 text-sm text-destructive">
-              {state.detailError}
-            </p>
+            <Alert variant="destructive" className="mt-3">
+              <CircleAlert aria-hidden />
+              <AlertDescription>
+                Couldn’t export this meeting. Try Export again.
+              </AlertDescription>
+            </Alert>
           )}
           {hasWarning && (
             <Alert className="mt-4" role="status">

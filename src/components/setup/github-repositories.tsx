@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { Lock } from "lucide-react";
+import { Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { WorkspaceState } from "@/components/ui/workspace-state";
 import { Input } from "@/components/ui/input";
 import type {
   CoreAccount,
@@ -51,12 +53,15 @@ export function GithubRepositories({
           disabled={disabled || loading}
           onClick={() => void open()}
         >
+          {loading && (
+            <Loader2 aria-hidden className="motion-safe:animate-spin" />
+          )}
           {loading ? "Loading repositories…" : "Choose repositories"}
         </Button>
         {error && (
-          <p role="alert" className="text-xs text-destructive">
-            {error}
-          </p>
+          <Alert variant="destructive">
+            <AlertDescription className="text-xs">{error}</AlertDescription>
+          </Alert>
         )}
       </div>
     );
@@ -109,9 +114,19 @@ export function GithubRepositories({
           </label>
         ))}
         {!repositories.length && (
-          <p className="p-2 text-xs text-muted-foreground">
-            No matching repositories.
-          </p>
+          <WorkspaceState
+            className="py-4"
+            title={
+              search.trim()
+                ? "No matching repositories"
+                : "No repositories available"
+            }
+            description={
+              search.trim()
+                ? "Try a different repository name."
+                : "Check which repositories this GitHub token can access."
+            }
+          />
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">

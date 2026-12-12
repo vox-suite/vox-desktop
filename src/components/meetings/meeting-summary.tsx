@@ -1,3 +1,6 @@
+import { FileText } from "lucide-react";
+import { IconTile } from "@/components/ui/icon-tile";
+import { WorkspaceState } from "@/components/ui/workspace-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CitedText, Meeting } from "@/features/meetings/types";
 import { formatTranscriptTime } from "@/features/meetings/transcript-time";
@@ -95,14 +98,17 @@ export function MeetingSummary({
   if (!content) {
     const [title, description] = summaryState(meeting);
     return (
-      <Card size="sm" role="status">
-        <CardHeader>
-          <CardTitle>{title}</CardTitle>
-        </CardHeader>
-        <CardContent className="text-muted-foreground">
-          {description}
-        </CardContent>
-      </Card>
+      <div role="status" className="rounded-lg border border-border bg-surface">
+        <WorkspaceState
+          artwork={
+            <IconTile>
+              <FileText />
+            </IconTile>
+          }
+          title={title}
+          description={description}
+        />
+      </div>
     );
   }
 
@@ -189,9 +195,10 @@ export function MeetingSummary({
       {!takeaway.length &&
         !followUps.length &&
         blocks.every(([, items]) => !items.length) && (
-          <p className="text-sm text-muted-foreground">
-            The transcript does not establish a personal takeaway or follow-up.
-          </p>
+          <WorkspaceState
+            title="No personal takeaways found"
+            description="Open the transcript to review the discussion."
+          />
         )}
     </div>
   );

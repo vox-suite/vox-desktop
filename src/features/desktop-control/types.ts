@@ -1,5 +1,4 @@
-export type DesktopPage =
-  "agent" | "timeline" | "meetings" | "connections" | "updates";
+export type DesktopPage = "agent" | "timeline" | "meetings" | "connections";
 export type TimelineFilter = {
   startAt: string;
   endAt: string;

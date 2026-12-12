@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { ArrowLeft, AudioLines, CalendarDays } from "lucide-react";
+import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { IconTile } from "@/components/ui/icon-tile";
@@ -15,20 +17,19 @@ import { platform } from "@/platform";
 import { MeetingDetail } from "./meeting-detail";
 import "./meetings.css";
 
-function MeetingsEmpty({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
+function MeetingDetailLoading() {
   return (
-    <div className="meetings-empty">
-      <IconTile>
-        <CalendarDays aria-hidden />
-      </IconTile>
-      <h2 className="text-sm font-medium">{title}</h2>
-      <p className="max-w-xs text-sm text-muted-foreground">{description}</p>
+    <div role="status" className="meeting-reading-column w-full py-6 sm:py-8">
+      <span className="sr-only">Opening meeting…</span>
+      <div aria-hidden className="space-y-4">
+        <Skeleton className="h-7 w-2/3 max-w-72 motion-reduce:animate-none" />
+        <Skeleton className="h-3 w-32 motion-reduce:animate-none" />
+        <div className="flex gap-4 border-b border-border pb-3 pt-2">
+          <Skeleton className="h-4 w-16 motion-reduce:animate-none" />
+          <Skeleton className="h-4 w-20 motion-reduce:animate-none" />
+        </div>
+        <Skeleton className="h-24 w-full motion-reduce:animate-none" />
+      </div>
     </div>
   );
 }
@@ -72,7 +73,13 @@ export function MeetingsPage({
   }, [items, timezone]);
   useEffect(() => {
     const target = nextPage.current;
-    if (!target || state.listLoading || state.error) return;
+    if (
+      !target ||
+      state.listLoading ||
+      state.error ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) void library.loadMore();
@@ -114,11 +121,6 @@ export function MeetingsPage({
           <h1 className="text-lg font-semibold tracking-tight">Meetings</h1>
         </div>
       </PageHeader>
-      {state.error && (
-        <p role="alert" className="border-b px-6 py-3 text-sm text-destructive">
-          {state.error}
-        </p>
-      )}
       {state.notice && (
         <p
           role="status"
@@ -128,15 +130,31 @@ export function MeetingsPage({
         </p>
       )}
       <PageBody scroll={false}>
-        {!state.loaded ? (
-          <div
-            className="meetings-empty text-sm text-muted-foreground"
-            role="status"
-          >
-            Loading meetings…
+        {!state.items.length && (!state.loaded || state.listLoading) ? (
+          <div className="meeting-library-layout" data-detail-open={false}>
+            <div className="meeting-list">
+              <StateRows label="Loading meetings…" />
+            </div>
+            <div className="meeting-detail">
+              <MeetingDetailLoading />
+            </div>
           </div>
-        ) : !state.items.length && !state.error ? (
-          <MeetingsEmpty
+        ) : !state.items.length && state.error ? (
+          <WorkspaceState
+            className="h-full"
+            error
+            title="Couldn’t load meetings"
+            description="Your meeting library is temporarily unavailable."
+            onRetry={() => void library.refresh()}
+          />
+        ) : !state.items.length ? (
+          <WorkspaceState
+            className="h-full"
+            artwork={
+              <IconTile>
+                <CalendarDays />
+              </IconTile>
+            }
             title="No recordings yet"
             description="Turn on automatic recording in Settings. Finished calls appear here."
           />
@@ -196,8 +214,34 @@ export function MeetingsPage({
                   </ul>
                 </section>
               ))}
-              {state.hasMore && (
-                <div ref={nextPage} aria-hidden className="h-px" />
+              {state.listLoading && (
+                <StateRows label="Loading meetings…" count={2} />
+              )}
+              {state.error ? (
+                <WorkspaceState
+                  error
+                  className="py-5"
+                  title="Couldn’t load more meetings"
+                  onRetry={() =>
+                    void (state.hasMore
+                      ? library.loadMore()
+                      : library.refresh())
+                  }
+                />
+              ) : (
+                state.hasMore &&
+                (typeof IntersectionObserver === "undefined" ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={state.listLoading}
+                    onClick={() => void library.loadMore()}
+                  >
+                    Load more meetings
+                  </Button>
+                ) : (
+                  <div ref={nextPage} aria-hidden className="h-px" />
+                ))
               )}
             </nav>
             <section
@@ -217,12 +261,7 @@ export function MeetingsPage({
                 </Button>
               )}
               {state.detailLoading ? (
-                <div
-                  className="meetings-empty text-sm text-muted-foreground"
-                  role="status"
-                >
-                  Opening meeting…
-                </div>
+                <MeetingDetailLoading />
               ) : state.detail ? (
                 <MeetingDetail
                   key={state.detail.id}
@@ -232,13 +271,23 @@ export function MeetingsPage({
                   subjectName={subjectName}
                 />
               ) : state.detailError ? (
-                <p role="alert" className="p-6 text-sm text-destructive">
-                  {state.detailError}
-                </p>
+                <WorkspaceState
+                  className="flex-1"
+                  error
+                  title="Couldn’t open this meeting"
+                  description="Try opening the recording again."
+                  onRetry={() => void library.reloadSelected()}
+                />
               ) : (
-                <MeetingsEmpty
+                <WorkspaceState
+                  className="flex-1"
+                  artwork={
+                    <IconTile>
+                      <AudioLines />
+                    </IconTile>
+                  }
                   title="Select a meeting"
-                  description="Open a recording to read its personal summary and transcript."
+                  description="Open a recording to read its summary and transcript."
                 />
               )}
             </section>

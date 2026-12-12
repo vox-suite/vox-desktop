@@ -65,6 +65,9 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { WorkspaceState, StateRows } from "@/components/ui/workspace-state";
+import { PageLoading } from "@/components/ui/page-loading";
+import contextArtwork from "@/assets/context-disconnected.webp";
 import { PageContainer } from "@/components/ui/page-container";
 import { CanvasWorkbench, CanvasPanel } from "@/components/ui/canvas-panel";
 import { connectionsTitle } from "@/components/shell/shell-tabs";
@@ -559,6 +562,9 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
                     : "Account settings"
               }
               description={selectedNode?.data.module.description}
+              alignHeaderIcon={
+                selectedNode?.id === "meetings" ? "start" : "center"
+              }
               icon={
                 selectedNode ? (
                   <ModuleIcon module={selectedNode.data.module} />
@@ -655,25 +661,37 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
             }
           }}
         >
-          {topology.status !== "ready" && (
+          {topology.status === "loading" && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex">
+              <PageLoading accent="violet" label="Loading connections…" />
+            </div>
+          )}
+          {topology.status === "unavailable" && (
             <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
-              <div className="flex flex-col items-center gap-2">
-                <p role="status" className="text-sm text-muted-foreground">
-                  {topology.status === "loading"
-                    ? "Loading connections…"
-                    : "Connections unavailable"}
-                </p>
-                {topology.status === "unavailable" && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="pointer-events-auto"
-                    onClick={() => void coreAccounts.reload()}
-                  >
-                    Try again
-                  </Button>
-                )}
-              </div>
+              <WorkspaceState
+                className="pointer-events-auto"
+                error
+                title="Connections unavailable"
+                description="Vox couldn’t load the modules and permissions for this workspace."
+                onRetry={() => void coreAccounts.reload()}
+              />
+            </div>
+          )}
+          {topology.status === "ready" && !visibleModules.length && (
+            <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
+              <WorkspaceState
+                artwork={
+                  <IconTile>
+                    <Blocks />
+                  </IconTile>
+                }
+                title="No modules on the canvas"
+                description={
+                  catalog.length
+                    ? "Add a node to connect a module."
+                    : "There are no modules available for this workspace."
+                }
+              />
             </div>
           )}
           <header className="setup-console-heading" ref={heading}>
@@ -698,6 +716,7 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
                   size="sm"
                   variant="outline"
                   className="setup-add-node"
+                  disabled={topology.status !== "ready"}
                 >
                   <Plus aria-hidden /> Add node
                 </Button>
@@ -959,9 +978,13 @@ function Library({
   );
   if (!matching.length)
     return (
-      <p role="status" className="setup-library-empty">
-        {normalized ? "No modules match your search." : "No modules available."}
-      </p>
+      <WorkspaceState
+        artwork={<IconTile>{normalized ? <Search /> : <Blocks />}</IconTile>}
+        title={normalized ? "No matching modules" : "No modules available"}
+        description={
+          normalized ? "Try a different name or clear the search." : undefined
+        }
+      />
     );
 
   return (
@@ -1250,6 +1273,11 @@ function ModuleDetails({
     : [];
   const hasAccounts = module.kind === "connector";
   const [contextOpened, setContextOpened] = useState(false);
+  const hasCapabilities = Boolean(
+    module.capabilities?.length ||
+    module.resources.length ||
+    module.slots.length,
+  );
   const capabilities = (
     <div className="grid min-w-0 gap-5">
       {Boolean(module.capabilities?.length) && (
@@ -1337,16 +1365,40 @@ function ModuleDetails({
           <CoreAccountPanel module={module} service={coreAccounts} />
         </TabsContent>
       )}
-      <TabsContent value="capabilities">{capabilities}</TabsContent>
+      <TabsContent value="capabilities">
+        {hasCapabilities ? (
+          capabilities
+        ) : (
+          <WorkspaceState
+            artwork={
+              <IconTile>
+                <Blocks />
+              </IconTile>
+            }
+            title="No capabilities exposed"
+          />
+        )}
+      </TabsContent>
       <TabsContent
         value="context"
         forceMount
         className="grid gap-5 data-[state=inactive]:hidden"
       >
         {!module.contract && !subscribers.length && !module.inputs.length && (
-          <p className="text-sm text-muted-foreground">
-            No context configured.
-          </p>
+          <WorkspaceState
+            className="rounded-lg border border-border bg-surface-raised px-3 py-6"
+            artwork={
+              <img
+                src={contextArtwork}
+                alt=""
+                width={720}
+                height={240}
+                className="h-auto w-full max-w-64"
+              />
+            }
+            title="No context configured"
+            description="This module has no context settings or connected inputs."
+          />
         )}
         {contextOpened && module.contract && (
           <ContractEditor
@@ -1417,7 +1469,15 @@ function ContractEditor({
       }}
     >
       <h3 className="text-sm font-semibold">Module contract</h3>
-      <Suspense fallback={<p role="status">Loading JSON editor…</p>}>
+      <Suspense
+        fallback={
+          <StateRows
+            label="Loading JSON editor…"
+            count={3}
+            className="rounded-md border border-border"
+          />
+        }
+      >
         <JsonEditor
           label="Module contract JSON"
           initialValue={original}
@@ -1501,13 +1561,22 @@ function ModuleInputs({
           </li>
         ))}
       </ul>
-      {!links && (
-        <p role="status" className="text-xs text-muted-foreground">
-          {links === null
-            ? "Module links unavailable."
-            : "Loading module links…"}
-        </p>
-      )}
+      {links === null ? (
+        <WorkspaceState
+          error
+          title="Module links unavailable"
+          className="rounded-md border border-border py-5"
+          onRetry={() => void service.reload()}
+        />
+      ) : !links ? (
+        <StateRows label="Loading module links…" count={2} />
+      ) : !active.length && !choices.size ? (
+        <WorkspaceState
+          title="No compatible sources"
+          description="Linked modules with a compatible export appear here."
+          className="rounded-md border border-border py-5"
+        />
+      ) : null}
       {active.length > 0 && (
         <ul aria-label="Enabled sources" className="grid gap-2 text-xs">
           {active.map((link) => {

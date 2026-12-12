@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Check, Loader2, Download } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -82,8 +83,8 @@ export function SpeechModelDialog({ session }: { session: RecordingSession }) {
               </p>
             </div>
           </div>
-          <div className="space-y-2">
-            <p role="status" className="text-sm">
+          <div className="space-y-2 rounded-lg border border-border bg-surface p-3">
+            <p role="status" className="text-sm font-medium">
               {label}
             </p>
             {phase === "downloading" && (
@@ -92,7 +93,7 @@ export function SpeechModelDialog({ session }: { session: RecordingSession }) {
                   aria-label="Speech model download"
                   max={total}
                   value={done}
-                  className="h-2 w-full accent-mint"
+                  className="h-2 w-full appearance-none overflow-hidden rounded-full bg-muted [&::-moz-progress-bar]:bg-mint [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-mint"
                 />
                 <p className="text-xs tabular-nums text-muted-foreground">
                   {(done / 1e6).toFixed(1)} of {(total / 1e6).toFixed(1)} MB ·{" "}
@@ -107,9 +108,11 @@ export function SpeechModelDialog({ session }: { session: RecordingSession }) {
             )}
           </div>
           {(model?.error || error) && (
-            <p role="alert" className="break-words text-sm text-destructive">
-              {model?.error || error}
-            </p>
+            <Alert variant="destructive">
+              <AlertDescription className="wrap-anywhere">
+                {model?.error || error}
+              </AlertDescription>
+            </Alert>
           )}
           <p className="text-xs leading-relaxed text-muted-foreground">
             Setup downloads model weights from Hugging Face. It sends no meeting

@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { PageBody, PageHeader } from "./page-container";
 import { Button } from "./button";
 import { PanelResizeHandle } from "./panel-resize-handle";
@@ -102,6 +103,7 @@ export function CanvasPanel({
   onClose,
   children,
   focusOnOpen,
+  alignHeaderIcon = "center",
 }: {
   id: string;
   title: string;
@@ -111,6 +113,7 @@ export function CanvasPanel({
   onClose: () => void;
   children: ReactNode;
   focusOnOpen?: boolean;
+  alignHeaderIcon?: "start" | "center";
 }) {
   return (
     <aside
@@ -125,7 +128,12 @@ export function CanvasPanel({
       }}
     >
       <PageHeader className="items-start gap-2 bg-transparent px-4 py-3.5">
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div
+          className={cn(
+            "flex min-w-0 gap-2.5",
+            alignHeaderIcon === "start" ? "items-start" : "items-center",
+          )}
+        >
           {icon}
           <div className="min-w-0">
             <h2
