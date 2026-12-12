@@ -1,4 +1,3 @@
-import { invoke } from "@tauri-apps/api/core";
 import { desktopStore } from "./store.ts";
 import type { AppCommand, DesktopPage } from "./types.ts";
 import { resolveTimelineFilter } from "../timeline/filters.ts";
@@ -34,14 +33,6 @@ export async function executeDesktopCommand(
         output = { page };
         break;
       }
-      case "terminal_panel":
-        if (typeof args.open !== "boolean")
-          throw new Error("Specify whether to open the terminal");
-        if (args.open && "__TAURI_INTERNALS__" in window)
-          await invoke("terminal_open");
-        desktopStore.patch({ terminalOpen: args.open });
-        output = { open: args.open };
-        break;
       case "timeline_filter": {
         const filter = resolveTimelineFilter(args);
         desktopStore.patch({

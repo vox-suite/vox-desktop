@@ -369,18 +369,6 @@ a,
   overflow-wrap: anywhere;
 }
 
-.xterm,
-.xterm .xterm-viewport,
-.xterm .xterm-screen canvas {
-  background-color: transparent !important;
-}
-.xterm .xterm-viewport {
-  scrollbar-width: none;
-}
-.xterm .xterm-viewport::-webkit-scrollbar {
-  display: none;
-}
-
 /* Keep the themed host visible while the WebGL style is still initializing. */
 .vox-map-host[data-ready="false"] .maplibregl-canvas { visibility: hidden; }
 

@@ -118,8 +118,6 @@ pub fn run() {
                 }
             }
 
-            app.state::<terminal::TerminalManager>()
-                .set_app_handle(app.handle().clone());
             app.state::<AuthManager>()
                 .set_app_handle(app.handle().clone());
 
@@ -166,10 +164,6 @@ pub fn run() {
             device_cache::cache_read,
             device_cache::cache_write,
             device_cache::cache_clear,
-            terminal::terminal_open,
-            terminal::terminal_output,
-            terminal::terminal_input,
-            terminal::terminal_resize,
             auth::get_auth_state,
             live_link::canvas_activity_connected,
             auth::sign_in_with_google,

@@ -13,7 +13,6 @@ import {
   Network,
   Sun,
   Settings,
-  Terminal,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -51,8 +50,6 @@ import {
   useThemePref,
   type ThemePref,
 } from "@/lib/theme";
-import { desktopStore } from "@/features/desktop-control/store";
-import { useDesktopContext } from "@/hooks/use-desktop-control";
 import {
   SidebarVoiceControls,
   type SidebarVoiceProps,
@@ -172,7 +169,6 @@ export function AppSidebar({
   voice: SidebarVoiceProps;
 }) {
   const { isMobile, setOpenMobile } = useSidebar();
-  const context = useDesktopContext();
   const dragOrigin = useRef<{ x: number; y: number } | null>(null);
   const [imgError, setImgError] = useState(false);
   const themePref = useThemePref();
@@ -356,22 +352,6 @@ export function AppSidebar({
           </>
         )}
         <SidebarMenu className="gap-2">
-          {showWorkspaceFeatures && (
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                isActive={context.terminalOpen}
-                tooltip="Terminal"
-                aria-label="Terminal"
-                aria-expanded={context.terminalOpen}
-                onClick={() =>
-                  desktopStore.patch({ terminalOpen: !context.terminalOpen })
-                }
-              >
-                <Terminal />
-                <span>Terminal</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          )}
           <SidebarMenuItem>
             <SidebarMenuButton
               tooltip={`Theme: ${theme.label}`}
@@ -436,7 +416,10 @@ export function AppSidebar({
                     Vox Desktop · v{__APP_VERSION__}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem className="rounded-xl" onSelect={() => onTabChange("settings")}>
+                  <DropdownMenuItem
+                    className="rounded-xl"
+                    onSelect={() => onTabChange("settings")}
+                  >
                     <Settings />
                     Settings
                   </DropdownMenuItem>

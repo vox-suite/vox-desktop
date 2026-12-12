@@ -15,6 +15,7 @@ export function PhoneIdentityLink({
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [replace, setReplace] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -34,6 +35,8 @@ export function PhoneIdentityLink({
     };
   }, [onVerified, retry]);
   const confirm = Boolean(link?.pending && !replace);
+  const showForm =
+    !!link && (!inline || !link.verified || !!link.pending || editing);
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
@@ -48,6 +51,7 @@ export function PhoneIdentityLink({
       if (result.verified) onVerified?.();
       setValue("");
       setReplace(false);
+      if (confirm) setEditing(false);
     } catch {
       setError(
         confirm
@@ -60,17 +64,37 @@ export function PhoneIdentityLink({
   }
   const content = (
     <>
-      <p className="my-2">
-        {onVerified && !link && !error
-          ? "Checking your number…"
-          : link?.verified
-            ? `Calls from the number ending in ${link.verified} use this identity.`
-            : onVerified
-              ? "Verify your number by SMS to unlock calls and Desktop features."
-              : "Verify your calling number to use this identity on the phone."}
-      </p>
-      {link && (
-        <form onSubmit={submit} className="grid gap-2">
+      {inline && link?.verified ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium tabular-nums">
+              •••• {link.verified}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Verified for Vox calls
+            </p>
+          </div>
+          {!showForm && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setEditing(true)}
+            >
+              Change number
+            </Button>
+          )}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          {!link && !error
+            ? "Checking your number…"
+            : link?.verified
+              ? `Calls from the number ending in ${link.verified} use this account.`
+              : "Verify your calling number by SMS to use Vox on the phone."}
+        </p>
+      )}
+      {showForm && (
+        <form onSubmit={submit} className="mt-4 grid gap-2">
           <fieldset className="grid gap-2" disabled={busy}>
             <label>
               {confirm
@@ -93,6 +117,19 @@ export function PhoneIdentityLink({
             <Button variant="outline" disabled={busy}>
               {confirm ? "Verify code" : "Send verification code"}
             </Button>
+            {inline && link?.verified && editing && !confirm && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setEditing(false);
+                  setValue("");
+                  setError("");
+                }}
+              >
+                Cancel
+              </Button>
+            )}
             {confirm && (
               <Button
                 type="button"

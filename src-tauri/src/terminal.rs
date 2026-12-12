@@ -1,4 +1,3 @@
-use base64::Engine;
 /**
 * Local PTY-backed shell session driven by commands received over the
 * device's real-time connection to Vox Core.
@@ -7,7 +6,6 @@ use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize}
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
 
 const DONE_MARKER: &str = "__VOX_CMD_DONE__";
 const MAX_WAIT: Duration = Duration::from_secs(30 * 60);
@@ -23,7 +21,7 @@ struct PtySession {
 type Session = Arc<Mutex<Option<PtySession>>>;
 
 #[derive(Clone, Default)]
-pub struct TerminalManager(Session, Arc<Mutex<Option<AppHandle>>>);
+pub struct TerminalManager(Session);
 
 #[cfg(windows)]
 fn shell_command() -> CommandBuilder {
@@ -58,26 +56,6 @@ fn done_marker_command() -> String {
 }
 
 impl TerminalManager {
-    pub fn set_app_handle(&self, app: AppHandle) {
-        if let Ok(mut guard) = self.1.lock() {
-            *guard = Some(app);
-        }
-    }
-
-    pub fn resize(&self, rows: u16, cols: u16) -> Result<(), String> {
-        let guard = self.0.lock().map_err(|e| e.to_string())?;
-        let session = guard.as_ref().ok_or("no terminal session is open")?;
-        session
-            ._master
-            .resize(PtySize {
-                rows,
-                cols,
-                pixel_width: 0,
-                pixel_height: 0,
-            })
-            .map_err(|e| e.to_string())
-    }
-
     /// Opens a shell session if one isn't already running. Idempotent.
     pub fn open_shell(&self) -> Result<(), String> {
         let mut guard = self.0.lock().map_err(|e| e.to_string())?;
@@ -107,19 +85,12 @@ impl TerminalManager {
         let output = Arc::new(Mutex::new(Vec::new()));
         let output_writer = output.clone();
         let session_slot = self.0.clone();
-        let app = self.1.lock().ok().and_then(|a| a.clone());
         std::thread::spawn(move || {
             let mut chunk = [0u8; 4096];
             loop {
                 match reader.read(&mut chunk) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
-                        if let Some(app) = &app {
-                            let _ = app.emit(
-                                "terminal-data",
-                                base64::engine::general_purpose::STANDARD.encode(&chunk[..n]),
-                            );
-                        }
                         if let Ok(mut buf) = output_writer.lock() {
                             buf.extend_from_slice(&chunk[..n]);
                             if buf.len() > 262144 {
@@ -132,9 +103,6 @@ impl TerminalManager {
             }
             if let Ok(mut slot) = session_slot.lock() {
                 slot.take();
-            }
-            if let Some(app) = &app {
-                let _ = app.emit("terminal-exit", ());
             }
         });
 
@@ -154,25 +122,6 @@ impl TerminalManager {
             }
         }
     }
-    pub fn snapshot(&self) -> Result<String, String> {
-        let guard = self.0.lock().map_err(|e| e.to_string())?;
-        let session = guard.as_ref().ok_or("no terminal session is open")?;
-        let bytes = session.output.lock().map_err(|e| e.to_string())?;
-        Ok(strip_ansi(&String::from_utf8_lossy(&bytes)))
-    }
-    pub fn write_input(&self, input: &str) -> Result<(), String> {
-        if input.len() > 8192 {
-            return Err("terminal input too large".into());
-        }
-        let mut guard = self.0.lock().map_err(|e| e.to_string())?;
-        let session = guard.as_mut().ok_or("no terminal session is open")?;
-        session
-            .writer
-            .write_all(input.as_bytes())
-            .map_err(|e| e.to_string())?;
-        session.writer.flush().map_err(|e| e.to_string())
-    }
-
     /// Blocking: call from a dedicated thread (e.g. `spawn_blocking`), never
     /// from an async task directly.
     pub fn run_command(&self, command: &str) -> Result<(String, Option<i32>), String> {
@@ -285,31 +234,4 @@ mod tests {
         let input = "\u{1b}[32mok\u{1b}[0m: \u{1b}[1mdone\u{1b}[0m\n";
         assert_eq!(strip_ansi(input), "ok: done\n");
     }
-}
-
-#[tauri::command]
-pub async fn terminal_open(state: tauri::State<'_, TerminalManager>) -> Result<(), String> {
-    let terminal = state.inner().clone();
-    tokio::task::spawn_blocking(move || terminal.open_shell())
-        .await
-        .map_err(|e| e.to_string())?
-}
-#[tauri::command]
-pub fn terminal_output(state: tauri::State<'_, TerminalManager>) -> Result<String, String> {
-    state.snapshot()
-}
-#[tauri::command]
-pub fn terminal_input(
-    state: tauri::State<'_, TerminalManager>,
-    input: String,
-) -> Result<(), String> {
-    state.write_input(&input)
-}
-#[tauri::command]
-pub fn terminal_resize(
-    state: tauri::State<'_, TerminalManager>,
-    rows: u16,
-    cols: u16,
-) -> Result<(), String> {
-    state.resize(rows, cols)
 }

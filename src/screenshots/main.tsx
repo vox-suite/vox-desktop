@@ -168,8 +168,10 @@ const topology: Topology = {
     instance_id,
   })),
 };
+const page = new URLSearchParams(location.search).get("screen") ?? "home";
+let autoRecordMeetings = true;
 let phoneLink = {
-  verified: null as string | null,
+  verified: (page === "settings" ? "0123" : null) as string | null,
   pending: null as string | null,
 };
 let agentIdentity = {
@@ -178,7 +180,15 @@ let agentIdentity = {
   voice: "aai-buford",
 };
 const mock: Platform = {
-  meetings: meetingFixturePort,
+  meetings: {
+    ...meetingFixturePort,
+    autoRecording: {
+      get: async () => ({ enabled: autoRecordMeetings, supported: true }),
+      set: async (enabled) => {
+        autoRecordMeetings = enabled;
+      },
+    },
+  },
   cache: {
     read: async () => null,
     write: async () => {},
@@ -246,6 +256,8 @@ const mock: Platform = {
           next_cursor: null,
         } as never;
       }
+      if (path === "/v1/connector-accounts/snapshot")
+        return { accounts, topology, module_links: { links: [] } } as never;
       if (path === "/v1/connector-accounts/topology") return topology as never;
       if (path === "/v1/connector-accounts") return { accounts } as never;
       if (path === "/v1/connector-accounts/module-links")
@@ -255,7 +267,6 @@ const mock: Platform = {
   },
 };
 installPlatform(mock);
-const page = new URLSearchParams(location.search).get("screen") ?? "home";
 const tabs = {
   home: "agent",
   meetings: "meetings",
@@ -294,13 +305,14 @@ export default function Capture() {
   return (
     <>
       <HomeShell
-        activeTab={context.page}
+        activeTab={page === "settings" ? "settings" : context.page}
         showWorkspaceFeatures={!["home", "apps", "setup"].includes(page)}
         onTabChange={(tab) => {
           if (tab !== "settings") desktopStore.navigate(tab);
         }}
         accountId="fixture-user"
         accountLabel="alex.morgan@example.com"
+        usesSupabase={page === "settings"}
         userName="Alex Morgan"
         avatarUrl={null}
         onSignOut={() => {}}

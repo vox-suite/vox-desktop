@@ -36,12 +36,12 @@ test("duplicate command returns original result without repeating mutation", asy
     commandId: "b",
     expiresAt: "2099-01-01T00:00:00Z",
     expectedRevision: null,
-    action: "terminal_panel",
-    arguments: { open: true },
+    action: "timeline_filter",
+    arguments: { scope: "day" },
   };
   const execute = async () => {
     calls++;
-    return { open: true };
+    return { timelineFilter: true };
   };
   const [a, b] = await Promise.all([
     applyAppCommand(command, store, execute),
@@ -112,7 +112,12 @@ test("sign-out clears the previous account's Timeline context", () => {
 
 test("retired feature commands cannot invoke Desktop handlers", async () => {
   const store = new DesktopControlStore();
-  const retired = ["draw_diagram", "create_space", "list_pulse_measurements"];
+  const retired = [
+    "draw_diagram",
+    "create_space",
+    "list_pulse_measurements",
+    "terminal_panel",
+  ];
   for (const action of retired) {
     const result = await applyAppCommand(
       {

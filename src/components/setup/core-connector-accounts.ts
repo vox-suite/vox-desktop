@@ -134,6 +134,8 @@ export function useCoreConnectorAccounts(accountId: string) {
   const busyRef = useRef(false);
   const revision = useRef({ request: 0 });
   const topologyRevision = useRef(0);
+  const reloadInFlight = useRef<Promise<void> | null>(null);
+  const snapshotSupported = useRef(true);
 
   const reloadTopology = useCallback(async () => {
     const current = ++topologyRevision.current;
@@ -149,30 +151,85 @@ export function useCoreConnectorAccounts(accountId: string) {
     }
   }, []);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(() => {
+    if (reloadInFlight.current) return reloadInFlight.current;
     const current = ++revision.current.request;
-    const topologyRequest = reloadTopology();
-    const linksRequest = request<unknown>("GET", "/module-links")
-      .then((result) => {
-        const links = parseModuleLinks(result);
-        if (revision.current.request === current) setModuleLinks(links);
-      })
-      .catch(() => {
-        if (revision.current.request === current) setModuleLinks(null);
-      });
-    try {
-      const snapshot = await request<AccountIndex>("GET");
+    const permissions = ++topologyRevision.current;
+
+    const applyAccounts = (snapshot: AccountIndex) => {
       if (!Array.isArray(snapshot?.accounts))
         throw new Error("Invalid connector account response");
       if (revision.current.request === current) {
         setData(snapshot);
         setLoadError("");
       }
-    } catch (error) {
-      if (revision.current.request === current)
+    };
+
+    const refreshLegacy = async () => {
+      const topologyRequest = reloadTopology();
+      const linksRequest = request<unknown>("GET", "/module-links")
+        .then((result) => {
+          const links = parseModuleLinks(result);
+          if (revision.current.request === current) setModuleLinks(links);
+        })
+        .catch(() => {
+          if (revision.current.request === current) setModuleLinks(null);
+        });
+      try {
+        applyAccounts(await request<AccountIndex>("GET"));
+      } catch (error) {
+        if (revision.current.request === current)
+          setLoadError(requestMessage(error));
+      }
+      await Promise.all([topologyRequest, linksRequest]);
+    };
+
+    const refresh = (async () => {
+      if (!snapshotSupported.current) return refreshLegacy();
+      try {
+        const snapshot = await request<{
+          accounts: CoreAccount[];
+          topology: unknown;
+          module_links: unknown;
+        }>("GET", "/snapshot");
+        applyAccounts(snapshot);
+        if (revision.current.request === current) {
+          try {
+            setModuleLinks(parseModuleLinks(snapshot.module_links));
+          } catch {
+            setModuleLinks(null);
+          }
+        }
+        if (topologyRevision.current === permissions) {
+          try {
+            setTopology({
+              status: "ready",
+              snapshot: parseTopology(snapshot.topology),
+            });
+          } catch {
+            setTopology({ status: "unavailable" });
+          }
+        }
+      } catch (error) {
+        if (revision.current.request !== current) return;
+        if (statusCode(error) === "404") {
+          // Keep working with older Core installations without probing them on every poll.
+          snapshotSupported.current = false;
+          await refreshLegacy();
+          return;
+        }
         setLoadError(requestMessage(error));
-    }
-    await Promise.all([topologyRequest, linksRequest]);
+        if (topologyRevision.current === permissions)
+          setTopology((previous) =>
+            previous.status === "ready" ? previous : { status: "unavailable" },
+          );
+      }
+    })();
+    const tracked = refresh.finally(() => {
+      if (reloadInFlight.current === tracked) reloadInFlight.current = null;
+    });
+    reloadInFlight.current = tracked;
+    return tracked;
   }, [reloadTopology]);
 
   const savePending = useCallback(
@@ -229,12 +286,13 @@ export function useCoreConnectorAccounts(accountId: string) {
     void Promise.resolve().then(reload);
     const onFocus = () => void reload();
     const timer = window.setInterval(() => {
-      if (!document.hidden) void reloadTopology();
+      if (!document.hidden && !reloadInFlight.current) void reloadTopology();
     }, 15_000);
     window.addEventListener("focus", onFocus);
     return () => {
       ++requests.request;
       ++permissionRequests.current;
+      reloadInFlight.current = null;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
@@ -307,6 +365,8 @@ export function useCoreConnectorAccounts(accountId: string) {
       setMessage(requestMessage(error));
       return false;
     } finally {
+      // A refresh started before a write may have captured the old server state.
+      await reloadInFlight.current;
       await reload();
       busyRef.current = false;
       setBusy(false);
@@ -402,7 +462,7 @@ export function getPhoneLink() {
   return request<PhoneLink>("GET", "/agent/phone");
 }
 
-export function updatePhoneLink(input: {number: string} | {code: string}) {
+export function updatePhoneLink(input: { number: string } | { code: string }) {
   return request("POST", "/agent/phone", input);
 }
 

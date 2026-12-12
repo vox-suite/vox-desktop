@@ -6,10 +6,7 @@ export function DesktopActionOverlay() {
     desktopActions.snapshot,
   );
   const pending = Object.values(actions).filter(
-    (action) =>
-      action.phase === "started" &&
-      action.action !== "navigate" &&
-      action.action !== "terminal_panel",
+    (action) => action.phase === "started" && action.action !== "navigate",
   );
   if (!pending.length) return null;
   return (

@@ -1,6 +1,5 @@
 import { MeetingRecordingUpdates } from "@/components/meetings/recording-controls";
 import { DesktopActionOverlay } from "@/components/shell/desktop-action-overlay";
-import { TerminalPanel } from "@/components/shell/terminal-panel";
 import { lazy, Suspense, type CSSProperties, type ReactNode } from "react";
 import {
   PageContainer,
@@ -195,12 +194,7 @@ export function HomeShell({
           </div>
           {showWorkspaceFeatures && activeTab === "agent" && <ActivityLogs />}
           {body}
-          {showWorkspaceFeatures && (
-            <>
-              <DesktopActionOverlay />
-              <TerminalPanel />
-            </>
-          )}
+          {showWorkspaceFeatures && <DesktopActionOverlay />}
           {activeTab === "agent" && mapError ? (
             <Alert
               variant="destructive"

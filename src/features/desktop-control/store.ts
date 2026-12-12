@@ -5,7 +5,6 @@ export class DesktopControlStore {
     page: "agent",
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     timeline: null,
-    terminalOpen: false,
   };
   private listeners = new Set<() => void>();
   readonly commands = new Map<string, Promise<AppResult>>();
@@ -27,7 +26,6 @@ export class DesktopControlStore {
     this.patch({
       page: "agent",
       timeline: null,
-      terminalOpen: false,
     });
   }
   navigate(page: DesktopContext["page"]) {

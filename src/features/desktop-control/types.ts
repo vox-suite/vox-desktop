@@ -13,7 +13,6 @@ export type DesktopContext = {
   page: DesktopPage;
   timezone: string;
   timeline: TimelineFilter | null;
-  terminalOpen: boolean;
 };
 export type AppCommand = {
   commandId: string;
