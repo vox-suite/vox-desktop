@@ -84,24 +84,6 @@ a,
   app-region: no-drag;
 }
 
-/* Sign-in ambient: coral wash top-left + film grain, fades toward center */
-.sign-in-glow {
-  background: radial-gradient(
-    ellipse 86vh 71vh at 12vh 9vh,
-    color-mix(in srgb, var(--vox-coral) 55%, transparent) 0%,
-    color-mix(in srgb, var(--vox-coral) 52.6%, transparent) 10%,
-    color-mix(in srgb, var(--vox-coral) 46.1%, transparent) 20%,
-    color-mix(in srgb, var(--vox-coral) 37.3%, transparent) 30%,
-    color-mix(in srgb, var(--vox-coral) 27.5%, transparent) 40%,
-    color-mix(in srgb, var(--vox-coral) 18.1%, transparent) 50%,
-    color-mix(in srgb, var(--vox-coral) 10.3%, transparent) 60%,
-    color-mix(in srgb, var(--vox-coral) 4.7%, transparent) 70%,
-    color-mix(in srgb, var(--vox-coral) 1.5%, transparent) 80%,
-    color-mix(in srgb, var(--vox-coral) 0.2%, transparent) 90%,
-    color-mix(in srgb, var(--vox-coral) 0%, transparent) 100%
-  );
-}
-
 .sign-in-noise {
   opacity: 0.22;
   mix-blend-mode: soft-light;
