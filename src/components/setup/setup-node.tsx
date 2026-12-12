@@ -1,6 +1,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import {
   BaseEdge,
+  getBezierPath,
+  getSmoothStepPath,
   Handle,
   Position,
   type EdgeProps,
@@ -65,6 +67,7 @@ import playstationLogo from "@/assets/brands/playstation.svg";
 import {
   capabilityId,
   moduleFamily,
+  portSide,
   type ModuleDefinition,
   type SetupEdge,
   type SetupNode,
@@ -172,19 +175,21 @@ export function ModuleIcon({ module }: { module: ModuleDefinition }) {
 
 export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
   const { module, status, capabilities } = data;
-  const isAgent = module.setup?.kind === "chat";
+  const family = moduleFamily(module);
+  const portPosition =
+    portSide(module) === "left" ? Position.Left : Position.Right;
+  const subtitle = status ? statusText[status] : module.description;
 
   return (
     <Card
       className="setup-module"
       data-kind={module.id}
-      data-family={moduleFamily(module)}
-      data-agent={isAgent || undefined}
-      data-status={status}
+      data-family={family}
       data-selected={selected}
+      title={module.label}
       data-trace-target={id}
     >
-      {isAgent ? (
+      {module.setup?.kind === "chat" ? (
         <>
           <VoxLogo animated size={70} speed={0.6} />
           <div className="setup-agent-label">{module.label}</div>
@@ -193,14 +198,15 @@ export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
         <>
           <ModuleIcon module={module} />
           <div className="setup-module-copy">
-            <div className="setup-module-title">{module.label}</div>
-            {status && (
-              <div className="setup-module-subtitle">{statusText[status]}</div>
-            )}
+            <div className="setup-module-title truncate">{module.label}</div>
+            <div
+              className="setup-module-subtitle truncate"
+              data-status={status}
+              title={subtitle}
+            >
+              {subtitle}
+            </div>
           </div>
-          {id === "spotify" && (
-            <span className="setup-source-dot" aria-hidden />
-          )}
         </>
       )}
       {capabilities.length > 0 && (
@@ -221,8 +227,19 @@ export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
       )}
       <Handle
         type="source"
-        position={Position.Right}
-        className="setup-orbit-handle"
+        position={
+          portPosition === Position.Left ? Position.Right : Position.Left
+        }
+        id="passive"
+        className="setup-node-passive"
+        isConnectable={false}
+        aria-hidden
+      />
+      <Handle
+        type="source"
+        position={portPosition}
+        id="port"
+        className="setup-node-port"
         isConnectable={false}
         aria-hidden
       />
@@ -230,11 +247,8 @@ export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
   );
 }
 
-export function SetupWire({
-  id,
-  data,
-  interactionWidth,
-}: EdgeProps<SetupEdge>) {
+export function SetupWire(props: EdgeProps<SetupEdge>) {
+  const { id, data, interactionWidth } = props;
   const [activity, setActivity] = useState<CanvasActivity>();
   const rules = data?.rules;
   const onSpotifyWrite = data?.onSpotifyWrite;
@@ -259,6 +273,28 @@ export function SetupWire({
   }, [activity]);
 
   if (!data) return null;
+  const { sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition } =
+    props;
+  const facing =
+    sourcePosition !== targetPosition &&
+    (sourcePosition === Position.Right
+      ? sourceX <= targetX
+      : sourceX >= targetX);
+  const direction = sourceX < targetX ? 1 : -1;
+  const turn = 22 * direction;
+  const bypass = props.data?.bypassY;
+  const [directPath] = facing
+    ? getBezierPath(props)
+    : getSmoothStepPath({ ...props, borderRadius: 10, offset: 15 });
+  const path =
+    bypass === undefined
+      ? directPath
+      : `M ${sourceX} ${sourceY}
+         C ${sourceX + turn} ${sourceY}, ${sourceX + turn} ${bypass}, ${sourceX + turn * 2} ${bypass}
+         H ${targetX - turn * 2}
+         C ${targetX - turn} ${bypass}, ${targetX - turn} ${targetY}, ${targetX} ${targetY}`;
+  const shown = data.operations;
+  const segmentLength = 100 / shown.length;
   const active =
     activity &&
     rules?.some(
@@ -277,23 +313,30 @@ export function SetupWire({
     >
       <BaseEdge
         id={id}
-        path={data.path}
+        path={path}
         interactionWidth={interactionWidth}
         style={{ stroke: "transparent" }}
       />
-      <path
-        className="setup-wire-permission"
-        data-trace-target={id}
-        d={data.path}
-        pathLength={100}
-        aria-hidden
-      />
+      {shown.map((operation, index) => (
+        <path
+          key={operation}
+          className="setup-wire-permission"
+          data-wire={operation}
+          data-trace-target={id}
+          d={path}
+          pathLength={100}
+          strokeDasharray={`${segmentLength} ${100 - segmentLength}`}
+          strokeDashoffset={-index * segmentLength}
+          aria-hidden
+        />
+      ))}
       {active && (
         <path
           key={activity.id}
           className="setup-wire-activity"
           data-playback-write={playbackWrite || undefined}
-          d={data.path}
+          data-wire={activity.operation}
+          d={path}
           pathLength={100}
           aria-hidden
         />
@@ -301,7 +344,7 @@ export function SetupWire({
       {playbackWrite && (
         <PlaybackPacket
           key={`packet:${activity.id}`}
-          path={data.path}
+          path={path}
           label={
             activity.count === undefined
               ? "Playback saved"
@@ -312,7 +355,7 @@ export function SetupWire({
       {data.deliveryPulse !== undefined && (
         <PlaybackPacket
           key={data.deliveryPulse}
-          path={data.path}
+          path={path}
           label="Delivered"
         />
       )}

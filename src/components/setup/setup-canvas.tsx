@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -18,6 +20,7 @@ import {
   Ellipsis,
   Link2,
   LockKeyhole,
+  Network,
   Plug,
   Plus,
   Search,
@@ -67,7 +70,7 @@ import { PageContainer } from "@/components/ui/page-container";
 import { CanvasWorkbench, CanvasPanel } from "@/components/ui/canvas-panel";
 import { connectionsTitle } from "@/components/shell/shell-tabs";
 import { useTheme } from "@/lib/theme";
-import { SetupDial, SetupOrbits } from "./setup-dial";
+import { SetupDial } from "./setup-dial";
 import { SetupDither } from "./setup-dither";
 import { subscribeAgentTrace } from "./canvas-activity";
 import {
@@ -96,14 +99,23 @@ import {
   traceSteps,
   type ModuleDefinition,
   type PermissionEdge,
+  type Operation,
   type SetupNode,
   type SetupEdge,
 } from "./setup-model";
 import "./setup.css";
 
+const JsonEditor = lazy(() =>
+  import("./json-editor").then(({ JsonEditor }) => ({ default: JsonEditor })),
+);
 const nodeTypes = { setup: SetupModuleNode };
 const edgeTypes = { setup: SetupWire };
 const fitOptions = { padding: 0.1, maxZoom: 1.08 };
+const stackFamilies = [
+  { family: "core", label: "Core services", Icon: Network },
+  { family: "app", label: "App connectors", Icon: Plug },
+  { family: "module", label: "Vox modules", Icon: Blocks },
+] as const;
 const inspectorWidthKey = "vox.connections.inspector-width";
 const dragType = "application/x-vox-setup-node";
 const noPermissions: readonly PermissionEdge[] = [];
@@ -190,7 +202,6 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
   const [announcement, setAnnouncement] = useState("");
   const graph = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLElement>(null);
-  const telemetry = useRef<HTMLElement>(null);
   const { getNodes, getNodesBounds, setViewport, viewportInitialized } =
     useReactFlow<SetupNode, SetupEdge>();
   const theme = useTheme();
@@ -215,6 +226,19 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
     () => graphEdges(layout, permissions),
     [layout, permissions],
   );
+  const wireCounts = useMemo(() => {
+    const counts = new Map<Operation, number>();
+    for (const edge of routes) {
+      for (const operation of edge.data?.operations ?? []) {
+        counts.set(operation, (counts.get(operation) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts, ([kind, count]) => ({
+      kind,
+      label: operationLabel(kind),
+      count,
+    }));
+  }, [routes]);
   const spotifyLinked = linkedAccounts?.some(
     ({ provider }) => provider === "spotify",
   );
@@ -378,14 +402,6 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
   }, [key, modules]);
 
   const hasSpotify = layout.some(({ id }) => id === "spotify");
-  const orbitalRadius = Math.max(
-    agentDialRadius,
-    ...layout
-      .filter(({ data }) => data.angle !== undefined)
-      .map(
-        ({ position }) => Math.round(Math.hypot(position.x, position.y)) + 16,
-      ),
-  );
   const fitCanvas = useCallback(() => {
     const element = graph.current;
     if (!viewportInitialized || !element?.clientWidth || !element.clientHeight)
@@ -393,32 +409,23 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
     const controls = heading.current;
     const topInset = controls ? controls.offsetTop + controls.offsetHeight : 0;
     const bounds = getNodesBounds(getNodes());
-    const left = Math.min(bounds.x, -orbitalRadius) - 12;
-    const top = Math.min(bounds.y, -orbitalRadius) - 12;
+    const left = Math.min(bounds.x, -agentDialRadius) - 22;
+    const top = Math.min(bounds.y, -agentDialRadius) - 22;
     const viewport = getViewportForBounds(
       {
         x: left,
         y: top,
-        width: Math.max(bounds.x + bounds.width, orbitalRadius) + 12 - left,
-        height: Math.max(bounds.y + bounds.height, orbitalRadius) + 12 - top,
+        width: bounds.x + bounds.width + 22 - left,
+        height: Math.max(bounds.y + bounds.height, agentDialRadius) + 22 - top,
       },
       element.clientWidth,
-      element.clientHeight -
-        topInset -
-        (telemetry.current?.offsetHeight ?? 0) -
-        14,
+      element.clientHeight - topInset,
       0.25,
       fitOptions.maxZoom,
       fitOptions.padding,
     );
     void setViewport({ ...viewport, y: viewport.y + topInset });
-  }, [
-    getNodes,
-    getNodesBounds,
-    viewportInitialized,
-    setViewport,
-    orbitalRadius,
-  ]);
+  }, [getNodes, getNodesBounds, viewportInitialized, setViewport]);
 
   useEffect(() => {
     const element = graph.current;
@@ -426,7 +433,6 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
     const frame = requestAnimationFrame(fitCanvas);
     const observer = new ResizeObserver(fitCanvas);
     observer.observe(element);
-    if (telemetry.current) observer.observe(telemetry.current);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
@@ -652,7 +658,16 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
             </div>
           )}
           <header className="setup-console-heading" ref={heading}>
-            <h1>{connectionsTitle}</h1>
+            <div>
+              <h1>{connectionsTitle}</h1>
+              {topology.status === "ready" && (
+                <p className="setup-topology-status" role="status">
+                  {topology.snapshot.coverage === "partial"
+                    ? "Live permissions · partial coverage"
+                    : "Live permissions"}
+                </p>
+              )}
+            </div>
             <Dialog
               open={active && marketplaceOpen}
               onOpenChange={setMarketplaceOpen}
@@ -808,14 +823,35 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
             maxZoom={1.6}
           >
             <ViewportPortal>
-              {chatModule && <SetupDial />}
-              <SetupOrbits nodes={layout} />
+              {chatModule && <SetupDial counts={wireCounts} />}
+              {stackFamilies.map(({ family, label, Icon }) => {
+                const members = nodes.filter(
+                  (node) =>
+                    node.id !== chatModule?.id &&
+                    moduleFamily(node.data.module) === family,
+                );
+                if (!members.length) return null;
+                const bounds = getNodesBounds(members);
+                return (
+                  <div
+                    key={family}
+                    className="setup-stack-label"
+                    data-family={family}
+                    style={{
+                      top: Math.min(-95, bounds.y - 27),
+                      left: bounds.x,
+                      width: bounds.width,
+                    }}
+                  >
+                    <Icon aria-hidden /> {label}
+                  </div>
+                );
+              })}
             </ViewportPortal>
           </ReactFlow>
           {topology.status === "ready" && hasSpotify && (
             <aside
-              ref={telemetry}
-              className="setup-telemetry"
+              className="sr-only"
               aria-label="Spotify activity"
               data-waiting={(playbackReady && !lastWrite) || undefined}
             >
@@ -1211,11 +1247,10 @@ function ModuleDetails({
           ),
       )
     : [];
-  const overview = (
+  const hasAccounts = module.kind === "connector";
+  const [contextOpened, setContextOpened] = useState(false);
+  const capabilities = (
     <div className="grid min-w-0 gap-5">
-      {module.kind === "connector" && (
-        <CoreAccountPanel module={module} service={coreAccounts} />
-      )}
       {Boolean(module.capabilities?.length) && (
         <section className="grid gap-2" aria-label="Module capabilities">
           <h3 className="text-sm font-semibold">Capabilities</h3>
@@ -1271,31 +1306,48 @@ function ModuleDetails({
       )}
     </div>
   );
-  if (!module.contract && !module.inputs.length && !subscribers.length) {
-    return overview;
-  }
   return (
-    <Tabs defaultValue="overview" className="gap-4">
+    <Tabs
+      defaultValue={hasAccounts ? "accounts" : "capabilities"}
+      onValueChange={(tab) => {
+        if (tab === "context") setContextOpened(true);
+      }}
+      className="gap-4"
+    >
       <TabsList
         className="setup-inspector-tabs w-full"
         aria-label="Module details"
       >
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="contract">Contract</TabsTrigger>
+        {hasAccounts && <TabsTrigger value="accounts">Accounts</TabsTrigger>}
+        <TabsTrigger value="capabilities">Capabilities</TabsTrigger>
+        <TabsTrigger
+          value="context"
+          className="data-[state=active]:text-violet"
+        >
+          Context
+        </TabsTrigger>
       </TabsList>
+      {hasAccounts && (
+        <TabsContent
+          value="accounts"
+          forceMount
+          className="data-[state=inactive]:hidden"
+        >
+          <CoreAccountPanel module={module} service={coreAccounts} />
+        </TabsContent>
+      )}
+      <TabsContent value="capabilities">{capabilities}</TabsContent>
       <TabsContent
-        value="overview"
-        forceMount
-        className="data-[state=inactive]:hidden"
-      >
-        {overview}
-      </TabsContent>
-      <TabsContent
-        value="contract"
+        value="context"
         forceMount
         className="grid gap-5 data-[state=inactive]:hidden"
       >
-        {module.contract && (
+        {!module.contract && !subscribers.length && !module.inputs.length && (
+          <p className="text-sm text-muted-foreground">
+            No context configured.
+          </p>
+        )}
+        {contextOpened && module.contract && (
           <ContractEditor
             key={JSON.stringify(module.contract)}
             module={module}
@@ -1338,6 +1390,7 @@ function ContractEditor({
   const original = JSON.stringify(module.contract, null, 2);
   const [draft, setDraft] = useState(original);
   const [error, setError] = useState("");
+  const errorId = useId();
   return (
     <form
       className="grid gap-2 text-xs"
@@ -1362,21 +1415,26 @@ function ContractEditor({
         }
       }}
     >
-      <label className="grid gap-2">
-        <span className="text-sm font-semibold">Vox Module Contract</span>
-        <Textarea
-          className="min-h-32 resize-y font-mono text-xs leading-relaxed md:text-xs"
-          aria-invalid={Boolean(error)}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          spellCheck={false}
+      <h3 className="text-sm font-semibold">Module contract</h3>
+      <Suspense fallback={<p role="status">Loading JSON editor…</p>}>
+        <JsonEditor
+          label="Module contract JSON"
+          initialValue={original}
+          invalid={Boolean(error)}
+          describedBy={errorId}
+          onChange={(value) => {
+            setDraft(value);
+            setError("");
+          }}
         />
-      </label>
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
+      </Suspense>
+      <p
+        id={errorId}
+        role={error ? "alert" : undefined}
+        className={error ? "text-destructive" : "sr-only"}
+      >
+        {error || "Edit the JSON contract and save to apply your changes."}
+      </p>
       <Button
         type="submit"
         size="sm"

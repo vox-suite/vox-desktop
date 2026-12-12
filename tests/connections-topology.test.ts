@@ -10,8 +10,6 @@ import {
   compatibleExports,
   exportLabel,
   graphEdges,
-  coreOrbitRadius,
-  connectorOrbitRadius,
   layoutNodes,
   parseModuleLinks,
   parseTopology,
@@ -91,24 +89,18 @@ test("Connections draws server grants and keeps per-account scopes inspectable",
   assert.deepEqual(graphEdges(nodes, []), []);
 });
 
-test("the core forms a triangle with Database facing Timeline", () => {
+test("the agent is left of the core, connector, and product module columns", () => {
   const nodes = layoutNodes(modules);
   const agent = nodes.find(({ id }) => id === "agent")!;
   const database = nodes.find(({ id }) => id === "database")!;
+  const model = nodes.find(({ id }) => id === "model")!;
   const spotify = nodes.find(({ id }) => id === "spotify")!;
   const timeline = nodes.find(({ id }) => id === "timeline")!;
-  const radius = ({ position: { x, y } }: typeof agent) =>
-    Math.round(Math.hypot(x, y));
   assert.deepEqual(agent.position, { x: 0, y: 0 });
-  assert.equal(radius(database), coreOrbitRadius);
-  assert.equal(radius(spotify), connectorOrbitRadius);
-  assert.deepEqual(database.position, { x: coreOrbitRadius, y: 0 });
-  assert.ok(spotify.position.x > 0 && spotify.position.y < 0);
-  assert.equal(nodes.find(({ id }) => id === "orchestrator")?.data.angle, -120);
-  assert.equal(nodes.find(({ id }) => id === "model")?.data.angle, 120);
-  assert.equal(timeline.position.y, 0);
-  assert.ok(timeline.height! > timeline.width!);
-  assert.ok(timeline.position.x > connectorOrbitRadius);
+  assert.equal(database.position.x, model.position.x);
+  assert.ok(database.position.x < spotify.position.x);
+  assert.ok(spotify.position.x < timeline.position.x);
+  assert.equal(timeline.width, database.width);
 });
 
 test("declared capabilities stay on the module and only invoked tools receive a trace", () => {
