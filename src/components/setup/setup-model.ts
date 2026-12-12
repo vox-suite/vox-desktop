@@ -386,8 +386,8 @@ const agentSize = 112;
 const tileWidth = 154;
 const tileHeight = 50;
 const rowStep = 66;
-const bankStep = 240;
-const coreX = agentDialRadius + tileWidth / 2 + 48;
+const bankStep = 290;
+const coreX = agentDialRadius + tileWidth / 2 + 72;
 
 export function exportLabel(module: ModuleDefinition, id: string) {
   const source = module.exports.find((port) => port.id === id)?.resource;

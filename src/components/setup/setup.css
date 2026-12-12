@@ -64,42 +64,15 @@
   z-index: -1;
   overflow: visible;
   pointer-events: none;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle,
-    color-mix(in oklab, var(--vox-teal) 8%, transparent),
-    transparent 73%
-  );
-}
-
-.setup-dial-guides {
-  stroke: var(--schematic-rule);
 }
 
 .setup-dial-track {
-  stroke: var(--schematic-grid);
+  stroke: var(--schematic-rule);
 }
 
 .setup-dial-segment {
   stroke: var(--setup-wire-accent, var(--canvas-wire-storage));
-  stroke-opacity: 0.32;
-}
-
-.setup-dial-segment[data-highlight="true"] {
-  stroke-opacity: 0.74;
-}
-
-.setup-dial-segment[data-highlight="false"] {
-  stroke-opacity: 0.09;
-}
-
-.setup-dial-accent {
-  stroke: color-mix(in oklab, var(--vox-text) 38%, transparent);
-}
-
-.setup-dial-ticks {
-  stroke: color-mix(in oklab, var(--vox-text) 31%, transparent);
-  stroke-width: 0.8;
+  stroke-opacity: 0.42;
 }
 
 .setup-graph .react-flow {
@@ -194,8 +167,22 @@
   }
 }
 
-.setup-graph .setup-wire-muted .setup-wire-permission {
-  stroke-opacity: 0.14;
+@media (prefers-reduced-motion: no-preference) {
+  .setup-graph :is(.react-flow__node, .react-flow__edge, .setup-dial) {
+    transition: opacity 150ms ease;
+  }
+}
+
+.setup-graph :is(.setup-node-muted, .setup-dial-muted) {
+  opacity: 0.38;
+}
+
+.setup-graph .setup-wire-muted {
+  opacity: 0.24;
+}
+
+.setup-graph :is(.setup-node-muted, .setup-wire-muted):is(:hover, :focus-visible) {
+  opacity: 0.72;
 }
 
 .setup-graph
@@ -215,27 +202,6 @@
 
 [data-family="core"] {
   --setup-family-accent: var(--vox-sky);
-}
-
-.setup-stack-label {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding-block-end: 7px;
-  border-block-end: 1px solid var(--schematic-rule);
-  pointer-events: none;
-  color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.setup-stack-label svg {
-  inline-size: 13px;
-  block-size: 13px;
-  color: var(--setup-family-accent);
 }
 
 .setup-module[data-slot="card"] {

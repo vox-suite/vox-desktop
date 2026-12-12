@@ -6,7 +6,6 @@ import {
   Bell,
   ChevronsUpDown,
   GanttChart,
-  Gauge,
   LogOut,
   Monitor,
   Moon,
@@ -91,11 +90,6 @@ const NAV_ITEMS = [
     id: "meetings",
     label: "Meetings",
     icon: NotebookPen,
-  },
-  {
-    id: "usage",
-    label: "Usage",
-    icon: Gauge,
   },
 ] as const satisfies readonly {
   id: ShellTab;

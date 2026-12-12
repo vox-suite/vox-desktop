@@ -245,7 +245,7 @@ pub(crate) async fn supervise(app: AppHandle) {
             is_enabled
         };
         if is_enabled && !was_enabled {
-            crate::meeting_notifications::request_permission(&app);
+            crate::desktop_notifications::request_permission(&app);
         }
         was_enabled = is_enabled;
 

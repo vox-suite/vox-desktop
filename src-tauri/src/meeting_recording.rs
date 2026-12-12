@@ -186,7 +186,7 @@ pub(crate) fn start_recording(
                         && self::owner(&notification_app.state::<AuthManager>()).as_ref()
                             == Ok(&notification_owner)
                     {
-                        crate::meeting_notifications::started(&notification_app, id);
+                        crate::desktop_notifications::started(&notification_app, id);
                     }
                 })
             })();
@@ -219,7 +219,7 @@ pub(crate) fn start_recording(
         };
         #[cfg(target_os = "macos")]
         if began && self::owner(&handle.state::<AuthManager>()).as_ref() == Ok(&owner) {
-            crate::meeting_notifications::ended(&handle, id, error.is_none());
+            crate::desktop_notifications::ended(&handle, id, error.is_none());
         }
         #[cfg(not(target_os = "macos"))]
         let _ = began;

@@ -14,7 +14,7 @@ mod meeting_analysis;
 mod meeting_sync;
 mod meeting_detection;
 #[cfg(target_os = "macos")]
-mod meeting_notifications;
+mod desktop_notifications;
 mod meetings;
 mod meeting_recording;
 mod meeting_models;
@@ -144,6 +144,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            notify_connector_sync_failure,
             meetings::meeting_export_text,
             meeting_recording::meeting_recording_start,
             meeting_detection::meeting_auto_recording,
@@ -253,4 +254,12 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[tauri::command]
+fn notify_connector_sync_failure(app: tauri::AppHandle, instance_id: uuid::Uuid, provider: &str) {
+    #[cfg(target_os = "macos")]
+    desktop_notifications::sync_failed(&app, instance_id, provider);
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, instance_id, provider);
 }

@@ -6,7 +6,6 @@ const pages = new Set([
   "agent",
   "timeline",
   "meetings",
-  "usage",
   "connections",
   "updates",
 ]);

@@ -20,7 +20,6 @@ import {
   Ellipsis,
   Link2,
   LockKeyhole,
-  Network,
   Plug,
   Plus,
   Search,
@@ -111,11 +110,6 @@ const JsonEditor = lazy(() =>
 const nodeTypes = { setup: SetupModuleNode };
 const edgeTypes = { setup: SetupWire };
 const fitOptions = { padding: 0.1, maxZoom: 1.08 };
-const stackFamilies = [
-  { family: "core", label: "Core services", Icon: Network },
-  { family: "app", label: "App connectors", Icon: Plug },
-  { family: "module", label: "Vox modules", Icon: Blocks },
-] as const;
 const inspectorWidthKey = "vox.connections.inspector-width";
 const dragType = "application/x-vox-setup-node";
 const noPermissions: readonly PermissionEdge[] = [];
@@ -207,6 +201,29 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
   const theme = useTheme();
   const activeNodeId = inspector?.type === "node" ? inspector.id : undefined;
   const layout = useMemo(() => layoutNodes(visibleModules), [visibleModules]);
+  const routes = useMemo(
+    () => graphEdges(layout, permissions),
+    [layout, permissions],
+  );
+  const focus = useMemo(() => {
+    if (!inspector) return;
+    if (
+      inspector.type === "node" &&
+      !layout.some(({ id }) => id === inspector.id)
+    )
+      return;
+    const related = routes.filter(({ id, source, target }) =>
+      inspector.type === "edge"
+        ? id === inspector.id
+        : source === inspector.id || target === inspector.id,
+    );
+    if (inspector.type === "edge" && related.length === 0) return;
+    const nodes = new Set(
+      related.flatMap(({ source, target }) => [source, target]),
+    );
+    if (inspector.type === "node") nodes.add(inspector.id);
+    return { nodes, edges: new Set(related.map(({ id }) => id)) };
+  }, [inspector, layout, routes]);
   const nodes = useMemo(
     () =>
       layout.map((node) => ({
@@ -219,12 +236,10 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
           ),
         },
         selected: node.id === activeNodeId,
+        className:
+          focus && !focus.nodes.has(node.id) ? "setup-node-muted" : undefined,
       })),
-    [layout, activeNodeId, coreAccounts.data, coreAccounts.loadError],
-  );
-  const routes = useMemo(
-    () => graphEdges(layout, permissions),
-    [layout, permissions],
+    [layout, activeNodeId, focus, coreAccounts.data, coreAccounts.loadError],
   );
   const wireCounts = useMemo(() => {
     const counts = new Map<Operation, number>();
@@ -367,6 +382,10 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
     () =>
       routes.map((edge) => ({
         ...edge,
+        className:
+          focus && !focus.edges.has(edge.id)
+            ? "setup-wire-muted"
+            : edge.className,
         selected: inspector?.type === "edge" && edge.id === inspector.id,
         data:
           edge.data?.playbackFlow === "write"
@@ -378,7 +397,7 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
                 }
               : edge.data,
       })),
-    [routes, inspector, onSpotifyWrite, deliveryPulse, active],
+    [routes, inspector, focus, onSpotifyWrite, deliveryPulse, active],
   );
   const selectedNode =
     inspector?.type === "node"
@@ -823,30 +842,12 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
             maxZoom={1.6}
           >
             <ViewportPortal>
-              {chatModule && <SetupDial counts={wireCounts} />}
-              {stackFamilies.map(({ family, label, Icon }) => {
-                const members = nodes.filter(
-                  (node) =>
-                    node.id !== chatModule?.id &&
-                    moduleFamily(node.data.module) === family,
-                );
-                if (!members.length) return null;
-                const bounds = getNodesBounds(members);
-                return (
-                  <div
-                    key={family}
-                    className="setup-stack-label"
-                    data-family={family}
-                    style={{
-                      top: Math.min(-95, bounds.y - 27),
-                      left: bounds.x,
-                      width: bounds.width,
-                    }}
-                  >
-                    <Icon aria-hidden /> {label}
-                  </div>
-                );
-              })}
+              {chatModule && (
+                <SetupDial
+                  counts={wireCounts}
+                  muted={focus && !focus.nodes.has(chatModule.id)}
+                />
+              )}
             </ViewportPortal>
           </ReactFlow>
           {topology.status === "ready" && hasSpotify && (

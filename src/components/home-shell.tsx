@@ -37,11 +37,6 @@ const MeetingsPage = lazy(() =>
 );
 const loadConnections = () => import("@/components/setup/setup-canvas");
 const SetupCanvas = lazy(loadConnections);
-const loadUsage = () => import("@/components/usage/usage-page");
-const UsagePage = lazy(() =>
-  loadUsage().then((m) => ({ default: m.UsagePage })),
-);
-
 export function HomeShell({
   activeTab: requestedTab,
   showWorkspaceFeatures = false,
@@ -117,12 +112,6 @@ export function HomeShell({
           subjectName={userName}
           navigation
         />
-      </Suspense>
-    );
-  } else if (activeTab === "usage") {
-    body = (
-      <Suspense fallback={<PageLoadingFrame title="Usage" />}>
-        <UsagePage />
       </Suspense>
     );
   } else if (activeTab === "settings") {

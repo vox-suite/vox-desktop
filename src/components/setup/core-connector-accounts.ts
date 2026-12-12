@@ -156,6 +156,8 @@ export function useCoreConnectorAccounts(
   const topologyRevision = useRef(0);
   const reloadInFlight = useRef<Promise<void> | null>(null);
   const snapshotSupported = useRef(true);
+  const previousAccounts = useRef<Map<string, CoreAccount> | null>(null);
+  const canvasVisible = useRef(visible);
 
   const reloadTopology = useCallback(async () => {
     const current = ++topologyRevision.current;
@@ -180,6 +182,25 @@ export function useCoreConnectorAccounts(
       if (!Array.isArray(snapshot?.accounts))
         throw new Error("Invalid connector account response");
       if (revision.current.request === current) {
+        const previous = previousAccounts.current;
+        previousAccounts.current = new Map(
+          snapshot.accounts.map((account) => [account.instance_id, account]),
+        );
+        const notifications = platform().notifications;
+        if (previous && notifications) {
+          for (const account of snapshot.accounts) {
+            if (account.sync_state !== "failed") continue;
+            const earlier = previous.get(account.instance_id);
+            if (
+              earlier?.sync_state === "failed" &&
+              earlier.last_attempt_at === account.last_attempt_at
+            )
+              continue;
+            void notifications
+              .connectorSyncFailed(account.instance_id, account.provider)
+              .catch(() => {});
+          }
+        }
         setData(snapshot);
         setLoadError("");
       }
@@ -271,10 +292,28 @@ export function useCoreConnectorAccounts(
   const hasLinkedAccount = Boolean(data?.accounts.length);
 
   useEffect(() => {
-    if (!visible) return;
+    canvasVisible.current = visible;
+    if (!visible) clearBufferedCanvasActivity();
+  }, [visible]);
+
+  const observeStatus = enabled || visible;
+  useEffect(() => {
+    if (!observeStatus) return;
     let listening = true;
     let receivedStatus = false;
+    let refreshPending = false;
     const live = platform().live;
+
+    async function refreshAfterStatus() {
+      if (refreshPending) return;
+      refreshPending = true;
+      try {
+        await reloadInFlight.current;
+      } finally {
+        refreshPending = false;
+      }
+      if (listening) void reload();
+    }
     const unsubscribe = live.subscribe((event) => {
       if (
         event.type === "canvas_stream" &&
@@ -282,10 +321,11 @@ export function useCoreConnectorAccounts(
       ) {
         receivedStatus = true;
         setLiveConnected(event.connected);
-        if (event.connected) void reload();
-      } else if (!document.hidden) {
-        if (event.type === "connector_status") void reload();
-        else publishCanvasActivity(event);
+        if (event.connected) void refreshAfterStatus();
+      } else if (event.type === "connector_status") {
+        void refreshAfterStatus();
+      } else if (canvasVisible.current && !document.hidden) {
+        publishCanvasActivity(event);
       }
     });
     void live
@@ -299,7 +339,7 @@ export function useCoreConnectorAccounts(
       unsubscribe();
       clearBufferedCanvasActivity();
     };
-  }, [reload, visible]);
+  }, [observeStatus, reload]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -332,14 +372,18 @@ export function useCoreConnectorAccounts(
   }, [reload, reloadTopology, visible]);
 
   useEffect(() => {
-    if (!visible || (!pending && (!hasLinkedAccount || liveConnected))) return;
+    if (
+      (!enabled && !visible) ||
+      (!pending && (!hasLinkedAccount || liveConnected))
+    )
+      return;
     let polling = true;
     let checking = false;
     const poll = async () => {
-      if (checking || document.hidden) return;
+      if (checking) return;
       checking = true;
       try {
-        if (pending) {
+        if (pending && visible && !document.hidden) {
           const state = await request<{ status: string }>(
             "GET",
             `/${segment(pending.provider)}/setup/${segment(pending.id)}`,
@@ -366,7 +410,7 @@ export function useCoreConnectorAccounts(
     };
     const timer = window.setInterval(
       () => void poll(),
-      pending || hasRunningSync ? 2000 : 5000,
+      hasRunningSync || (visible && pending) ? 2000 : visible ? 5000 : 15000,
     );
     const onFocus = () => {
       if (pending) void poll();
@@ -378,6 +422,7 @@ export function useCoreConnectorAccounts(
       window.removeEventListener("focus", onFocus);
     };
   }, [
+    enabled,
     visible,
     pending,
     hasLinkedAccount,

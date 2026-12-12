@@ -46,6 +46,40 @@ pub(crate) fn ended(app: &AppHandle, id: Uuid, captured: bool) {
     send(app, format!("meeting-{id}-end"), title, body);
 }
 
+pub(crate) fn sync_failed(app: &AppHandle, id: Uuid, provider: &str) {
+    let title = match provider {
+        "github" => "GitHub sync failed",
+        "spotify" => "Spotify sync failed",
+        "devrev" => "DevRev sync failed",
+        "google-calendar" | "google_calendar" => "Google Calendar sync failed",
+        "gmail" => "Gmail sync failed",
+        "youtube" => "YouTube sync failed",
+        "steam" => "Steam sync failed",
+        _ => "Account sync failed",
+    };
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if NSBundle::mainBundle().bundleIdentifier().is_none() {
+            return;
+        }
+        let completed = RcBlock::new(move |granted: Bool, _: *mut NSError| {
+            if granted.as_bool() {
+                send(
+                    &handle,
+                    format!("connector-{id}-sync-failed"),
+                    title,
+                    "Open Connections to check the account and try again.",
+                );
+            }
+        });
+        UNUserNotificationCenter::currentNotificationCenter()
+            .requestAuthorizationWithOptions_completionHandler(
+                UNAuthorizationOptions::Alert,
+                &completed,
+            );
+    });
+}
+
 fn send(app: &AppHandle, id: String, title: &'static str, body: &'static str) {
     let _ = app.run_on_main_thread(move || {
         if NSBundle::mainBundle().bundleIdentifier().is_none() {

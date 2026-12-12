@@ -1,10 +1,4 @@
-import {
-  ArrowLeft,
-  ChevronLeft,
-  ChevronRight,
-  RotateCw,
-  Plus,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -12,38 +6,30 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-container";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { Collection } from "@/features/spans/types";
 import { rangeLabel, type ViewMode } from "./range-utils";
 
 export function TimelineHeader({
-  collection,
   anchor,
   days,
   mode,
   onModeChange,
   onPrev,
   onNext,
-  onBack,
   onReload,
-  onAdd,
   loading,
   range,
   onRangeChange,
 }: {
-  collection?: Collection | null;
   anchor: Date;
   days: Date[];
   mode: ViewMode;
   onModeChange: (mode: ViewMode) => void;
   onPrev: () => void;
   onNext: () => void;
-  onBack?: () => void;
   onReload: () => void;
-  onAdd: () => void;
   loading: boolean;
   range: DateRange | null;
   onRangeChange: (range: DateRange | null) => void;
@@ -51,17 +37,6 @@ export function TimelineHeader({
   return (
     <PageHeader className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-surface px-3 py-2.5 sm:px-6 sm:py-3">
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
-        {onBack ? (
-          <Button
-            variant="secondary"
-            size="icon"
-            onClick={onBack}
-            title="Back to Collections"
-          >
-            <ArrowLeft className="size-4" />
-          </Button>
-        ) : null}
-
         <Popover>
           <PopoverTrigger asChild>
             <button
@@ -91,26 +66,15 @@ export function TimelineHeader({
 
         <div className="min-w-0">
           <h1 className="truncate text-base font-semibold tracking-tight text-foreground leading-tight">
-            {collection
-              ? collection.name
-              : anchor.toLocaleDateString(undefined, {
-                  month: "long",
-                  year: "numeric",
-                })}
+            {anchor.toLocaleDateString(undefined, {
+              month: "long",
+              year: "numeric",
+            })}
           </h1>
           <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground leading-tight">
             {rangeLabel(mode, anchor, days)}
           </p>
         </div>
-
-        {collection ? (
-          <Badge
-            variant="outline"
-            className="border-border text-muted-foreground"
-          >
-            {collection.kind}
-          </Badge>
-        ) : null}
       </div>
 
       <div className="no-drag flex w-full flex-wrap items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
@@ -159,9 +123,6 @@ export function TimelineHeader({
             </TabsTrigger>
           </TabsList>
         </Tabs>
-        <Button size="sm" variant="secondary" onClick={onAdd}>
-          <Plus aria-hidden="true" /> Add
-        </Button>
       </div>
     </PageHeader>
   );

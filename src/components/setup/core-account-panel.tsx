@@ -22,7 +22,8 @@ const syncState: Record<CoreAccount["sync_state"], string> = {
 
 const failures: Record<string, string> = {
   reconnect_required: "Reconnect this account to restore access.",
-  history_gap: "Spotify’s available history did not reach the previous sync. Some older plays may be missing.",
+  history_gap:
+    "Spotify’s available history did not reach the previous sync. Some older plays may be missing.",
   rate_limited: "The provider is rate limiting requests. Try again later.",
   provider_unavailable: "This provider is unavailable on Core.",
   interrupted: "The sync was interrupted. Run it again.",
@@ -65,7 +66,6 @@ export function CoreAccountPanel({
 
   return (
     <section className="grid min-w-0 gap-3" aria-label={`${title} accounts`}>
-      <h3 className="text-sm font-semibold">Accounts</h3>
       {loadError && (
         <Alert className="bg-surface-raised p-3">
           <AlertTitle className="flex items-center gap-2 text-xs">

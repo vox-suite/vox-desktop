@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PageContainer, PageBody } from "@/components/ui/page-container";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
-import { AddTimelineEntryDialog } from "@/components/timeline-entry-dialogs";
 import { TimelineMatrix } from "@/components/timeline-matrix";
 import { CanvasWorkbench } from "@/components/ui/canvas-panel";
 import { TimelineEntryPanel } from "@/components/timeline-entry-panel";
@@ -31,7 +30,6 @@ const loadMoreTimelineDay = (day: string) => loadMoreDay("", day);
 
 export function TimelineView() {
   const voiceFilter = useDesktopContext().timeline;
-  const [adding, setAdding] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [mode, setMode] = useState<ViewMode>("week");
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
@@ -230,7 +228,6 @@ export function TimelineView() {
             mode={mode}
             loading={loading}
             onReload={reload}
-            onAdd={() => setAdding(true)}
             onModeChange={(next) => {
               setRange(null);
               setMode(next);
@@ -340,13 +337,6 @@ export function TimelineView() {
           </PageBody>
         </section>
       </CanvasWorkbench>
-      <AddTimelineEntryDialog
-        open={adding}
-        types={types}
-        groups={groups}
-        onClose={() => setAdding(false)}
-        onCreated={changed}
-      />
     </PageContainer>
   );
 }
