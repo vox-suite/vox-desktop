@@ -20,10 +20,13 @@ export function ActivityImport({
   const [error, setError] = useState("");
   const [reading, setReading] = useState(false);
   const limit = setup.max_bytes ?? 16 * 1024 * 1024;
+  const operation = module.capabilities?.find(
+    ({ operation }) => operation === "import",
+  );
   return (
     <form
       className="grid gap-2"
-      aria-label="Import activity"
+      aria-label={operation?.label ?? "Import activity"}
       onSubmit={async (event) => {
         event.preventDefault();
         const form = event.currentTarget;
@@ -38,7 +41,13 @@ export function ActivityImport({
         setError("");
         setReading(true);
         try {
-          if (await service.importActivity(module.id, await upload.text()))
+          if (
+            await service.importActivity(
+              module.id,
+              await upload.text(),
+              operation?.id,
+            )
+          )
             form.reset();
         } catch {
           setError("Vox could not read the selected file.");
@@ -67,7 +76,8 @@ export function ActivityImport({
         type="submit"
         disabled={reading || running || service.busy}
       >
-        <Upload aria-hidden /> {reading ? "Reading file…" : "Import activity"}
+        <Upload aria-hidden />{" "}
+        {reading ? "Reading file…" : (operation?.label ?? "Import activity")}
       </Button>
     </form>
   );

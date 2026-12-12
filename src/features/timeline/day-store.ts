@@ -79,6 +79,7 @@ class TimelineDayStore {
   private inflight = new Map<string, Promise<void>>();
   private listeners = new Set<() => void>();
   private tick = 0;
+  private snapshotGeneration = 0;
   epoch = 0;
 
   subscribe = (listener: () => void) => {
@@ -106,8 +107,9 @@ class TimelineDayStore {
   }
 
   private ready(): Promise<void> {
+    const generation = this.snapshotGeneration;
     this.hydrating ??= readPersisted<Persisted>("timeline").then((data) => {
-      if (!data) return;
+      if (!data || generation !== this.snapshotGeneration) return;
       for (const [key, summary] of data.counts)
         if (!this.counts.has(key)) this.counts.set(key, summary);
       for (const [key, entry] of data.entries)
@@ -138,14 +140,24 @@ class TimelineDayStore {
 
   reset() {
     this.hydrating = null;
+    this.clearSnapshot();
+    this.invalidate();
+  }
+
+  private clearSnapshot() {
+    this.snapshotGeneration++;
     this.touched.clear();
     this.counts.clear();
     this.entries.clear();
     this.loadedRanges.clear();
-    this.invalidate();
   }
 
-  invalidate() {
+  invalidate({ dropCachedData = false } = {}) {
+    if (dropCachedData) {
+      this.hydrating = Promise.resolve();
+      this.clearSnapshot();
+      this.persist();
+    }
     this.epoch++;
     this.emit();
   }
@@ -168,6 +180,7 @@ class TimelineDayStore {
   }
 
   loadCounts(scope: string, fromDay: string, toDay: string): Promise<void> {
+    const generation = this.snapshotGeneration;
     return this.once(
       `counts:${scope}:${fromDay}:${toDay}:${this.epoch}`,
       async () => {
@@ -177,6 +190,7 @@ class TimelineDayStore {
           timezone: timezone(),
           group_value: scope || null,
         });
+        if (generation !== this.snapshotGeneration) return;
         const found = new Map(result.days.map((d) => [d.day, d]));
         for (let d = fromDay; d <= toDay; d = nextDay(d)) {
           const summary = found.get(d);
@@ -206,74 +220,118 @@ class TimelineDayStore {
       return Promise.resolve();
     }
     if (current.rev === summary.rev && !current.error) return Promise.resolve();
-    return this.once(`day:${scope}:${day}:${summary.rev}`, async () => {
-      this.patch(scope, day, { loading: true, error: "" });
-      try {
-        const page = await timelineApi.query({
-          start_at: dayStart(day).toISOString(),
-          end_at: dayStart(nextDay(day)).toISOString(),
-          group_value: scope || null,
-          limit: TIMELINE_PAGE_SIZE,
-        });
-        this.patch(scope, day, {
-          items: page.events,
-          cursor: page.next_cursor ?? null,
-          done: !page.next_cursor,
-          loading: false,
-          rev: summary.rev,
-        });
-      } catch (err) {
-        this.patch(scope, day, { loading: false, error: errorText(err) });
-      }
-    });
+    const generation = this.snapshotGeneration;
+    return this.once(
+      `day:${scope}:${day}:${summary.rev}:${generation}`,
+      async () => {
+        this.patch(scope, day, { loading: true, error: "" });
+        try {
+          const page = await timelineApi.query({
+            start_at: dayStart(day).toISOString(),
+            end_at: dayStart(nextDay(day)).toISOString(),
+            group_value: scope || null,
+            limit: TIMELINE_PAGE_SIZE,
+          });
+          if (generation !== this.snapshotGeneration) return;
+          this.patch(scope, day, {
+            items: page.events,
+            cursor: page.next_cursor ?? null,
+            done: !page.next_cursor,
+            loading: false,
+            rev: summary.rev,
+          });
+        } catch (err) {
+          if (generation !== this.snapshotGeneration) return;
+          this.patch(scope, day, { loading: false, error: errorText(err) });
+        }
+      },
+    );
   }
 
   loadMore(scope: string, day: string): Promise<void> {
     const current = this.entry(scope, day);
-    if (current.done || !current.cursor) return Promise.resolve();
-    return this.once(`more:${scope}:${day}:${current.cursor}`, async () => {
-      this.patch(scope, day, { loading: true, error: "" });
-      try {
-        const page = await timelineApi.query({
-          start_at: dayStart(day).toISOString(),
-          end_at: dayStart(nextDay(day)).toISOString(),
-          group_value: scope || null,
-          limit: TIMELINE_PAGE_SIZE,
-          cursor: current.cursor,
-        });
-        const latest = this.entry(scope, day);
-        if (latest.cursor !== current.cursor || latest.rev !== current.rev) return;
-        const seen = new Set(latest.items.map((e) => e.event.id));
-        this.patch(scope, day, {
-          items: [
-            ...latest.items,
-            ...page.events.filter((e) => !seen.has(e.event.id)),
-          ],
-          cursor: page.next_cursor ?? null,
-          done: !page.next_cursor,
-          loading: false,
-        });
-      } catch (err) {
-        this.patch(scope, day, { loading: false, error: errorText(err) });
+    const cursor = current.cursor;
+    if (current.done || current.error || !cursor) return Promise.resolve();
+    const generation = this.snapshotGeneration;
+    const isCurrentPage = () => {
+      const latest = this.entry(scope, day);
+      return (
+        generation === this.snapshotGeneration &&
+        latest.rev === current.rev &&
+        latest.cursor === cursor
+      );
+    };
+    return this.once(
+      `more:${scope}:${day}:${current.rev}:${cursor}:${generation}`,
+      async () => {
+        this.patch(scope, day, { loading: true });
+        try {
+          const page = await timelineApi.query({
+            start_at: dayStart(day).toISOString(),
+            end_at: dayStart(nextDay(day)).toISOString(),
+            group_value: scope || null,
+            limit: TIMELINE_PAGE_SIZE,
+            cursor,
+          });
+          if (!isCurrentPage()) return;
+          if (page.next_cursor === cursor)
+            throw new Error("Timeline pagination did not advance.");
+          const latest = this.entry(scope, day);
+          const seen = new Set(latest.items.map((e) => e.event.id));
+          this.patch(scope, day, {
+            items: [
+              ...latest.items,
+              ...page.events.filter((e) => !seen.has(e.event.id)),
+            ],
+            cursor: page.next_cursor ?? null,
+            done: !page.next_cursor,
+            loading: false,
+          });
+        } catch (err) {
+          if (!isCurrentPage()) return;
+          this.patch(scope, day, { loading: false, error: errorText(err) });
+        }
+      },
+    );
+  }
+
+  async loadSummaries(scope: string, days: string[]) {
+    if (!days.length) return;
+    await this.ready();
+    await this.loadCounts(scope, days[0], days[days.length - 1]);
+  }
+
+  async loadRange(
+    scope: string,
+    days: string[],
+    signal?: AbortSignal,
+    firstPageOnly = false,
+  ) {
+    const generation = this.snapshotGeneration;
+    const epoch = this.epoch;
+    const active = () =>
+      !signal?.aborted &&
+      generation === this.snapshotGeneration &&
+      epoch === this.epoch;
+    await this.loadSummaries(scope, days);
+    await pool(days, 4, async (day) => {
+      if (!active()) return;
+      await this.loadFirst(scope, day);
+      if (firstPageOnly) return;
+      const seen = new Set<string>();
+      while (active()) {
+        const entry = this.entry(scope, day);
+        if (entry.done || entry.error || !entry.cursor) break;
+        if (seen.has(entry.cursor)) {
+          this.patch(scope, day, {
+            error: "Timeline pagination did not advance.",
+          });
+          break;
+        }
+        seen.add(entry.cursor);
+        await this.loadMore(scope, day);
       }
     });
-  }
-
-  async loadRange(scope: string, days: string[]) {
-    if (!days.length) return;
-    await this.ready();
-    await this.loadCounts(scope, days[0], days[days.length - 1]);
-    await pool(days, 6, (day) => this.loadFirst(scope, day));
-  }
-
-  async prefetch(scope: string, days: string[]) {
-    if (!days.length) return;
-    await this.ready();
-    await this.loadCounts(scope, days[0], days[days.length - 1]);
-    for (let i = 0; i < days.length; i += 7) {
-      const batch = days.slice(i, i + 7).filter((d) => this.count(scope, d));
-      await pool(batch, 3, (day) => this.loadFirst(scope, day));
-    }
   }
 }
 

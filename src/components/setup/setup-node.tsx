@@ -1,21 +1,55 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import {
   BaseEdge,
   Handle,
   Position,
-  getBezierPath,
-  getSmoothStepPath,
   type EdgeProps,
   type NodeProps,
 } from "@xyflow/react";
 import {
   Activity,
+  AudioWaveform,
   AudioLines,
+  CalendarCheck,
   CalendarDays,
+  CalendarPlus,
+  CalendarRange,
+  CalendarSearch,
+  CalendarSync,
+  CirclePlay,
+  Clapperboard,
+  ClipboardCheck,
+  ClipboardCopy,
+  ClipboardList,
+  Clock,
   Database,
+  Dumbbell,
+  FileSpreadsheet,
+  Film,
+  FolderCheck,
+  Gamepad,
   Gamepad2,
   Blocks,
+  GitBranch,
+  GitCommitHorizontal,
+  GitPullRequest,
+  HeartPulse,
+  Hourglass,
+  Inbox,
+  Joystick,
+  ListChecks,
+  ListMusic,
+  MailCheck,
+  Mails,
+  MonitorCheck,
+  Music,
+  Pencil,
+  Radio,
   Route,
+  Timer,
+  TimerReset,
+  Trophy,
+  Video,
   type LucideIcon,
 } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -29,14 +63,13 @@ import youtubeLogo from "@/assets/brands/youtube.svg";
 import spotifyLogo from "@/assets/brands/spotify.svg";
 import playstationLogo from "@/assets/brands/playstation.svg";
 import {
+  capabilityId,
   moduleFamily,
-  portSide,
   type ModuleDefinition,
-  type Operation,
   type SetupEdge,
   type SetupNode,
 } from "./setup-model";
-import { subscribeCanvasEdge } from "./canvas-activity";
+import { subscribeCanvasEdge, type CanvasActivity } from "./canvas-activity";
 
 const icons: Record<string, string | LucideIcon> = {
   agent: AudioLines,
@@ -53,6 +86,55 @@ const icons: Record<string, string | LucideIcon> = {
   steam: Gamepad2,
   strava: Activity,
 };
+
+const functionIcons: Record<string, LucideIcon> = {
+  "audio-waveform": AudioWaveform,
+  "calendar-check": CalendarCheck,
+  "calendar-days": CalendarDays,
+  "calendar-plus": CalendarPlus,
+  "calendar-range": CalendarRange,
+  "calendar-search": CalendarSearch,
+  "calendar-sync": CalendarSync,
+  "circle-play": CirclePlay,
+  clapperboard: Clapperboard,
+  "clipboard-check": ClipboardCheck,
+  "clipboard-copy": ClipboardCopy,
+  "clipboard-list": ClipboardList,
+  clock: Clock,
+  database: Database,
+  dumbbell: Dumbbell,
+  "file-spreadsheet": FileSpreadsheet,
+  film: Film,
+  "folder-check": FolderCheck,
+  gamepad: Gamepad,
+  "gamepad-2": Gamepad2,
+  "git-branch": GitBranch,
+  "git-commit-horizontal": GitCommitHorizontal,
+  "git-pull-request": GitPullRequest,
+  "heart-pulse": HeartPulse,
+  hourglass: Hourglass,
+  inbox: Inbox,
+  joystick: Joystick,
+  "list-checks": ListChecks,
+  "list-music": ListMusic,
+  "mail-check": MailCheck,
+  mails: Mails,
+  "monitor-check": MonitorCheck,
+  music: Music,
+  pencil: Pencil,
+  radio: Radio,
+  route: Route,
+  timer: Timer,
+  "timer-reset": TimerReset,
+  trophy: Trophy,
+  video: Video,
+};
+
+export function FunctionIcon({ icon }: { icon?: string }) {
+  const Icon =
+    icon && Object.hasOwn(functionIcons, icon) ? functionIcons[icon] : Blocks;
+  return <Icon data-function-icon={icon} aria-hidden />;
+}
 
 const statusText = {
   linked: "Linked",
@@ -76,7 +158,9 @@ export function ModuleIcon({ module }: { module: ModuleDefinition }) {
       {typeof Icon === "string" ? (
         <img
           alt=""
-          className={id === "devrev" || id === "github" ? "dark:invert" : undefined}
+          className={
+            id === "devrev" || id === "github" ? "dark:invert" : undefined
+          }
           src={Icon}
         />
       ) : (
@@ -86,22 +170,21 @@ export function ModuleIcon({ module }: { module: ModuleDefinition }) {
   );
 }
 
-export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
-  const { module, status } = data;
-  const family = moduleFamily(module);
-  const portPosition =
-    portSide(module) === "left" ? Position.Left : Position.Right;
-  const subtitle = status ? statusText[status] : module.description;
+export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
+  const { module, status, capabilities } = data;
+  const isAgent = module.setup?.kind === "chat";
 
   return (
     <Card
       className="setup-module"
       data-kind={module.id}
-      data-family={family}
+      data-family={moduleFamily(module)}
+      data-agent={isAgent || undefined}
+      data-status={status}
       data-selected={selected}
-      title={module.label}
+      data-trace-target={id}
     >
-      {module.setup?.kind === "chat" ? (
+      {isAgent ? (
         <>
           <VoxLogo animated size={70} speed={0.6} />
           <div className="setup-agent-label">{module.label}</div>
@@ -110,32 +193,36 @@ export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
         <>
           <ModuleIcon module={module} />
           <div className="setup-module-copy">
-            <div className="setup-module-title truncate">{module.label}</div>
-            <div
-              className="setup-module-subtitle truncate"
-              data-status={status}
-              title={subtitle}
-            >
-              {subtitle}
-            </div>
+            <div className="setup-module-title">{module.label}</div>
+            {status && (
+              <div className="setup-module-subtitle">{statusText[status]}</div>
+            )}
           </div>
+          {id === "spotify" && (
+            <span className="setup-source-dot" aria-hidden />
+          )}
         </>
+      )}
+      {capabilities.length > 0 && (
+        <ul
+          className="setup-aperture"
+          aria-label={`${module.label} capabilities`}
+        >
+          {capabilities.map(({ id: tool, kind, label, icon, operation }) => (
+            <li
+              key={`${kind}:${tool}`}
+              data-trace-target={capabilityId(id, kind, tool)}
+              data-operation={operation}
+            >
+              <FunctionIcon icon={icon} /> {label}
+            </li>
+          ))}
+        </ul>
       )}
       <Handle
         type="source"
-        position={
-          portPosition === Position.Left ? Position.Right : Position.Left
-        }
-        id="passive"
-        className="setup-node-passive"
-        isConnectable={false}
-        aria-hidden
-      />
-      <Handle
-        type="source"
-        position={portPosition}
-        id="port"
-        className="setup-node-port"
+        position={Position.Right}
+        className="setup-orbit-handle"
         isConnectable={false}
         aria-hidden
       />
@@ -143,56 +230,35 @@ export function SetupModuleNode({ data, selected }: NodeProps<SetupNode>) {
   );
 }
 
-export function SetupWire(props: EdgeProps<SetupEdge>) {
-  const [activity, setActivity] = useState<{
-    id: string;
-    edgeId: string;
-    operation: Operation;
-  }>();
-  const { data } = props;
+export function SetupWire({
+  id,
+  data,
+  interactionWidth,
+}: EdgeProps<SetupEdge>) {
+  const [activity, setActivity] = useState<CanvasActivity>();
   const rules = data?.rules;
+  const onSpotifyWrite = data?.onSpotifyWrite;
   useEffect(() => {
     if (!rules?.length) return;
     return subscribeCanvasEdge(rules, (event) => {
+      if (
+        onSpotifyWrite &&
+        event.operation === "write" &&
+        rules.some(
+          (rule) => rule.id === event.edgeId && rule.resource === "playback",
+        )
+      )
+        onSpotifyWrite(event.count);
       setActivity((current) => current ?? event);
     });
-  }, [rules]);
+  }, [rules, onSpotifyWrite]);
   useEffect(() => {
     if (!activity) return;
-    const timer = window.setTimeout(() => setActivity(undefined), 1_600);
+    const timer = window.setTimeout(() => setActivity(undefined), 700);
     return () => window.clearTimeout(timer);
   }, [activity]);
 
-  const {
-    id,
-    interactionWidth,
-    sourceX,
-    sourceY,
-    targetX,
-    targetY,
-    sourcePosition,
-    targetPosition,
-  } = props;
-  const facing =
-    sourcePosition !== targetPosition &&
-    (sourcePosition === Position.Right
-      ? sourceX <= targetX
-      : sourceX >= targetX);
-  const direction = sourceX < targetX ? 1 : -1;
-  const turn = 22 * direction;
-  const bypass = props.data?.bypassY;
-  const [directPath] = facing
-    ? getBezierPath(props)
-    : getSmoothStepPath({ ...props, borderRadius: 10, offset: 15 });
-  const path =
-    bypass === undefined
-      ? directPath
-      : `M ${sourceX} ${sourceY}
-         C ${sourceX + turn} ${sourceY}, ${sourceX + turn} ${bypass}, ${sourceX + turn * 2} ${bypass}
-         H ${targetX - turn * 2}
-         C ${targetX - turn} ${bypass}, ${targetX - turn} ${targetY}, ${targetX} ${targetY}`;
-  const shown = data?.operations ?? [];
-  const segmentLength = 100 / shown.length;
+  if (!data) return null;
   const active =
     activity &&
     rules?.some(
@@ -201,36 +267,78 @@ export function SetupWire(props: EdgeProps<SetupEdge>) {
         rule.operations.includes(activity.operation),
     );
 
+  const playbackWrite =
+    active && data.playbackFlow === "write" && activity.operation === "write";
+
   return (
-    <>
+    <g
+      data-playback-flow={data.playbackFlow}
+      style={{ "--setup-wire-color": data.wire.color } as CSSProperties}
+    >
       <BaseEdge
         id={id}
-        path={path}
+        path={data.path}
         interactionWidth={interactionWidth}
         style={{ stroke: "transparent" }}
       />
-      {shown.map((operation, index) => (
-        <path
-          key={operation}
-          className="setup-wire-permission"
-          data-wire={operation}
-          d={path}
-          pathLength={100}
-          strokeDasharray={`${segmentLength} ${100 - segmentLength}`}
-          strokeDashoffset={-index * segmentLength}
-          aria-hidden
-        />
-      ))}
+      <path
+        className="setup-wire-permission"
+        data-trace-target={id}
+        d={data.path}
+        pathLength={100}
+        aria-hidden
+      />
       {active && (
         <path
           key={activity.id}
           className="setup-wire-activity"
-          data-wire={activity.operation}
-          d={path}
+          data-playback-write={playbackWrite || undefined}
+          d={data.path}
           pathLength={100}
           aria-hidden
         />
       )}
-    </>
+      {playbackWrite && (
+        <PlaybackPacket
+          key={`packet:${activity.id}`}
+          path={data.path}
+          label={
+            activity.count === undefined
+              ? "Playback saved"
+              : `${activity.count} ${activity.count === 1 ? "record" : "records"}`
+          }
+        />
+      )}
+      {data.deliveryPulse !== undefined && (
+        <PlaybackPacket
+          key={data.deliveryPulse}
+          path={data.path}
+          label="Delivered"
+        />
+      )}
+    </g>
   );
+}
+
+function PlaybackPacket({ path, label }: { path: string; label: string }) {
+  return (
+    <g className="setup-playback-packet" aria-hidden="true">
+      <animateMotion
+        path={path}
+        begin="indefinite"
+        dur="650ms"
+        fill="freeze"
+        ref={startPlaybackPacket}
+      />
+      <circle r={3.5} />
+      <text y={-11} textAnchor="middle">
+        {label}
+      </text>
+    </g>
+  );
+}
+
+function startPlaybackPacket(motion: SVGElement | null) {
+  if (motion && !window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    (motion as SVGAnimationElement).beginElement?.();
 }

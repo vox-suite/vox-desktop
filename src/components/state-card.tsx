@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { VoxColor } from "@/lib/theme";
 
 export function StateCard({
+  className,
   accent,
   figure,
   kicker,
@@ -13,6 +14,7 @@ export function StateCard({
   tall = false,
   reserveAction = false,
 }: {
+  className?: string;
   accent: VoxColor;
   figure: ReactNode;
   kicker?: string;
@@ -28,7 +30,7 @@ export function StateCard({
     <div
       role={loading ? "status" : undefined}
       aria-live={loading ? "polite" : undefined}
-      className={`start-tile empty-card${loading ? " is-loading" : ""}${tall ? " is-tall" : ""}`}
+      className={`start-tile empty-card ${className ?? ""}${loading ? " is-loading" : ""}${tall ? " is-tall" : ""}`}
       style={{ ["--start-accent" as string]: `var(--vox-${accent})` }}
     >
       <div className="start-tile-art" aria-hidden={loading || undefined}>

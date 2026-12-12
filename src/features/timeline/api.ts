@@ -37,6 +37,7 @@ export const timelineApi = {
     ),
   query: async (
     body: S["TimelineQuery"] & {
+      source?: string;
       spending_only?: boolean;
       merchant?: string | null;
       category?: string | null;

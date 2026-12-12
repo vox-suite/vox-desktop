@@ -54,3 +54,11 @@ export function monthGridDays(date: Date): Date[] {
   }
   return days;
 }
+
+export function weeksInMonth(date: Date): Date[][] {
+  const first = startOfMonth(date);
+  const count = Math.ceil(endOfMonth(first).getDate() / 7);
+  return Array.from({ length: count }, (_, week) =>
+    Array.from({ length: 7 }, (_, day) => addDays(first, week * 7 + day)),
+  );
+}

@@ -1,0 +1,456 @@
+.timeline-tower {
+  --gutter: clamp(18px, 4cqw, 56px);
+  --stone: color-mix(in srgb, var(--foreground) 82%, var(--background));
+  --graphite: color-mix(in srgb, var(--foreground) 21%, var(--background));
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  color: var(--foreground);
+  background:
+    radial-gradient(
+      ellipse at 45% 58%,
+      color-mix(in srgb, var(--foreground) 3%, transparent),
+      transparent 57%
+    ),
+    var(--background);
+}
+.tower-header,
+.tower-period,
+.tower-path,
+.tower-step,
+.tower-control,
+.tower-footer {
+  display: flex;
+  align-items: center;
+}
+.tower-header {
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 26px var(--gutter) 12px;
+  gap: 14px;
+}
+.tower-path {
+  gap: 12px;
+  font-size: 15px;
+  letter-spacing: -0.03em;
+}
+.tower-path b {
+  font-family: var(--font-heading);
+  font-size: 22px;
+  line-height: 1;
+  letter-spacing: -0.085em;
+}
+.tower-path span,
+.tower-step {
+  color: var(--muted-foreground);
+}
+.tower-period {
+  gap: 10px;
+  margin-top: 15px;
+}
+.tower-period h1 {
+  font-family: var(--font-heading);
+  font-size: clamp(22px, 3.1cqw, 42px);
+  line-height: 1.12;
+  letter-spacing: -0.05em;
+  font-weight: 500;
+}
+.tower-period h1 button {
+  text-align: start;
+}
+.tower-control {
+  justify-content: center;
+  gap: 8px;
+  border-radius: 5px;
+  padding: 4px;
+  min-height: 26px;
+  cursor: pointer;
+}
+.tower-control:hover,
+.tower-list-event:hover {
+  background: var(--accent);
+}
+.timeline-tower button {
+  cursor: pointer;
+}
+.timeline-tower button:focus-visible {
+  outline: 2px solid var(--vox-sky);
+  outline-offset: 3px;
+}
+.tower-header [role="tablist"] {
+  border: 1px solid var(--border);
+  background: var(--vox-surface);
+}
+.tower-header [role="tab"] {
+  font-size: 12px;
+  padding-inline: clamp(8px, 1.8cqw, 20px);
+}
+.tower-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.tower-plot {
+  height: 100%;
+  min-height: var(--plot-min);
+  min-width: var(--plot-width);
+  display: flex;
+  flex-direction: column;
+  padding: 32px var(--gutter) 36px calc(var(--gutter) + 48px);
+}
+.tower-clockfield {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+  border-left: 1px solid var(--border);
+}
+.tower-tick {
+  align-self: start;
+  border-top: 1px solid color-mix(in srgb, var(--foreground) 6%, transparent);
+  position: relative;
+  height: 0;
+  pointer-events: none;
+}
+.tower-tick[data-last="true"] {
+  align-self: end;
+}
+.tower-tick::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: -1px;
+  width: 11px;
+  height: 1px;
+  background: var(--muted-foreground);
+}
+.tower-tick time {
+  position: absolute;
+  right: calc(100% + 9px);
+  top: 0;
+  transform: translateY(-50%);
+  font: 11px var(--font-mono);
+  color: var(--muted-foreground);
+}
+.tower-level {
+  align-self: center;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+.tower-day .tower-level {
+  justify-content: flex-start;
+}
+.tower-blocks {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  gap: 2px;
+  position: relative;
+  margin-left: var(--lean);
+}
+.tower-day .tower-blocks {
+  left: 40%;
+  transform: translateX(-50%);
+}
+.tower-cube {
+  --face: var(--stone);
+  --glyph: var(--background);
+  --depth: calc(var(--tile) * 0.19);
+  flex: none;
+  position: relative;
+  width: var(--tile);
+  height: var(--tile);
+  display: grid;
+  place-items: center;
+  color: var(--glyph);
+  background: linear-gradient(
+    130deg,
+    color-mix(in srgb, var(--face) 86%, white),
+    var(--face) 68%
+  );
+  border-radius: 1px;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--foreground) 15%, transparent),
+    0 2px 4px color-mix(in srgb, var(--vox-shade) 50%, transparent);
+}
+.tower-cube::before,
+.tower-cube::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.tower-cube::before {
+  inset: auto 0 100% 0;
+  height: var(--depth);
+  background: color-mix(in srgb, var(--face) 72%, white);
+  transform: skewX(-40deg);
+  transform-origin: bottom left;
+}
+.tower-cube::after {
+  inset: 0 auto 0 100%;
+  width: calc(var(--depth) * 0.84);
+  background: color-mix(in srgb, var(--face) 62%, black);
+  transform: skewY(-50deg);
+  transform-origin: left bottom;
+}
+.tower-cube[data-tone="1"],
+.tower-cube[data-tone="3"] {
+  --face: var(--graphite);
+  --glyph: var(--foreground);
+}
+.tower-cube[data-tone="2"] {
+  --face: color-mix(in srgb, var(--stone) 70%, var(--graphite));
+}
+.tower-level[data-active="true"] .tower-cube {
+  --face: var(--vox-sky);
+  --glyph: var(--vox-on-accent);
+}
+.tower-level .tower-cube[data-selected="true"] {
+  z-index: 2;
+  box-shadow:
+    inset 0 0 0 1.5px var(--foreground),
+    0 0 8px color-mix(in srgb, var(--vox-sky) 30%, transparent);
+}
+.tower-cube svg {
+  width: 51%;
+  height: 51%;
+  stroke-width: 1.6px;
+}
+.tower-count {
+  font: 600 clamp(8px, 1.1cqw, 12px) var(--font-mono);
+}
+.tower-callout {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  transform: translateY(-50%);
+  left: 71%;
+  right: 0;
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  pointer-events: none;
+}
+.tower-day .tower-level[data-active="true"]::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  top: 50%;
+  left: calc(40% + var(--lean, 0px));
+  right: 30.5%;
+  height: 1px;
+  background: linear-gradient(90deg, var(--vox-sky), var(--border));
+  z-index: -1;
+}
+.tower-callout[data-edge="top"] {
+  transform: translateY(-18%);
+}
+.tower-callout[data-edge="bottom"] {
+  transform: translateY(-82%);
+}
+.tower-callout time {
+  font: 11px var(--font-mono);
+  color: var(--vox-sky);
+}
+.tower-callout button {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  text-align: left;
+  line-height: 1.25;
+  font-size: clamp(14px, 1.65cqw, 23px);
+  font-weight: 500;
+  letter-spacing: -0.025em;
+  pointer-events: auto;
+  overflow-wrap: anywhere;
+}
+.tower-callout svg {
+  flex-shrink: 0;
+}
+.tower-callout small {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.tower-empty {
+  position: absolute;
+  inset: 50% 4% auto;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.tower-week .tower-clockfield {
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(100% / var(--days) - 1px),
+    var(--border) calc(100% / var(--days))
+  );
+}
+.tower-day-labels {
+  display: grid;
+  grid-template-columns: repeat(var(--days), 1fr);
+  margin-top: 15px;
+}
+.tower-day-labels button,
+.tower-weekday,
+.tower-footer {
+  font: 11px var(--font-mono);
+  color: var(--muted-foreground);
+}
+.tower-day-labels button:hover {
+  color: var(--vox-sky);
+}
+.tower-shelf {
+  margin: 0 var(--gutter) 10px;
+  font-size: 12px;
+}
+.tower-shelf .tower-control {
+  border: 1px solid var(--border);
+  padding: 5px 9px;
+}
+.tower-shelf b {
+  font: 10px var(--font-mono);
+}
+.tower-list-event {
+  text-align: start;
+  padding: 4px 6px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+.tower-list-event small {
+  display: block;
+  color: var(--muted-foreground);
+}
+.tower-footer {
+  justify-content: space-between;
+  margin-inline: var(--gutter);
+  border-top: 1px solid var(--border);
+  padding-block: 10px;
+  gap: 8px;
+}
+.tower-month {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  margin: 12px var(--gutter);
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-rows: 22px;
+  grid-auto-rows: minmax(63px, 1fr);
+  gap: 1px;
+}
+.tower-weekday {
+  text-align: center;
+}
+.tower-month-day {
+  position: relative;
+  overflow: hidden;
+  background: var(--vox-surface);
+  border-top: 1px solid var(--border);
+}
+.tower-month-day span,
+.tower-month-day small {
+  position: absolute;
+  z-index: 1;
+  top: 5px;
+  left: 7px;
+  font: 11px var(--font-mono);
+}
+.tower-month-day small {
+  left: auto;
+  right: 7px;
+  top: auto;
+  bottom: 5px;
+  color: var(--muted-foreground);
+}
+.tower-silhouette {
+  --block: 6px;
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  width: 32%;
+  max-width: 27px;
+  transform: translateX(-50%);
+  background-color: var(--stone);
+  background-image:
+    linear-gradient(var(--vox-surface) 1px, transparent 1px),
+    linear-gradient(90deg, var(--vox-surface) 1px, transparent 1px);
+  background-size: var(--block) var(--block);
+  clip-path: polygon(
+    0 100%,
+    0 60%,
+    19% 60%,
+    19% 25%,
+    42% 25%,
+    42% 0,
+    68% 0,
+    68% 40%,
+    84% 40%,
+    84% 70%,
+    100% 70%,
+    100% 100%
+  );
+}
+.tower-month-day:is(:hover, :focus-visible) .tower-silhouette {
+  background-color: var(--vox-sky);
+}
+@container (max-width: 550px) {
+  .tower-header {
+    flex-wrap: wrap;
+    padding-top: 16px;
+  }
+  .tower-period {
+    margin-top: 9px;
+    gap: 2px;
+  }
+  .tower-plot {
+    padding-inline: 49px 16px;
+  }
+  .tower-day .tower-blocks {
+    left: 34%;
+  }
+  .tower-day .tower-level[data-active="true"]::after {
+    left: 34%;
+    right: 40%;
+  }
+  .tower-callout {
+    left: 61%;
+  }
+  .tower-callout button {
+    font-size: 13px;
+  }
+}
+
+.tower-cube[data-tone="0"] {
+  transform: translateY(-2px);
+  --depth: calc(var(--tile) * 0.23);
+}
+.tower-cube[data-tone="3"] {
+  transform: translateY(2px);
+  --face: var(--vox-surface-raised);
+  --glyph: var(--muted-foreground);
+}
+.tower-cube[data-tone="4"] {
+  --face: color-mix(in srgb, var(--stone) 95%, var(--vox-gold));
+}
+.tower-level[data-active="true"] .tower-cube[data-tone="1"],
+.tower-level[data-active="true"] .tower-cube[data-tone="3"] {
+  --face: color-mix(in srgb, var(--vox-sky) 64%, black);
+  --glyph: white;
+}
+.tower-callout button span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

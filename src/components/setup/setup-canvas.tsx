@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -17,7 +18,6 @@ import {
   Ellipsis,
   Link2,
   LockKeyhole,
-  Network,
   Plug,
   Plus,
   Search,
@@ -40,7 +40,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { IconTile } from "@/components/ui/icon-tile";
-import { Separator } from "@/components/ui/separator";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,12 +63,19 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { PageBody, PageContainer } from "@/components/ui/page-container";
+import { PageContainer } from "@/components/ui/page-container";
+import { CanvasWorkbench, CanvasPanel } from "@/components/ui/canvas-panel";
 import { connectionsTitle } from "@/components/shell/shell-tabs";
 import { useTheme } from "@/lib/theme";
-import { SetupDial } from "./setup-dial";
+import { SetupDial, SetupOrbits } from "./setup-dial";
 import { SetupDither } from "./setup-dither";
-import { ModuleIcon, SetupModuleNode, SetupWire } from "./setup-node";
+import { subscribeAgentTrace } from "./canvas-activity";
+import {
+  FunctionIcon,
+  ModuleIcon,
+  SetupModuleNode,
+  SetupWire,
+} from "./setup-node";
 import {
   askAgent,
   type useCoreConnectorAccounts,
@@ -72,13 +85,16 @@ import { CoreAccountPanel } from "./core-account-panel";
 import {
   agentDialRadius,
   compatibleExports,
+  exportLabel,
+  resourceLabel,
   graphEdges,
   layoutNodes,
   moduleFamily,
   operationLabel,
   readCanvasModules,
+  spotifyPlaybackEvent,
+  traceSteps,
   type ModuleDefinition,
-  type Operation,
   type PermissionEdge,
   type SetupNode,
   type SetupEdge,
@@ -88,12 +104,8 @@ import "./setup.css";
 const nodeTypes = { setup: SetupModuleNode };
 const edgeTypes = { setup: SetupWire };
 const fitOptions = { padding: 0.1, maxZoom: 1.08 };
+const inspectorWidthKey = "vox.connections.inspector-width";
 const dragType = "application/x-vox-setup-node";
-const stackFamilies = [
-  { family: "core", label: "Core services", Icon: Network },
-  { family: "app", label: "App connectors", Icon: Plug },
-  { family: "module", label: "Vox modules", Icon: Blocks },
-] as const;
 const noPermissions: readonly PermissionEdge[] = [];
 const noModules: readonly ModuleDefinition[] = [];
 
@@ -117,10 +129,11 @@ function connectorStatus(
 
 type SetupProps = {
   accountId: string;
+  active: boolean;
   coreAccounts: ReturnType<typeof useCoreConnectorAccounts>;
 };
 
-function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
+function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
   const key = `vox.setup.v1:${accountId}`;
   const [modules, setModules] = useState(() => readCanvasModules(key));
   const [inspector, setInspector] = useState<Inspector>();
@@ -134,6 +147,20 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
   const catalog =
     topology.status === "ready" ? topology.snapshot.modules : noModules;
   const linkedAccounts = coreAccounts.data?.accounts;
+  const shareableAccounts =
+    linkedAccounts?.filter(({ provider }) =>
+      catalog.some(
+        (module) =>
+          module.id === provider &&
+          module.available &&
+          module.capabilities?.some(
+            ({ id, model_access }) =>
+              (!module.contract || module.contract.orchestrator.includes(id)) &&
+              (model_access === "selected_account" ||
+                model_access === "display_selected_account"),
+          ),
+      ),
+    ) ?? [];
   const serverModules = useMemo(
     () =>
       new Set([
@@ -151,17 +178,27 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
     [catalog, modules, serverModules],
   );
   const [saveError, setSaveError] = useState(false);
-  const [wireFocus, setWireFocus] = useState<Operation>();
+  const [lastWrite, setLastWrite] = useState<{ count?: number; at: number }>();
+  const [lastDelivery, setLastDelivery] = useState<number>();
+  const [deliveryPulse, setDeliveryPulse] = useState<number>();
+  const writePulseEnd = useRef(0);
+  const onSpotifyWrite = useCallback((count?: number) => {
+    if (performance.now() >= writePulseEnd.current)
+      writePulseEnd.current = performance.now() + 650;
+    setLastWrite({ count, at: Date.now() });
+  }, []);
   const [announcement, setAnnouncement] = useState("");
   const graph = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLElement>(null);
+  const telemetry = useRef<HTMLElement>(null);
   const { getNodes, getNodesBounds, setViewport, viewportInitialized } =
     useReactFlow<SetupNode, SetupEdge>();
   const theme = useTheme();
   const activeNodeId = inspector?.type === "node" ? inspector.id : undefined;
+  const layout = useMemo(() => layoutNodes(visibleModules), [visibleModules]);
   const nodes = useMemo(
     () =>
-      layoutNodes(visibleModules).map((node) => ({
+      layout.map((node) => ({
         ...node,
         data: {
           ...node.data,
@@ -172,31 +209,129 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
         },
         selected: node.id === activeNodeId,
       })),
-    [visibleModules, activeNodeId, coreAccounts.data, coreAccounts.loadError],
+    [layout, activeNodeId, coreAccounts.data, coreAccounts.loadError],
   );
   const routes = useMemo(
-    () => graphEdges(nodes, permissions),
-    [nodes, permissions],
+    () => graphEdges(layout, permissions),
+    [layout, permissions],
   );
-  const wireCounts = useMemo(() => {
-    const counts = new Map<Operation, number>();
-    for (const edge of routes) {
-      for (const operation of edge.data?.operations ?? []) {
-        counts.set(operation, (counts.get(operation) ?? 0) + 1);
-      }
-    }
-    return Array.from(counts, ([kind, count]) => ({
-      kind,
-      label: operationLabel(kind),
-      count,
-    }));
-  }, [routes]);
-  const highlighted = wireCounts.some(
-    ({ kind, count }) => kind === wireFocus && count,
-  )
-    ? wireFocus
-    : undefined;
+  const spotifyLinked = linkedAccounts?.some(
+    ({ provider }) => provider === "spotify",
+  );
+  const spotifySyncEnabled =
+    catalog.find(({ id }) => id === "spotify")?.contract?.sync_to_database !==
+    false;
+  const hasWriteRoute = routes.some(
+    ({ data }) => data?.playbackFlow === "write",
+  );
+  const hasDeliveryRoute = routes.some(
+    ({ data }) => data?.playbackFlow === "delivery",
+  );
+  const playbackReady =
+    coreAccounts.liveConnected &&
+    spotifyLinked &&
+    spotifySyncEnabled &&
+    hasWriteRoute;
+  const playbackStatus = !spotifyLinked
+    ? "Account needed"
+    : !spotifySyncEnabled
+      ? "Sync disabled"
+      : !coreAccounts.liveConnected
+        ? "Stream offline"
+        : playbackReady
+          ? "Live"
+          : "Waiting for a route";
   const chatModule = visibleModules.find(({ setup }) => setup?.kind === "chat");
+  const agentId = chatModule?.id;
+  useEffect(() => {
+    const canvas = graph.current;
+    if (!active || !canvas) return;
+    const timers = new Set<number>();
+    let sequence = 0;
+    let discoveryEnds = 0;
+    let spotifyDeliveryPending = false;
+    let spotifyDeliveredAt = 0;
+    const eventEmissions = new Map<string, number>();
+    const interval = 170;
+    const highlightDuration = 540;
+    const schedule = (callback: () => void, delay: number) => {
+      const timer = window.setTimeout(() => {
+        timers.delete(timer);
+        callback();
+      }, delay);
+      timers.add(timer);
+    };
+    const traceTarget = (id: string) =>
+      canvas.querySelector(`[data-trace-target="${CSS.escape(id)}"]`);
+    const unsubscribe = subscribeAgentTrace((trace) => {
+      if (!agentId && trace.phase !== "connector_event") return;
+      const now = performance.now();
+      let delay =
+        trace.phase === "invoke" && trace.fromAgent !== false
+          ? Math.max(0, discoveryEnds - now)
+          : 0;
+      const steps = traceSteps(trace, agentId ?? "");
+      const spotifyDelivery =
+        trace.phase === "connector_event" &&
+        trace.module === "spotify" &&
+        trace.capability === spotifyPlaybackEvent &&
+        trace.listener === "timeline";
+      if (spotifyDelivery) {
+        if (!traceTarget(steps[1])) return;
+        spotifyDeliveredAt = Date.now();
+        if (spotifyDeliveryPending) return;
+        // The storage and delivery events have independent identities.
+        // Keep the visual stages in order when they arrive in the same batch.
+        spotifyDeliveryPending = true;
+        delay = Math.max(0, writePulseEnd.current - now);
+      }
+      if (trace.phase === "discover")
+        discoveryEnds = now + highlightDuration + 50;
+      if (trace.phase === "connector_event") {
+        const key = `${trace.module}:${trace.capability}`;
+        if (trace.listener) {
+          delay = Math.max(delay, (eventEmissions.get(key) ?? now) - now);
+        } else {
+          eventEmissions.set(key, now + interval);
+        }
+      }
+      function playStep(index: number) {
+        const target = traceTarget(steps[index]);
+        if (spotifyDelivery && index === 1 && target)
+          setDeliveryPulse(spotifyDeliveredAt);
+        if (target) {
+          const pulse = String(++sequence);
+          target.setAttribute("data-trace-pulse", pulse);
+          schedule(
+            () => {
+              if (target.getAttribute("data-trace-pulse") === pulse)
+                target.removeAttribute("data-trace-pulse");
+            },
+            spotifyDelivery && index === 1 ? 650 : highlightDuration,
+          );
+        }
+        if (index + 1 < steps.length) {
+          schedule(
+            () => playStep(index + 1),
+            spotifyDelivery && index === 1 ? 650 : interval,
+          );
+        } else if (spotifyDelivery) {
+          if (target) setLastDelivery(spotifyDeliveredAt);
+          setDeliveryPulse(undefined);
+          spotifyDeliveryPending = false;
+        }
+      }
+      schedule(() => playStep(0), delay);
+    });
+    return () => {
+      unsubscribe();
+      setDeliveryPulse(undefined);
+      timers.forEach((timer) => window.clearTimeout(timer));
+      canvas
+        .querySelectorAll("[data-trace-pulse]")
+        .forEach((target) => target.removeAttribute("data-trace-pulse"));
+    };
+  }, [active, agentId]);
   const agentCanInvoke = Boolean(
     chatModule?.available &&
     permissions.some(
@@ -209,14 +344,17 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
       routes.map((edge) => ({
         ...edge,
         selected: inspector?.type === "edge" && edge.id === inspector.id,
-        className:
-          highlighted &&
-          edge.data &&
-          !edge.data.operations.includes(highlighted)
-            ? `${edge.className} setup-wire-muted`
-            : edge.className,
+        data:
+          edge.data?.playbackFlow === "write"
+            ? { ...edge.data, onSpotifyWrite }
+            : edge.data?.playbackFlow === "delivery"
+              ? {
+                  ...edge.data,
+                  deliveryPulse: active ? deliveryPulse : undefined,
+                }
+              : edge.data,
       })),
-    [routes, inspector, highlighted],
+    [routes, inspector, onSpotifyWrite, deliveryPulse, active],
   );
   const selectedNode =
     inspector?.type === "node"
@@ -239,6 +377,15 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
     return () => cancelAnimationFrame(frame);
   }, [key, modules]);
 
+  const hasSpotify = layout.some(({ id }) => id === "spotify");
+  const orbitalRadius = Math.max(
+    agentDialRadius,
+    ...layout
+      .filter(({ data }) => data.angle !== undefined)
+      .map(
+        ({ position }) => Math.round(Math.hypot(position.x, position.y)) + 16,
+      ),
+  );
   const fitCanvas = useCallback(() => {
     const element = graph.current;
     if (!viewportInitialized || !element?.clientWidth || !element.clientHeight)
@@ -246,23 +393,32 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
     const controls = heading.current;
     const topInset = controls ? controls.offsetTop + controls.offsetHeight : 0;
     const bounds = getNodesBounds(getNodes());
-    const left = Math.min(bounds.x, -agentDialRadius) - 22;
-    const top = Math.min(bounds.y, -agentDialRadius) - 22;
+    const left = Math.min(bounds.x, -orbitalRadius) - 12;
+    const top = Math.min(bounds.y, -orbitalRadius) - 12;
     const viewport = getViewportForBounds(
       {
         x: left,
         y: top,
-        width: bounds.x + bounds.width + 22 - left,
-        height: Math.max(bounds.y + bounds.height, agentDialRadius) + 22 - top,
+        width: Math.max(bounds.x + bounds.width, orbitalRadius) + 12 - left,
+        height: Math.max(bounds.y + bounds.height, orbitalRadius) + 12 - top,
       },
       element.clientWidth,
-      element.clientHeight - topInset,
+      element.clientHeight -
+        topInset -
+        (telemetry.current?.offsetHeight ?? 0) -
+        14,
       0.25,
       fitOptions.maxZoom,
       fitOptions.padding,
     );
     void setViewport({ ...viewport, y: viewport.y + topInset });
-  }, [getNodes, getNodesBounds, viewportInitialized, setViewport]);
+  }, [
+    getNodes,
+    getNodesBounds,
+    viewportInitialized,
+    setViewport,
+    orbitalRadius,
+  ]);
 
   useEffect(() => {
     const element = graph.current;
@@ -270,11 +426,12 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
     const frame = requestAnimationFrame(fitCanvas);
     const observer = new ResizeObserver(fitCanvas);
     observer.observe(element);
+    if (telemetry.current) observer.observe(telemetry.current);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [fitCanvas, viewportInitialized, visibleModules.length]);
+  }, [fitCanvas, viewportInitialized, layout.length, hasSpotify]);
 
   const onNodesChange: OnNodesChange<SetupNode> = (changes) => {
     const selected = changes.find(
@@ -284,7 +441,7 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
       selected?.type === "select"
         ? nodes.find((item) => item.id === selected.id)
         : undefined;
-    if (node) setInspector({ type: "node", id: node.data.module.id });
+    if (node) setInspector({ type: "node", id: node.id });
   };
   const onEdgesChange: OnEdgesChange<SetupEdge> = (changes) => {
     const selected = changes.find(
@@ -360,14 +517,108 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
           Changes could not be saved to this device.
         </p>
       )}
-      <PageBody
-        scroll={false}
-        className="setup-workbench"
-        data-inspecting={inspecting}
+      <CanvasWorkbench
+        id="connection-inspector"
+        widthKey={inspectorWidthKey}
+        resizeLabel="Resize connection details"
+        panel={
+          inspecting && (
+            <CanvasPanel
+              key={inspector && `${inspector.type}:${inspector.id}`}
+              id="connection-inspector"
+              title={
+                selectedNode
+                  ? selectedNode.data.module.label
+                  : selectedEdge?.data
+                    ? wireTitle(selectedEdge.data.kind)
+                    : "Account settings"
+              }
+              description={selectedNode?.data.module.description}
+              icon={
+                selectedNode ? (
+                  <ModuleIcon module={selectedNode.data.module} />
+                ) : selectedEdge ? (
+                  <IconTile>
+                    <Link2 />
+                  </IconTile>
+                ) : null
+              }
+              actions={
+                selectedNode?.data.module.kind === "connector" &&
+                !serverModules.has(selectedNode.id) && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label="Node actions"
+                      >
+                        <Ellipsis />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onSelect={() => {
+                          if (selectedNode) remove(selectedNode.data.module);
+                        }}
+                      >
+                        <Trash2 aria-hidden />
+                        Remove from canvas
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )
+              }
+              onClose={closeInspector}
+            >
+              {selectedNode?.id === "agent_identity" && (
+                <AgentIdentityEditor key={accountId} />
+              )}
+              {selectedNode?.id === "meetings" && (
+                <MeetingAccessEditor key={accountId} />
+              )}
+              {selectedNode &&
+                !["agent_identity", "meetings"].includes(selectedNode.id) && (
+                  <ModuleDetails
+                    module={selectedNode.data.module}
+                    catalog={catalog}
+                    coreAccounts={coreAccounts}
+                  />
+                )}
+              {selectedNode &&
+                selectedNode.id === chatModule?.id &&
+                agentCanInvoke && (
+                  <AgentPrompt
+                    label={chatModule.label}
+                    sources={shareableAccounts}
+                    catalog={catalog}
+                  />
+                )}
+              {selectedNode &&
+                selectedNode.id === chatModule?.id &&
+                topology.status === "ready" &&
+                !agentCanInvoke && (
+                  <p className="text-xs text-muted-foreground">
+                    Agent dispatch is unavailable.
+                  </p>
+                )}
+              {selectedEdge && (
+                <LinkDetails
+                  edge={selectedEdge}
+                  accounts={coreAccounts.data?.accounts ?? []}
+                  onSelect={select}
+                />
+              )}
+            </CanvasPanel>
+          )
+        }
       >
         <section
           aria-label="Module graph"
-          className="vox-connections-panel setup-graph no-drag"
+          className="vox-canvas-panel setup-graph no-drag"
+          data-playback-ready={playbackReady || undefined}
           onDrop={drop}
           onDragOver={(event) => {
             if (
@@ -379,21 +630,33 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
             }
           }}
         >
-          <header className="setup-console-heading" ref={heading}>
-            <div>
-              <h1>{connectionsTitle}</h1>
-              <p className="setup-topology-status" role="status">
-                {topology.status === "loading" &&
-                  "Loading backend permissions…"}
-                {topology.status === "unavailable" &&
-                  "Backend permissions unavailable"}
-                {topology.status === "ready" &&
-                  (topology.snapshot.coverage === "partial"
-                    ? "Live permissions · partial coverage"
-                    : "Live permissions")}
-              </p>
+          {topology.status !== "ready" && (
+            <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
+              <div className="flex flex-col items-center gap-2">
+                <p role="status" className="text-sm text-muted-foreground">
+                  {topology.status === "loading"
+                    ? "Loading connections…"
+                    : "Connections unavailable"}
+                </p>
+                {topology.status === "unavailable" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="pointer-events-auto"
+                    onClick={() => void coreAccounts.reload()}
+                  >
+                    Try again
+                  </Button>
+                )}
+              </div>
             </div>
-            <Dialog open={marketplaceOpen} onOpenChange={setMarketplaceOpen}>
+          )}
+          <header className="setup-console-heading" ref={heading}>
+            <h1>{connectionsTitle}</h1>
+            <Dialog
+              open={active && marketplaceOpen}
+              onOpenChange={setMarketplaceOpen}
+            >
               <DialogTrigger asChild>
                 <Button
                   ref={addNodeButton}
@@ -527,10 +790,13 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
             proOptions={{ hideAttribution: true }}
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
-            onNodeClick={(_event, node) => select(node.data.module.id)}
-            onEdgeClick={(_event, edge) =>
-              setInspector({ type: "edge", id: edge.id })
-            }
+            onNodeClick={(_event, node) => {
+              select(node.id);
+            }}
+            onEdgeClick={(_event, edge) => {
+              if (edge.selectable !== false)
+                setInspector({ type: "edge", id: edge.id });
+            }}
             onPaneClick={clearSelection}
             connectionMode={ConnectionMode.Loose}
             nodesConnectable={false}
@@ -542,189 +808,96 @@ function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
             maxZoom={1.6}
           >
             <ViewportPortal>
-              {chatModule && (
-                <SetupDial counts={wireCounts} highlighted={highlighted} />
-              )}
-              {stackFamilies.map(({ family, label, Icon }) => {
-                const members = nodes.filter(
-                  (node) =>
-                    node.id !== chatModule?.id &&
-                    moduleFamily(node.data.module) === family,
-                );
-                if (!members.length) return null;
-                const bounds = getNodesBounds(members);
-                return (
-                  <div
-                    key={family}
-                    className="setup-stack-label"
-                    data-family={family}
-                    style={{
-                      top: Math.min(-95, bounds.y - 27),
-                      left: bounds.x,
-                      width: bounds.width,
-                    }}
-                  >
-                    <Icon aria-hidden /> {label}
-                  </div>
-                );
-              })}
+              {chatModule && <SetupDial />}
+              <SetupOrbits nodes={layout} />
             </ViewportPortal>
           </ReactFlow>
-        </section>
-
-        {inspecting && (
-          <aside
-            className="vox-connections-panel setup-inspector no-drag"
-            aria-labelledby="connection-inspector-title"
-            onKeyDown={(event) => {
-              if (event.key === "Escape" && !event.defaultPrevented) {
-                event.stopPropagation();
-                closeInspector();
-              }
-            }}
-          >
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
-              <div className="flex min-w-0 items-center gap-2.5">
-                {selectedNode && (
-                  <ModuleIcon module={selectedNode.data.module} />
-                )}
-                {selectedEdge && (
-                  <IconTile>
-                    <Link2 />
-                  </IconTile>
-                )}
-                <div className="min-w-0">
-                  <h2
-                    id="connection-inspector-title"
-                    className="truncate font-heading text-sm font-semibold"
-                  >
-                    {selectedNode
-                      ? selectedNode.data.module.label
-                      : selectedEdge?.data
-                        ? wireTitle(selectedEdge.data.kind)
-                        : "Account settings"}
-                  </h2>
+          {topology.status === "ready" && hasSpotify && (
+            <aside
+              ref={telemetry}
+              className="setup-telemetry"
+              aria-label="Spotify activity"
+              data-waiting={(playbackReady && !lastWrite) || undefined}
+            >
+              <div className="setup-telemetry-heading">
+                <span
+                  className="setup-stream-dot"
+                  data-connected={playbackReady || undefined}
+                  aria-hidden
+                />
+                <div>
+                  <h2>Spotify activity</h2>
+                  <span>{playbackStatus}</span>
+                  {lastWrite && (
+                    <span className="setup-source-readout" key={lastWrite.at}>
+                      Playback batch received
+                    </span>
+                  )}
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1">
-                {selectedNode?.data.module.kind === "connector" &&
-                  !serverModules.has(selectedNode.id) && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label="Node actions"
-                        >
-                          <Ellipsis />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          variant="destructive"
-                          onSelect={() => {
-                            if (selectedNode) remove(selectedNode.data.module);
-                          }}
-                        >
-                          <Trash2 aria-hidden />
-                          Remove from canvas
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
-                <Button
-                  type="button"
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Close details"
-                  onClick={closeInspector}
+              <div
+                className="setup-telemetry-stage"
+                data-stage="write"
+                role="status"
+              >
+                <span>Database</span>
+                <strong
+                  key={lastWrite?.at}
+                  data-received={Boolean(lastWrite) || undefined}
                 >
-                  <X />
-                </Button>
+                  {lastWrite
+                    ? lastWrite.count === undefined
+                      ? "Playback saved"
+                      : `${lastWrite.count} playback ${lastWrite.count === 1 ? "record" : "records"} saved`
+                    : playbackReady
+                      ? "Waiting for a write"
+                      : "Awaiting Spotify"}
+                </strong>
+                {lastWrite && (
+                  <>
+                    <ActivityTime at={lastWrite.at} />
+                    <code className="setup-event-operation">
+                      storage.write · playback
+                    </code>
+                  </>
+                )}
               </div>
-            </div>
-            <div
-              className="setup-inspector-content"
-              key={inspector && `${inspector.type}:${inspector.id}`}
-            >
-              {selectedNode?.id === "agent_identity" && (
-                <AgentIdentityEditor key={accountId} />
-              )}
-              {selectedNode?.id === "meetings" && (
-                <MeetingAccessEditor key={accountId} />
-              )}
-              {selectedNode &&
-                !["agent_identity", "meetings"].includes(selectedNode.id) && (
-                  <ModuleDetails
-                    module={selectedNode.data.module}
-                    catalog={catalog}
-                    coreAccounts={coreAccounts}
-                  />
-                )}
-              {selectedNode &&
-                selectedNode.id === chatModule?.id &&
-                agentCanInvoke && <AgentPrompt label={chatModule.label} />}
-              {selectedNode &&
-                selectedNode.id === chatModule?.id &&
-                topology.status === "ready" &&
-                !agentCanInvoke && (
-                  <p className="text-xs text-muted-foreground">
-                    Agent dispatch is unavailable.
-                  </p>
-                )}
-              {selectedNode &&
-                selectedNode.id === chatModule?.id &&
-                wireCounts.length > 0 && (
-                  <section
-                    className="mt-4 grid gap-2"
-                    aria-labelledby="connection-types-title"
-                  >
-                    <h3
-                      id="connection-types-title"
-                      className="text-xs font-semibold"
-                    >
-                      Permissions
-                    </h3>
-                    <ul className="setup-connection-types" role="list">
-                      {wireCounts.map(({ kind, label, count }) => (
-                        <li key={kind} data-wire={kind}>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            aria-label={`${label}, ${count} ${count === 1 ? "connection" : "connections"}`}
-                            aria-pressed={highlighted === kind}
-                            disabled={count === 0}
-                            onClick={() =>
-                              setWireFocus((current) =>
-                                current === kind ? undefined : kind,
-                              )
-                            }
-                          >
-                            <span aria-hidden />
-                            {label} {count}
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
-              {selectedEdge && (
-                <LinkDetails
-                  edge={selectedEdge}
-                  accounts={coreAccounts.data?.accounts ?? []}
-                  onSelect={select}
-                />
-              )}
-            </div>
-          </aside>
-        )}
+              <div
+                className="setup-telemetry-stage"
+                data-stage="delivery"
+                role="status"
+              >
+                <span>Timeline</span>
+                <strong
+                  key={lastDelivery}
+                  data-received={Boolean(lastDelivery) || undefined}
+                >
+                  {lastDelivery
+                    ? "Playback delivered"
+                    : hasDeliveryRoute
+                      ? "Waiting for delivery"
+                      : "Awaiting subscription"}
+                </strong>
+                {lastDelivery && <ActivityTime at={lastDelivery} />}
+              </div>
+            </aside>
+          )}
+        </section>
+
         <span role="status" className="sr-only">
           {announcement}
         </span>
-      </PageBody>
+      </CanvasWorkbench>
     </PageContainer>
+  );
+}
+
+function ActivityTime({ at }: { at: number }) {
+  const date = new Date(at);
+  return (
+    <time dateTime={date.toISOString()}>
+      {date.toLocaleTimeString(undefined, { timeStyle: "medium" })}
+    </time>
   );
 }
 
@@ -802,6 +975,9 @@ const wireTitles: Record<string, string> = {
   storage: "Record storage",
   invocation: "Tool invocation",
   projection: "Data projection",
+  source_read: "Read source data",
+  event_delivery: "Event delivery",
+  sync_storage: "Sync writes",
 };
 
 function wireTitle(kind: string) {
@@ -829,12 +1005,12 @@ function LinkDetails({
       <dl className="setup-link-route" data-wire={kind}>
         {(
           [
-            ["Source", from],
-            ["Destination", to],
+            [kind === "source_read" ? "Reader" : "Source", from],
+            [kind === "source_read" ? "Data source" : "Destination", to],
           ] as const
         ).map(([label, endpoint]) => (
           <div key={label}>
-            {label === "Destination" && (
+            {(label === "Destination" || label === "Data source") && (
               <ArrowDown aria-hidden className="setup-link-arrow" />
             )}
             <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -931,11 +1107,20 @@ function LinkDetails({
   );
 }
 
-function AgentPrompt({ label }: { label: string }) {
+function AgentPrompt({
+  label,
+  sources,
+  catalog,
+}: {
+  label: string;
+  sources: readonly CoreAccount[];
+  catalog: readonly ModuleDefinition[];
+}) {
   const [message, setMessage] = useState("");
   const [reply, setReply] = useState("");
   const [error, setError] = useState(false);
   const [sending, setSending] = useState(false);
+  const [source, setSource] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -944,7 +1129,11 @@ function AgentPrompt({ label }: { label: string }) {
     setReply("");
     setError(false);
     try {
-      setReply(await askAgent(message.trim()));
+      const activitySource = sources.find(
+        ({ instance_id }) => instance_id === source,
+      )?.instance_id;
+      setSource("");
+      setReply(await askAgent(message.trim(), activitySource));
     } catch {
       setError(true);
     } finally {
@@ -963,6 +1152,26 @@ function AgentPrompt({ label }: { label: string }) {
           required
         />
       </label>
+      {sources.length > 0 && (
+        <label className="grid gap-1 text-xs font-medium">
+          Use a source for this message
+          <select
+            className="min-w-0 rounded-md border bg-background p-2"
+            value={source}
+            disabled={sending}
+            onChange={(event) => setSource(event.target.value)}
+          >
+            <option value="">No source selected</option>
+            {sources.map((account) => (
+              <option key={account.instance_id} value={account.instance_id}>
+                {catalog.find((module) => module.id === account.provider)
+                  ?.label ?? account.provider}{" "}
+                · {account.display_name || account.account_id}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <Button
         type="submit"
         variant="outline"
@@ -989,49 +1198,58 @@ function ModuleDetails({
   catalog: readonly ModuleDefinition[];
   coreAccounts: ReturnType<typeof useCoreConnectorAccounts>;
 }) {
-  return (
-    <div className="grid gap-4">
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        {module.description}
-      </p>
+  const eventExports = module.exports.filter((port) =>
+    module.capabilities?.some(({ event_export }) => event_export === port.id),
+  );
+  const subscribers = eventExports.length
+    ? catalog.filter(
+        (target) =>
+          target.available &&
+          target.id !== module.id &&
+          target.inputs.some((input) =>
+            eventExports.some((port) => port.schema === input.schema),
+          ),
+      )
+    : [];
+  const overview = (
+    <div className="grid min-w-0 gap-5">
       {module.kind === "connector" && (
-        <>
-          <CoreAccountPanel module={module} service={coreAccounts} />
-          <Separator />
-        </>
+        <CoreAccountPanel module={module} service={coreAccounts} />
       )}
-      {module.exports.length > 0 && (
-        <section className="grid gap-2" aria-label="Declared exports">
-          <h3 className="text-xs font-semibold">Exposes</h3>
-          <ul className="grid gap-2 text-xs">
-            {module.exports.map((port) => (
-              <li key={port.id} className="grid gap-1 rounded-md border p-2">
-                <span className="font-mono">{port.id}</span>
-                <span>{port.purpose}</span>
-                <span className="break-words text-muted-foreground">
-                  {port.resource} · {port.fields.join(", ")}
-                </span>
+      {Boolean(module.capabilities?.length) && (
+        <section className="grid gap-2" aria-label="Module capabilities">
+          <h3 className="text-sm font-semibold">Capabilities</h3>
+          <ul className="divide-y divide-border">
+            {module.capabilities?.map(({ id, label, purpose, icon }) => (
+              <li key={id} className="flex items-start gap-2.5 py-2.5">
+                <IconTile className="mt-0.5 size-7 shrink-0">
+                  <FunctionIcon icon={icon} />
+                </IconTile>
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">{label}</p>
+                  <p className="mt-0.5 break-words text-xs leading-relaxed text-muted-foreground">
+                    {purpose}
+                  </p>
+                </div>
               </li>
             ))}
           </ul>
         </section>
       )}
-      {module.inputs.length > 0 && (
-        <ModuleInputs
-          module={module}
-          catalog={catalog}
-          service={coreAccounts}
-        />
-      )}
       {module.resources.length > 0 && (
         <section className="grid gap-2" aria-label="Owned resources">
-          <h3 className="text-xs font-semibold">Owns</h3>
-          <ul className="grid gap-1 text-xs">
+          <h3 className="text-sm font-semibold">Owned data</h3>
+          <ul className="divide-y divide-border text-xs">
             {module.resources.map((resource) => (
-              <li key={resource.name}>
-                <span className="font-mono">{resource.name}</span>
-                <span className="ml-1 text-muted-foreground">
-                  · {Object.keys(resource.fields).length} fields
+              <li
+                key={resource.name}
+                className="flex items-baseline justify-between gap-2 py-2"
+              >
+                <span className="min-w-0 break-words font-medium">
+                  {resourceLabel(module, resource)}
+                </span>
+                <span className="shrink-0 text-muted-foreground">
+                  {Object.keys(resource.fields).length} fields
                 </span>
               </li>
             ))}
@@ -1040,8 +1258,8 @@ function ModuleDetails({
       )}
       {module.slots.length > 0 && (
         <section className="grid gap-2" aria-label="Extension slots">
-          <h3 className="text-xs font-semibold">Extension slots</h3>
-          <ul className="grid gap-1 text-xs">
+          <h3 className="text-sm font-semibold">Extension slots</h3>
+          <ul className="grid gap-1 text-xs text-muted-foreground">
             {module.slots.map((slot) => (
               <li key={slot.id}>
                 {slot.id} · {slot.capacity}{" "}
@@ -1053,24 +1271,159 @@ function ModuleDetails({
       )}
     </div>
   );
+  if (!module.contract && !module.inputs.length && !subscribers.length) {
+    return overview;
+  }
+  return (
+    <Tabs defaultValue="overview" className="gap-4">
+      <TabsList
+        className="setup-inspector-tabs w-full"
+        aria-label="Module details"
+      >
+        <TabsTrigger value="overview">Overview</TabsTrigger>
+        <TabsTrigger value="contract">Contract</TabsTrigger>
+      </TabsList>
+      <TabsContent
+        value="overview"
+        forceMount
+        className="data-[state=inactive]:hidden"
+      >
+        {overview}
+      </TabsContent>
+      <TabsContent
+        value="contract"
+        forceMount
+        className="grid gap-5 data-[state=inactive]:hidden"
+      >
+        {module.contract && (
+          <ContractEditor
+            key={JSON.stringify(module.contract)}
+            module={module}
+            service={coreAccounts}
+          />
+        )}
+        {subscribers.map((target) => (
+          <ModuleInputs
+            key={target.id}
+            module={target}
+            catalog={catalog}
+            service={coreAccounts}
+            publisher={module.id}
+          />
+        ))}
+        {module.inputs.length > 0 && (
+          <ModuleInputs
+            module={module}
+            catalog={catalog}
+            service={coreAccounts}
+          />
+        )}
+        {coreAccounts.message && !module.inputs.length && (
+          <p role="status" className="text-xs text-muted-foreground">
+            {coreAccounts.message}
+          </p>
+        )}
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function ContractEditor({
+  module,
+  service,
+}: {
+  module: ModuleDefinition;
+  service: ReturnType<typeof useCoreConnectorAccounts>;
+}) {
+  const original = JSON.stringify(module.contract, null, 2);
+  const [draft, setDraft] = useState(original);
+  const [error, setError] = useState("");
+  return (
+    <form
+      className="grid gap-2 text-xs"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setError("");
+        try {
+          const contract = JSON.parse(draft);
+          if (
+            !contract ||
+            !Array.isArray(contract.orchestrator) ||
+            typeof contract.sync_to_database !== "boolean"
+          ) {
+            setError(
+              "Enter an orchestrator function list and a database sync setting.",
+            );
+            return;
+          }
+          void service.saveModuleContract(module.id, contract);
+        } catch {
+          setError("Enter valid JSON.");
+        }
+      }}
+    >
+      <label className="grid gap-2">
+        <span className="text-sm font-semibold">Vox Module Contract</span>
+        <Textarea
+          className="min-h-32 resize-y font-mono text-xs leading-relaxed md:text-xs"
+          aria-invalid={Boolean(error)}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          spellCheck={false}
+        />
+      </label>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {error}
+        </p>
+      )}
+      <Button
+        type="submit"
+        size="sm"
+        variant={draft === original ? "outline" : "default"}
+        className="justify-self-end"
+        disabled={draft === original || service.busy}
+      >
+        Save contract
+      </Button>
+    </form>
+  );
 }
 
 function ModuleInputs({
   module,
   catalog,
   service,
+  publisher,
 }: {
+  publisher?: string;
   module: ModuleDefinition;
   catalog: readonly ModuleDefinition[];
   service: ReturnType<typeof useCoreConnectorAccounts>;
 }) {
   const [selection, setSelection] = useState("");
+  const sourceField = useId();
   const links = service.moduleLinks;
   const active =
-    links?.filter(({ target_module }) => target_module === module.id) ?? [];
+    links?.filter(
+      ({ target_module, source }) =>
+        target_module === module.id &&
+        (!publisher || source.module === publisher),
+    ) ?? [];
   const choices = compatibleExports(
     module,
-    catalog,
+    publisher
+      ? catalog
+          .filter(({ id }) => id === publisher)
+          .map((source) => ({
+            ...source,
+            exports: source.exports.filter(({ id }) =>
+              source.capabilities?.some(
+                ({ event_export }) => event_export === id,
+              ),
+            ),
+          }))
+      : catalog,
     service.data?.accounts ?? [],
     active,
   );
@@ -1078,14 +1431,14 @@ function ModuleInputs({
 
   return (
     <section className="grid gap-2" aria-label="Declared inputs">
-      <h3 className="text-xs font-semibold">Expects</h3>
-      <ul className="grid gap-2 text-xs">
+      <h3 className="text-sm font-semibold">
+        {publisher ? `${module.label} subscription` : "Inputs"}
+      </h3>
+      <ul className="grid gap-2 text-xs text-muted-foreground">
         {module.inputs.map((input) => (
-          <li key={input.id} className="grid gap-1 rounded-md border p-2">
-            <span className="font-mono">
-              {input.id} · {input.schema}
-            </span>
+          <li key={input.id} className="grid gap-1">
             <span>{input.purpose}</span>
+            <code className="break-all font-mono">{input.schema}</code>
           </li>
         ))}
       </ul>
@@ -1112,9 +1465,11 @@ function ModuleInputs({
                   {source?.label ?? link.source.module} ·{" "}
                   {account?.display_name ||
                     account?.account_id ||
-                    link.source.export}
+                    (source
+                      ? exportLabel(source, link.source.export)
+                      : link.source.export)}
                   <span className="block text-muted-foreground">
-                    Enabled · {link.input}
+                    Subscribed · {link.input}
                   </span>
                 </span>
                 <Button
@@ -1142,28 +1497,33 @@ function ModuleInputs({
               });
           }}
         >
-          <label className="grid gap-1 text-xs">
-            Source export
-            <select
-              className="min-w-0 rounded-md border bg-background p-2"
+          <div className="grid gap-1.5">
+            <label htmlFor={sourceField} className="text-xs font-medium">
+              Source export
+            </label>
+            <Select
               value={selected ? selection : ""}
-              onChange={(event) => setSelection(event.target.value)}
+              onValueChange={setSelection}
               required
             >
-              <option value="">Choose a linked source</option>
-              {Array.from(choices, ([key, choice]) => (
-                <option key={key} value={key}>
-                  {choice.label}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger id={sourceField} className="w-full min-w-0">
+                <SelectValue placeholder="Choose a linked source" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                {Array.from(choices, ([key, choice]) => (
+                  <SelectItem key={key} value={key}>
+                    {choice.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <Button type="submit" size="sm" disabled={!selected || service.busy}>
             Connect
           </Button>
         </form>
       )}
-      {service.message && (
+      {service.message && !publisher && (
         <p role="status" className="text-xs">
           {service.message}
         </p>

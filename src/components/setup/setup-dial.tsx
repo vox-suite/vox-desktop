@@ -1,26 +1,14 @@
-import { agentDialRadius, type Operation } from "./setup-model";
+import {
+  agentDialRadius,
+  orbitArc,
+  orbitPoint,
+  type SetupNode,
+} from "./setup-model";
 
 const radius = agentDialRadius;
 const ticks = Array.from({ length: 96 }, (_, index) => index * 3.75);
 
-export function SetupDial({
-  counts,
-  highlighted,
-}: {
-  counts: { kind: Operation; count: number }[];
-  highlighted?: Operation;
-}) {
-  const visible = counts.filter(({ count }) => count > 0);
-  const total = visible.reduce((sum, { count }) => sum + count, 0);
-  const gap = visible.length === 1 ? 0 : 1.5;
-  const segments = [];
-  let start = 0;
-  for (const { kind, count } of visible) {
-    const length = (count / total) * (100 - gap * visible.length);
-    segments.push({ kind, start, length });
-    start += length + gap;
-  }
-
+export function SetupDial() {
   return (
     <svg
       className="setup-dial"
@@ -41,19 +29,6 @@ export function SetupDial({
       </g>
       <g fill="none" transform="rotate(-90)">
         <circle className="setup-dial-track" r={116} strokeWidth={23} />
-        {segments.map(({ kind, start, length }) => (
-          <circle
-            key={kind}
-            className="setup-dial-segment"
-            data-wire={kind}
-            data-highlight={highlighted ? kind === highlighted : undefined}
-            r={116}
-            strokeWidth={23}
-            pathLength={100}
-            strokeDasharray={`${length} ${100 - length}`}
-            strokeDashoffset={-start}
-          />
-        ))}
         <circle
           className="setup-dial-accent"
           r={85}
@@ -75,6 +50,42 @@ export function SetupDial({
       <g className="setup-dial-guides" fill="none">
         <path d="M-148-118h27v-20m242 0v20h27m0 236h-27v20m-242 0v-20h-27" />
       </g>
+    </svg>
+  );
+}
+
+export function SetupOrbits({ nodes }: { nodes: SetupNode[] }) {
+  const orbitalNodes = nodes.filter(({ data }) => data.angle !== undefined);
+  return (
+    <svg className="setup-orbits" aria-hidden="true" focusable="false">
+      {Array.from(
+        new Set(
+          orbitalNodes.map(({ position }) =>
+            Math.round(Math.hypot(position.x, position.y)),
+          ),
+        ),
+      ).map((r) => (
+        <g key={r}>
+          <circle className="setup-orbit-track" r={r} />
+          <circle className="setup-orbit-ticks" r={r + 13} pathLength={360} />
+          <circle className="setup-orbit-guide" r={r - 27} />
+        </g>
+      ))}
+      {orbitalNodes
+        .filter(({ data }) => data.module.kind === "core")
+        .map(({ id, position, data }) => {
+          const radius = Math.hypot(position.x, position.y);
+          const angle = data.angle!;
+          const start = orbitPoint(radius, angle - 21);
+          return (
+            <path
+              key={id}
+              className="setup-orbit-segment"
+              data-orbit-core={id}
+              d={`M ${start.x} ${start.y} ${orbitArc(radius, angle - 21, 42)}`}
+            />
+          );
+        })}
     </svg>
   );
 }

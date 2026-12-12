@@ -22,6 +22,7 @@ const syncState: Record<CoreAccount["sync_state"], string> = {
 
 const failures: Record<string, string> = {
   reconnect_required: "Reconnect this account to restore access.",
+  history_gap: "Spotify’s available history did not reach the previous sync. Some older plays may be missing.",
   rate_limited: "The provider is rate limiting requests. Try again later.",
   provider_unavailable: "This provider is unavailable on Core.",
   interrupted: "The sync was interrupted. Run it again.",
@@ -50,6 +51,9 @@ export function CoreAccountPanel({
     sync,
   } = service;
   const { id: provider, label: title, setup } = module;
+  const syncFunction = module.capabilities?.find(
+    ({ operation }) => operation === "sync",
+  );
   const accounts =
     data?.accounts.filter((account) => account.provider === provider) ?? [];
   const isImport = setup?.kind === "import";
@@ -101,21 +105,23 @@ export function CoreAccountPanel({
           key={account.instance_id}
           className="setup-account-record grid min-w-0 gap-2"
         >
-          <p className="text-sm font-medium">
-            {account.display_name || account.account_id}
-          </p>
-          <span role="status">
-            <Badge
-              variant={
-                account.sync_state === "failed" ? "destructive" : "secondary"
-              }
-            >
-              {account.sync_state === "running" && (
-                <Loader2 className="motion-safe:animate-spin" />
-              )}
-              {syncState[account.sync_state]}
-            </Badge>
-          </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="min-w-0 break-all text-sm font-medium">
+              {account.display_name || account.account_id}
+            </p>
+            <span role="status">
+              <Badge
+                variant={
+                  account.sync_state === "failed" ? "destructive" : "secondary"
+                }
+              >
+                {account.sync_state === "running" && (
+                  <Loader2 className="motion-safe:animate-spin" />
+                )}
+                {syncState[account.sync_state]}
+              </Badge>
+            </span>
+          </div>
           {account.last_synced_at && (
             <p className="text-xs text-muted-foreground">
               Last synced{" "}
@@ -151,15 +157,19 @@ export function CoreAccountPanel({
             <Button
               variant="outline"
               size="sm"
+              className="justify-self-start"
               disabled={
                 !available ||
                 busy ||
+                module.contract?.sync_to_database === false ||
                 account.sync_state === "running" ||
                 account.sync_error === "reconnect_required"
               }
-              onClick={() => void sync(account.instance_id)}
+              onClick={() =>
+                void sync(account.instance_id, provider, syncFunction?.id)
+              }
             >
-              <RefreshCw aria-hidden /> Sync now
+              <RefreshCw aria-hidden /> {syncFunction?.label ?? "Sync now"}
             </Button>
           )}
         </div>

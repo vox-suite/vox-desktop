@@ -11,8 +11,6 @@ import {
   spanStyle,
 } from "@/lib/span-format";
 import { cn } from "@/lib/utils";
-import { TimelineFigure } from "@/components/empty-figures";
-import { StateCard } from "@/components/state-card";
 import { FrontierSentinel } from "./spans/frontier-sentinel";
 
 function durationLabel(start: number, end: number) {
@@ -155,7 +153,7 @@ export function PlanningTimeline({
     <div className="relative h-full min-h-0">
       <div
         ref={scrollRef}
-        className="h-full min-h-0 overflow-auto bg-background pt-3 text-foreground"
+        className="h-full min-h-0 overflow-auto bg-surface pt-3 text-foreground"
       >
         <div
           className="relative h-full"
@@ -332,17 +330,12 @@ export function PlanningTimeline({
         </div>
       </div>
       {items.length === 0 && !unavailable && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 top-12 flex items-center justify-center px-6">
-          <StateCard
-            loading={loading}
-            accent="sky"
-            figure={<TimelineFigure loading={loading} />}
-            kicker="Timeline"
-            title={loading ? "Loading your timeline…" : "No recorded entries"}
-            loadingText="Pulling entries from your connected sources."
-            text="Nothing was recorded in this date range. Pick another date or connect a source to add history."
-          />
-        </div>
+        <p
+          role="status"
+          className="pointer-events-none absolute inset-x-0 bottom-0 top-12 grid place-items-center text-sm text-muted-foreground"
+        >
+          {loading ? "Loading your timeline…" : "No recorded entries"}
+        </p>
       )}
     </div>
   );
