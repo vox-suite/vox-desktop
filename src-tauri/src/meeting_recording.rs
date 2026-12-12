@@ -9,7 +9,7 @@ use std::{
     },
     time::Duration,
 };
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use uuid::Uuid;
 use vox_meeting_recorder::{library, ownership::AudioOwnership, transcript};
 use vox_meeting_store::{now_ms, Meeting, MeetingState, Segment, Store};
@@ -81,6 +81,7 @@ fn finish(app: &AppHandle, id: Uuid, phase: &str, error: Option<String>) {
             job.status.error = error;
         }
     }
+    let _ = app.emit("meeting-changed", id.to_string());
 }
 #[tauri::command]
 pub async fn meeting_recording_status(
@@ -237,6 +238,14 @@ pub(crate) fn start_recording(
     Ok(meeting)
 }
 impl RecordingState {
+    pub(crate) fn failed_transcription(&self, owner: &str) -> Option<Uuid> {
+        let job = self.0.lock().ok()?;
+        let job = job.as_ref()?;
+        (job.owner == owner && job.status.phase == "failed")
+            .then_some(job.status.id)
+            .flatten()
+    }
+
     pub(crate) fn stop_automatic_recording(&self, owner: &str) {
         if let Ok(mut job) = self.0.lock() {
             if let Some(job) = job.as_mut().filter(|job| {

@@ -70,8 +70,27 @@ const records = new Map(
   }),
 );
 const summaryListeners = new Set<(id: string) => void>();
+const pendingCaptures = new Map<string, Meeting>();
 
 export const meetingFixture = {
+  captureEnded: () => {
+    const id = crypto.randomUUID();
+    const m = base(id, "Slack huddle", -1);
+    m.state = "captured";
+    m.tracks = [];
+    pendingCaptures.set(id, m);
+    for (const listener of summaryListeners) listener(id);
+    return id;
+  },
+  finishCapture: async (id: string) => {
+    const pending = pendingCaptures.get(id)!;
+    const m = base(id, pending.title, -1);
+    m.revision = pending.revision + 1;
+    records.set(id, m);
+    pendingCaptures.delete(id);
+    await fixtureAnalysis(id, ["Alex Morgan"]);
+    for (const listener of summaryListeners) listener(id);
+  },
   finishSummary: async (id: string) => {
     await fixtureAnalysis(id, ["Alex Morgan"]);
     for (const listener of summaryListeners) listener(id);
@@ -101,7 +120,7 @@ const summary = (m: Meeting): MeetingSummary => ({
   has_transcript: m.tracks.length > 0,
 });
 const get = (id: string) => {
-  const m = records.get(id);
+  const m = pendingCaptures.get(id) ?? records.get(id);
   if (!m) throw Error("Meeting not found");
   return m;
 };
@@ -186,12 +205,17 @@ const createFixtureMeeting = async (title: string) => {
 };
 
 export const meetingFixturePort: MeetingsPort = {
-  onSummaryChanged: async (onChange) => {
+  onChanged: async (onChange) => {
     summaryListeners.add(onChange);
     return () => {
       summaryListeners.delete(onChange);
     };
   },
+  pending: async () =>
+    [...pendingCaptures.values()].map((meeting) => ({
+      ...summary(meeting),
+      processing: "transcribing" as const,
+    })),
   list: async (offset, limit) => {
     if (meetingFixture.failList)
       throw Error("Could not open local meeting notes");

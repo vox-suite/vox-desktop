@@ -70,7 +70,7 @@ async fn publish_one(app: &AppHandle) -> anyhow::Result<bool> {
         .current_session()
         .is_some_and(|session| session.user_id == owner)
     {
-        let _ = app.emit("meeting-summary-changed", id.to_string());
+        let _ = app.emit("meeting-changed", id.to_string());
     }
     Ok(true)
 }

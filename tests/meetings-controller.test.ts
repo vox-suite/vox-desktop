@@ -76,3 +76,32 @@ test("pagination appends unique items and stops on a short page", async () => {
   assert.equal(lib.snapshot().items.length, 21);
   assert.equal(lib.snapshot().hasMore, false);
 });
+
+test("a finished capture appears while the cloud list is loading and stays until saved", async () => {
+  const firstPage = deferred<Awaited<ReturnType<MeetingsPort["list"]>>>();
+  const savedPage = deferred<Awaited<ReturnType<MeetingsPort["list"]>>>();
+  const item = { ...meeting("huddle", 2), has_transcript: false };
+  let local = [{ ...item, processing: "transcribing" as const }];
+  let requests = 0;
+  const lib = new MeetingLibrary(
+    port({
+      pending: async () => local,
+      list: () => (++requests === 1 ? firstPage.promise : savedPage.promise),
+    }),
+  );
+  const first = lib.refresh();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(lib.snapshot().pending[0]?.processing, "transcribing");
+  assert.equal(lib.snapshot().listLoading, true);
+  firstPage.resolve([]);
+  await first;
+
+  local = [];
+  const second = lib.refresh();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(lib.snapshot().pending[0]?.id, "huddle");
+  savedPage.resolve([{ ...item, revision: 3, has_transcript: true }]);
+  await second;
+  assert.equal(lib.snapshot().pending.length, 0);
+  assert.equal(lib.snapshot().items[0]?.has_transcript, true);
+});

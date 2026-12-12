@@ -21,6 +21,9 @@ export function MeetingDetail({
   subjectName?: string | null;
 }) {
   const meeting = state.detail!;
+  const processing = state.pending.find(
+    (item) => item.id === meeting.id,
+  )?.processing;
   const myName = subjectName?.trim() || "Your microphone";
   const hasWarning = ["interrupted", "partial", "failed"].includes(
     meeting.state,
@@ -56,7 +59,11 @@ export function MeetingDetail({
             </div>
             <Button
               variant="outline"
-              disabled={!!state.busy || meeting.state === "recording"}
+              disabled={
+                !!state.busy ||
+                meeting.state === "recording" ||
+                processing === "transcribing"
+              }
               onClick={() => void library.exportText()}
             >
               {state.busy === "export" ? (
@@ -72,6 +79,15 @@ export function MeetingDetail({
               <CircleAlert aria-hidden />
               <AlertDescription>
                 Couldn’t export this meeting. Try Export again.
+              </AlertDescription>
+            </Alert>
+          )}
+          {processing === "transcribing" && (
+            <Alert className="mt-4" role="status">
+              <Loader2 aria-hidden className="motion-safe:animate-spin" />
+              <AlertDescription>
+                Transcribing audio on this Mac. The transcript will appear here
+                when it’s ready.
               </AlertDescription>
             </Alert>
           )}
@@ -109,7 +125,11 @@ export function MeetingDetail({
       </TabsContent>
       <TabsContent value="transcript" className="meeting-tab-body">
         <div className="meeting-reading-column py-6 sm:py-8">
-          <MeetingTranscript meeting={meeting} myName={myName} />
+          <MeetingTranscript
+            key={meeting.id}
+            meeting={meeting}
+            myName={myName}
+          />
         </div>
       </TabsContent>
     </Tabs>

@@ -1,24 +1,31 @@
 import { WorkspaceState } from "@/components/ui/workspace-state";
-import { useEffect, useRef, useState } from "react";
-import { AudioLines, Mic, Volume2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AudioLines } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { IconTile } from "@/components/ui/icon-tile";
 import { formatTranscriptTime } from "@/features/meetings/transcript-time";
-import type { Meeting } from "@/features/meetings/types";
+import type {
+  Meeting,
+  MeetingSource,
+  TranscriptSegment,
+} from "@/features/meetings/types";
 
 const PAGE_SIZE = 200;
 
-function TranscriptTrack({
-  track,
+type TranscriptTurn = TranscriptSegment & { source: MeetingSource };
+
+function TranscriptTimeline({
+  turns,
   myName,
 }: {
-  track: Meeting["tracks"][number];
+  turns: TranscriptTurn[];
   myName: string;
 }) {
   const [limit, setLimit] = useState(PAGE_SIZE);
   const next = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const target = next.current;
-    if (!target) return;
+    if (!target || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
@@ -30,36 +37,37 @@ function TranscriptTrack({
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [limit, track.segments.length]);
+  }, [limit, turns.length]);
 
-  const local = track.source === "mic";
   return (
-    <section>
-      <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
-        <IconTile>
-          {local ? <Mic aria-hidden /> : <Volume2 aria-hidden />}
-        </IconTile>
-        {local ? myName : "Other participants"}
-      </h3>
-      <ol className="divide-y divide-border border-t border-border">
-        {track.segments.slice(0, limit).map((segment) => (
+    <div>
+      <ol
+        aria-label="Transcript timeline"
+        className="divide-y divide-border border-t border-border"
+      >
+        {turns.slice(0, limit).map((turn) => (
           <li
-            key={segment.id}
-            className="grid grid-cols-[3rem_minmax(0,1fr)] gap-3 py-2.5"
+            key={`${turn.source}:${turn.id}`}
+            className="grid grid-cols-[3rem_minmax(0,1fr)] gap-3 py-3"
           >
             <span className="pt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
-              {formatTranscriptTime(segment.start_ms)}
+              {formatTranscriptTime(turn.start_ms)}
             </span>
-            <p className="select-text wrap-break-word whitespace-pre-wrap text-sm leading-relaxed">
-              {segment.text}
-            </p>
+            <div className="min-w-0">
+              <span
+                className={`text-xs font-semibold ${turn.source === "mic" ? "text-foreground" : "text-muted-foreground"}`}
+              >
+                {turn.source === "mic" ? myName : "Other participants"}
+              </span>
+              <p className="mt-1 select-text wrap-break-word whitespace-pre-wrap text-sm leading-relaxed">
+                {turn.text}
+              </p>
+            </div>
           </li>
         ))}
       </ol>
-      {track.segments.length > limit && (
-        <div ref={next} aria-hidden className="h-px" />
-      )}
-    </section>
+      {turns.length > limit && <div ref={next} aria-hidden className="h-px" />}
+    </div>
   );
 }
 
@@ -70,11 +78,31 @@ export function MeetingTranscript({
   meeting: Meeting;
   myName: string;
 }) {
-  const tracks = meeting.tracks.filter((track) => track.segments.length);
-  if (!tracks.length) {
+  const [source, setSource] = useState<MeetingSource | "all">("all");
+  const { turns, hasBothSources } = useMemo(() => {
+    const tracks = meeting.tracks.filter((track) => track.segments.length);
+    const hasBothSources =
+      tracks.some((track) => track.source === "mic") &&
+      tracks.some((track) => track.source === "system");
+    const turns = tracks
+      .flatMap((track) =>
+        track.segments.map((segment) => ({
+          ...segment,
+          source: track.source,
+        })),
+      )
+      .sort(
+        (a, b) => a.start_ms - b.start_ms || a.source.localeCompare(b.source),
+      );
+    return { turns, hasBothSources };
+  }, [meeting.tracks]);
+  const visible = turns.filter(
+    (turn) => !hasBothSources || source === "all" || source === turn.source,
+  );
+  if (!turns.length) {
     const pending =
       meeting.state === "recording" ||
-      Boolean(meeting.auto_summary && meeting.audio_available);
+      (meeting.audio_available && !meeting.audio_cleanup_pending);
     return (
       <div className="rounded-lg border border-border bg-surface" role="status">
         <WorkspaceState
@@ -100,16 +128,41 @@ export function MeetingTranscript({
           Transcript saved. Temporary audio cleanup is pending.
         </p>
       )}
-      {tracks.length > 1 && (
-        <p className="text-xs text-muted-foreground">
-          Timestamps are relative to each audio track.
-        </p>
+      {hasBothSources && (
+        <div
+          role="group"
+          aria-label="Transcript source"
+          className="flex flex-wrap gap-1.5"
+        >
+          {(
+            [
+              ["all", "All speech"],
+              ["mic", myName],
+              ["system", "Other participants"],
+            ] as const
+          ).map(([value, label]) => (
+            <Button
+              key={value}
+              type="button"
+              size="xs"
+              variant={source === value ? "secondary" : "ghost"}
+              aria-pressed={source === value}
+              onClick={() => setSource(value)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       )}
-      {[...tracks]
-        .sort((a, b) => a.source.localeCompare(b.source))
-        .map((track) => (
-          <TranscriptTrack key={track.source} track={track} myName={myName} />
-        ))}
+      {hasBothSources &&
+        source === "all" &&
+        !meeting.cross_source_alignment_verified && (
+          <p className="text-xs text-muted-foreground">
+            Turn order is approximate because the two audio tracks use separate
+            clocks.
+          </p>
+        )}
+      <TranscriptTimeline key={source} turns={visible} myName={myName} />
     </div>
   );
 }

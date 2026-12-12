@@ -46,7 +46,21 @@ export function MeetingsPage({
   const { timezone } = useDesktopContext();
   const library = meetingLibrary(accountId);
   const state = useSyncExternalStore(library.subscribe, library.snapshot);
-  const items = state.items;
+  const items = useMemo(() => {
+    const merged = new Map(state.items.map((meeting) => [meeting.id, meeting]));
+    for (const pending of state.pending) {
+      const saved = merged.get(pending.id);
+      if (
+        !saved ||
+        (pending.revision >= saved.revision && !saved.has_transcript)
+      ) {
+        merged.set(pending.id, pending);
+      }
+    }
+    return [...merged.values()].sort(
+      (a, b) => b.created_ms - a.created_ms || b.id.localeCompare(a.id),
+    );
+  }, [state.items, state.pending]);
   const nextPage = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLElement>(null);
   const dates = useMemo(() => {
@@ -94,7 +108,7 @@ export function MeetingsPage({
     let disposed = false;
     let unlisten: (() => void) | undefined;
     void platform()
-      .meetings?.onSummaryChanged?.((id) => {
+      .meetings?.onChanged?.((id) => {
         if (disposed) return;
         void library.refresh();
         if (library.snapshot().selectedId === id) void library.reloadSelected();
@@ -130,7 +144,7 @@ export function MeetingsPage({
         </p>
       )}
       <PageBody scroll={false}>
-        {!state.items.length && (!state.loaded || state.listLoading) ? (
+        {!items.length && (!state.loaded || state.listLoading) ? (
           <div className="meeting-library-layout" data-detail-open={false}>
             <div className="meeting-list">
               <StateRows label="Loading meetings…" />
@@ -139,7 +153,7 @@ export function MeetingsPage({
               <MeetingDetailLoading />
             </div>
           </div>
-        ) : !state.items.length && state.error ? (
+        ) : !items.length && state.error ? (
           <WorkspaceState
             className="h-full"
             error
@@ -147,7 +161,7 @@ export function MeetingsPage({
             description="Your meeting library is temporarily unavailable."
             onRetry={() => void library.refresh()}
           />
-        ) : !state.items.length ? (
+        ) : !items.length ? (
           <WorkspaceState
             className="h-full"
             artwork={
@@ -205,6 +219,15 @@ export function MeetingsPage({
                               {dates.time.format(meeting.created_ms)}
                             </time>
                           </span>
+                          {meeting.processing && (
+                            <Badge variant="secondary">
+                              {meeting.processing === "transcribing"
+                                ? "Transcribing"
+                                : meeting.processing === "saving"
+                                  ? "Saving"
+                                  : "Transcription failed"}
+                            </Badge>
+                          )}
                           {meeting.state === "recording" && (
                             <Badge variant="secondary">Recording</Badge>
                           )}

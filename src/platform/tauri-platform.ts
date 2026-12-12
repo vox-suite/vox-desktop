@@ -11,10 +11,8 @@ export const tauriPlatform: Platform = {
       invoke("notify_connector_sync_failure", { instanceId, provider }),
   },
   meetings: {
-    onSummaryChanged: (onChange) =>
-      listen<string>("meeting-summary-changed", ({ payload }) =>
-        onChange(payload),
-      ),
+    onChanged: (onChange) =>
+      listen<string>("meeting-changed", ({ payload }) => onChange(payload)),
     ask: (id, view, question) => invoke("meeting_ask", { id, view, question }),
     autoRecording: {
       get: () => invoke("meeting_auto_recording"),
@@ -32,6 +30,7 @@ export const tauriPlatform: Platform = {
       transcribe: (id) => invoke("meeting_transcribe", { id }),
     },
     list: (offset, limit) => invoke("meeting_list", { offset, limit }),
+    pending: () => invoke("meeting_pending"),
     get: (id) => invoke("meeting_get", { id }),
     exportText: (id) => invoke("meeting_export_text", { id }),
   },

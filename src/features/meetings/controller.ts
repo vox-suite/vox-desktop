@@ -2,6 +2,7 @@ import type { Meeting, MeetingSummary, MeetingsPort } from "./types.ts";
 const PAGE_SIZE = 20;
 const empty = () => ({
   items: [] as MeetingSummary[],
+  pending: [] as MeetingSummary[],
   loaded: false,
   listLoading: false,
   hasMore: false,
@@ -22,6 +23,8 @@ export class MeetingLibrary {
   private detailEpoch = 0;
   private listEpoch = 0;
   private offset = 0;
+  private pendingEpoch = 0;
+  private refreshQueued = false;
   constructor(port: MeetingsPort) {
     this.port = port;
   }
@@ -50,7 +53,32 @@ export class MeetingLibrary {
       await this.fetchPage(true);
   }
   async refresh() {
-    if (this.active && !this.state.listLoading) await this.fetchPage(true);
+    if (!this.active) return;
+    void this.refreshPending();
+    if (this.state.listLoading) {
+      this.refreshQueued = true;
+      return;
+    }
+    await this.fetchPage(true);
+  }
+  private async refreshPending() {
+    const epoch = ++this.pendingEpoch;
+    const pending = await this.port.pending?.().catch(() => undefined);
+    if (!pending || epoch !== this.pendingEpoch) return;
+    const current = new Map(pending.map((meeting) => [meeting.id, meeting]));
+    const saved = new Map(
+      this.state.items.map((meeting) => [meeting.id, meeting]),
+    );
+    for (const previous of this.state.pending) {
+      const published = saved.get(previous.id);
+      // Keep the row until a cloud page acknowledges its replacement.
+      if (
+        !current.has(previous.id) &&
+        (!published || published.revision < previous.revision)
+      )
+        current.set(previous.id, previous);
+    }
+    this.patch({ pending: [...current.values()] });
   }
   async loadMore() {
     if (this.active && this.state.hasMore && !this.state.listLoading)
@@ -70,13 +98,25 @@ export class MeetingLibrary {
       items.forEach((m) => merged.set(m.id, m));
       this.patch({
         items: [...merged.values()],
+        pending: this.state.pending.filter((meeting) => {
+          const saved = merged.get(meeting.id);
+          return (
+            !saved || !saved.has_transcript || saved.revision < meeting.revision
+          );
+        }),
         loaded: true,
         hasMore: items.length === PAGE_SIZE,
       });
     } catch (error) {
       this.patch({ error: String(error), loaded: true });
     } finally {
-      if (epoch === this.listEpoch) this.patch({ listLoading: false });
+      if (epoch === this.listEpoch) {
+        this.patch({ listLoading: false });
+        if (this.refreshQueued) {
+          this.refreshQueued = false;
+          void this.refresh();
+        }
+      }
     }
   }
   deselect() {

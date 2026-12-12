@@ -15,6 +15,7 @@ export type MeetingSummary = {
   created_ms: number;
   updated_ms: number;
   has_transcript: boolean;
+  processing?: "transcribing" | "saving" | "failed";
 };
 export type TranscriptSegment = {
   id: string;
@@ -37,7 +38,7 @@ export type Meeting = Omit<MeetingSummary, "has_transcript"> & {
 export type MeetingView = "summary" | "transcript";
 
 export interface MeetingsPort {
-  onSummaryChanged?(onChange: (id: string) => void): Promise<() => void>;
+  onChanged?(onChange: (id: string) => void): Promise<() => void>;
   ask?(id: string, view: MeetingView, question: string): Promise<string>;
   recording?: MeetingRecordingPort;
   autoRecording?: {
@@ -45,6 +46,7 @@ export interface MeetingsPort {
     set(enabled: boolean): Promise<void>;
   };
   list(offset: number, limit: number): Promise<MeetingSummary[]>;
+  pending?(): Promise<MeetingSummary[]>;
   get(id: string): Promise<Meeting>;
   exportText(id: string): Promise<boolean>;
 }

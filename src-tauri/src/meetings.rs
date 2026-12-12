@@ -102,6 +102,44 @@ async fn get_meeting(
     serde_json::from_value(value).map_err(|_| "Invalid meeting record".into())
 }
 
+#[derive(serde::Serialize)]
+pub struct PendingMeeting {
+    #[serde(flatten)]
+    summary: MeetingSummary,
+    processing: &'static str,
+}
+
+#[tauri::command]
+pub async fn meeting_pending(
+    app: AppHandle,
+    auth: State<'_, AuthManager>,
+) -> Result<Vec<PendingMeeting>, String> {
+    let owner = auth.current_session().ok_or("Sign in first")?.user_id;
+    let failed = app
+        .state::<crate::meeting_recording::RecordingState>()
+        .failed_transcription(&owner);
+    access_for_owner(app, &auth, owner, move |store| {
+        Ok(store
+            .pending_automatic_meetings()?
+            .into_iter()
+            .map(|m| {
+                let processing = if failed == Some(m.id) {
+                    "failed"
+                } else if m.audio_available && !m.audio_cleanup_pending {
+                    "transcribing"
+                } else {
+                    "saving"
+                };
+                PendingMeeting {
+                    summary: m.listing(),
+                    processing,
+                }
+            })
+            .collect())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn meeting_list(
     app: AppHandle,

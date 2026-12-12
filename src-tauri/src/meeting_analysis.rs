@@ -84,7 +84,7 @@ async fn summarize_next(app: &AppHandle) -> Result<bool, String> {
         .await?;
     }
     if require_owner(&auth, &owner).is_ok() {
-        let _ = app.emit("meeting-summary-changed", id.to_string());
+        let _ = app.emit("meeting-changed", id.to_string());
     }
     Ok(true)
 }

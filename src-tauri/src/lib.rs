@@ -159,6 +159,7 @@ pub fn run() {
             meeting_recording::meeting_transcribe,
             meeting_analysis::meeting_ask,
             meetings::meeting_list,
+            meetings::meeting_pending,
             meetings::meeting_get,
             meetings::meeting_cleanup_audio,
             meetings::meeting_recover_interrupted,

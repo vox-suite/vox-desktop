@@ -204,6 +204,27 @@ impl Store {
             .collect())
     }
 
+    pub fn pending_automatic_meetings(&self) -> Result<Vec<Meeting>> {
+        Ok(self
+            .ids()?
+            .into_iter()
+            .filter_map(|id| self.load(id).ok())
+            .filter(|job| {
+                job.automatic
+                    && job.published_revision.is_none()
+                    && (job.meeting.audio_available || !job.meeting.tracks.is_empty())
+                    && matches!(
+                        job.meeting.state,
+                        MeetingState::Captured
+                            | MeetingState::Partial
+                            | MeetingState::Interrupted
+                            | MeetingState::TranscriptReady
+                    )
+            })
+            .map(|job| job.meeting)
+            .collect())
+    }
+
     pub fn pending_auto_transcriptions(&self) -> Result<Vec<Uuid>> {
         Ok(self
             .ids()?
