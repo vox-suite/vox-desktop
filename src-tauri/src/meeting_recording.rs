@@ -1,4 +1,4 @@
-//! Local capture/ASR lifecycle. This module has no network client.
+//! Local capture and background transcript processing.
 use crate::auth::AuthManager;
 use serde::Serialize;
 use std::{
@@ -403,9 +403,19 @@ pub(crate) async fn start_transcription(
     let account = Uuid::parse_str(&owner).map_err(|e| e.to_string())?;
     let root = root(&app)?;
     let config_app = app.clone();
-    let c = tauri::async_runtime::spawn_blocking(move || config(&config_app))
-        .await
-        .map_err(|e| e.to_string())??;
+    let config_root = root.clone();
+    let c = tauri::async_runtime::spawn_blocking(move || {
+        let cloud = Store::open(&config_root, account)
+            .and_then(|store| store.uses_cloud_transcription(id))
+            .map_err(|error| error.to_string())?;
+        if cloud {
+            Ok(None)
+        } else {
+            config(&config_app).map(Some)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())??;
     if auth.current_session().as_ref().map(|s| &s.user_id) != Some(&owner) {
         return Err("Account changed; transcription cancelled".into());
     }
@@ -437,13 +447,28 @@ pub(crate) async fn start_transcription(
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let worker_stop = stop.clone();
-        let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<()> {
+        let worker_app = handle.clone();
+        let worker_owner = owner.clone();
+        let runtime = tokio::runtime::Handle::current();
+        let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<Vec<String>> {
+            let mut tickets = Vec::new();
             vox_meeting_recorder::processing::transcribe_meeting(
                 &root,
                 account,
                 id,
                 &worker_stop,
                 |source, audio, prefix| {
+                    let Some(c) = &c else {
+                        let (segments, ticket) =
+                            runtime.block_on(crate::meeting_transcription::infer(
+                                &worker_app,
+                                &worker_owner,
+                                audio,
+                                &worker_stop,
+                            ))?;
+                        tickets.push(ticket);
+                        return Ok(segments);
+                    };
                     let name = source.as_str();
                     let segments = if let Some(binary) = &c.binary {
                         transcript::transcribe(
@@ -475,7 +500,8 @@ pub(crate) async fn start_transcription(
                         })
                         .collect())
                 },
-            )
+            )?;
+            Ok(tickets)
         });
         tokio::pin!(task);
         let result = loop {
@@ -487,7 +513,31 @@ pub(crate) async fn start_transcription(
             }
         };
         let error = match result {
-            Ok(Ok(())) => None,
+            Ok(Ok(tickets)) => {
+                if !tickets.is_empty() {
+                    let cleanup = handle.clone();
+                    let cleanup_owner = owner.clone();
+                    tauri::async_runtime::spawn(async move {
+                        for ticket in tickets {
+                            for attempt in 0..3 {
+                                if crate::meeting_transcription::remove(
+                                    &cleanup,
+                                    &cleanup_owner,
+                                    &ticket,
+                                )
+                                .await
+                                {
+                                    break;
+                                }
+                                if attempt < 2 {
+                                    tokio::time::sleep(Duration::from_secs(5)).await;
+                                }
+                            }
+                        }
+                    });
+                }
+                None
+            }
             Ok(Err(e)) => Some(e.to_string()),
             Err(e) => Some(e.to_string()),
         };

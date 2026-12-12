@@ -153,8 +153,9 @@ function AutoMeetingRecordingSetting() {
             id="auto-record-description"
             className="mt-1 text-sm leading-relaxed text-muted-foreground"
           >
-            Records detected calls while Vox is open. Audio is transcribed on
-            this device, then the transcript is sent to Vox to create a summary.
+            Records detected calls while Vox is open. After each call, Vox sends
+            microphone and computer audio to AssemblyAI for transcription and
+            uses the transcript to create your summary.
           </p>
         </div>
         <Switch.Root

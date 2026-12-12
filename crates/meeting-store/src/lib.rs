@@ -52,6 +52,8 @@ pub struct RecordingFilesLock {
 struct Pending {
     meeting: Meeting,
     automatic: bool,
+    #[serde(default)]
+    cloud_transcription: bool,
     lease: Option<Uuid>,
     summary_retry_ms: i64,
     published_revision: Option<i64>,
@@ -176,6 +178,7 @@ impl Store {
                 cross_source_alignment_verified: false,
             },
             automatic,
+            cloud_transcription: automatic,
             lease: None,
             summary_retry_ms: 0,
             published_revision: None,
@@ -223,6 +226,10 @@ impl Store {
             })
             .map(|job| job.meeting)
             .collect())
+    }
+
+    pub fn uses_cloud_transcription(&self, id: Uuid) -> Result<bool> {
+        Ok(self.load(id)?.cloud_transcription)
     }
 
     pub fn pending_auto_transcriptions(&self) -> Result<Vec<Uuid>> {
@@ -577,6 +584,26 @@ fn verified_frames(path: &Path) -> Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_pending_captures_keep_local_transcription() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = Store::open(directory.path(), Uuid::new_v4()).unwrap();
+        let id = Uuid::new_v4();
+        store
+            .create_with_transcription(id, "Slack huddle", now_ms().unwrap(), true)
+            .unwrap();
+        assert!(store.uses_cloud_transcription(id).unwrap());
+        let path = store.job_path(id);
+        let mut existing: serde_json::Value =
+            serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        existing
+            .as_object_mut()
+            .unwrap()
+            .remove("cloud_transcription");
+        fs::write(path, serde_json::to_vec(&existing).unwrap()).unwrap();
+        assert!(!store.uses_cloud_transcription(id).unwrap());
+    }
 
     #[test]
     fn acknowledged_capture_is_removed_without_erasing_a_newer_revision() {

@@ -86,8 +86,8 @@ export function MeetingDetail({
             <Alert className="mt-4" role="status">
               <Loader2 aria-hidden className="motion-safe:animate-spin" />
               <AlertDescription>
-                Transcribing audio on this Mac. The transcript will appear here
-                when it’s ready.
+                Transcribing the recording. The transcript will appear here when
+                it’s ready.
               </AlertDescription>
             </Alert>
           )}

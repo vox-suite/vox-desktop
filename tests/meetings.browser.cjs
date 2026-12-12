@@ -86,7 +86,7 @@ const assert = require("node:assert/strict");
     await expect(huddle).toContainText("Transcribing");
     await huddle.click();
     await expect(
-      detail.getByText("Transcribing audio on this Mac.", { exact: false }),
+      detail.getByText("Transcribing the recording.", { exact: false }),
     ).toBeVisible();
     await page.evaluate((id) => window.meetingFixture.finishCapture(id), id);
     await expect(

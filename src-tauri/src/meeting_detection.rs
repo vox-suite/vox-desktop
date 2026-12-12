@@ -6,7 +6,7 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     path::PathBuf,
     sync::Mutex,
     time::{Duration, Instant},
@@ -109,7 +109,7 @@ fn account(app: &AppHandle) -> Result<Uuid, String> {
 fn preference_path(app: &AppHandle, account: Uuid) -> Result<PathBuf, String> {
     Ok(meeting_recording::root(app)?
         .join(account.to_string())
-        .join("auto-record"))
+        .join("auto-record-assemblyai"))
 }
 
 fn enabled(app: &AppHandle, account: Uuid) -> Result<bool, String> {
@@ -186,10 +186,9 @@ pub(crate) async fn supervise(app: AppHandle) {
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut previous_account = None;
     let mut call = CallWindow::default();
-    let mut attempted_transcriptions = HashSet::new();
+    let mut retry_after = HashMap::new();
     let mut attempted_install = false;
-    let mut queue_checked = false;
-    let mut pending = None;
+    let mut next_queue_check = Instant::now();
     let mut was_enabled = false;
     loop {
         interval.tick().await;
@@ -197,10 +196,9 @@ pub(crate) async fn supervise(app: AppHandle) {
         if previous_account != signed_in {
             previous_account = signed_in;
             call = CallWindow::default();
-            attempted_transcriptions.clear();
+            retry_after.clear();
             attempted_install = false;
-            queue_checked = false;
-            pending = None;
+            next_queue_check = Instant::now();
             was_enabled = false;
         }
         let Some(owner) = signed_in else { continue };
@@ -250,63 +248,74 @@ pub(crate) async fn supervise(app: AppHandle) {
         was_enabled = is_enabled;
 
         if recording.busy() {
-            queue_checked = false;
-            pending = None;
-        } else if !queue_checked {
-            let Ok(root) = meeting_recording::root(&app) else {
-                continue;
-            };
-            let ids = tauri::async_runtime::spawn_blocking(move || {
-                // Avoid creating a library just for detection.
-                if !root.join(owner.to_string()).join("jobs").is_dir() {
-                    return Ok(vec![]);
-                }
-                let store = Store::open(&root, owner)?;
-                store.recover_interrupted(vox_meeting_store::now_ms()?)?;
-                store.pending_auto_transcriptions()
-            })
-            .await;
-            if let Ok(Ok(ids)) = ids {
-                pending = ids
-                    .into_iter()
-                    .find(|id| !attempted_transcriptions.contains(id));
-                queue_checked = true;
-            }
-        }
-        if !is_enabled && pending.is_none() {
+            next_queue_check = now;
             continue;
         }
-        let model = meeting_models::meeting_model_status(
-            app.clone(),
-            app.state::<AuthManager>(),
-            app.state::<MeetingModelsState>(),
-        )
+        if now < next_queue_check {
+            continue;
+        }
+        next_queue_check = now + Duration::from_secs(3);
+        retry_after.retain(|_, retry| *retry > now);
+        let Ok(root) = meeting_recording::root(&app) else {
+            continue;
+        };
+        let candidates = tauri::async_runtime::spawn_blocking(move || {
+            if !root.join(owner.to_string()).join("jobs").is_dir() {
+                return Ok::<_, anyhow::Error>(vec![]);
+            }
+            let store = Store::open(&root, owner)?;
+            store.recover_interrupted(vox_meeting_store::now_ms()?)?;
+            let ids = store.pending_auto_transcriptions()?;
+            Ok(ids
+                .into_iter()
+                .filter_map(|id| {
+                    store
+                        .uses_cloud_transcription(id)
+                        .ok()
+                        .map(|cloud| (id, cloud))
+                })
+                .collect::<Vec<_>>())
+        })
         .await;
-        let Ok(model) = model else { continue };
-        if account(&app).ok() != Some(owner) {
+        let Ok(Ok(candidates)) = candidates else {
             continue;
-        }
-        if model.ready {
-            if let Some(id) = pending {
-                if meeting_recording::start_transcription(app.clone(), owner.to_string(), id)
-                    .await
-                    .is_ok()
-                {
-                    attempted_transcriptions.insert(id);
-                    pending = None;
-                    queue_checked = false;
-                }
-            }
-        } else if matches!(model.phase.as_str(), "missing" | "failed" | "cancelled")
-            && !attempted_install
-        {
-            attempted_install = meeting_models::meeting_model_install(
+        };
+        let mut available: Vec<_> = candidates
+            .into_iter()
+            .filter(|(id, _)| !retry_after.contains_key(id))
+            .collect();
+        // Fresh cloud jobs don't wait for an older local job's speech model.
+        available.sort_by_key(|(_, cloud)| !*cloud);
+        let Some((id, cloud)) = available.into_iter().next() else {
+            continue;
+        };
+        if !cloud {
+            let model = meeting_models::meeting_model_status(
                 app.clone(),
                 app.state::<AuthManager>(),
                 app.state::<MeetingModelsState>(),
             )
-            .await
-            .is_ok();
+            .await;
+            let Ok(model) = model else { continue };
+            if !model.ready {
+                if matches!(model.phase.as_str(), "missing" | "failed" | "cancelled")
+                    && !attempted_install
+                {
+                    attempted_install = meeting_models::meeting_model_install(
+                        app.clone(),
+                        app.state::<AuthManager>(),
+                        app.state::<MeetingModelsState>(),
+                    )
+                    .await
+                    .is_ok();
+                }
+                continue;
+            }
+        }
+        if account(&app).ok() == Some(owner) {
+            retry_after.insert(id, now + Duration::from_secs(60));
+            let _ =
+                meeting_recording::start_transcription(app.clone(), owner.to_string(), id).await;
         }
     }
 }
