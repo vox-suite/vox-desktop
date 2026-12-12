@@ -40,12 +40,7 @@ function useTimelineEvents(enabled: boolean) {
   }, [enabled]);
 }
 
-export function useTimelineDays(
-  days: Date[],
-  scope: string,
-  enabled: boolean,
-  summariesOnly = false,
-) {
+export function useTimelineDays(days: Date[], scope: string, enabled: boolean) {
   useTimelineEvents(enabled);
   const version = useSyncExternalStore(
     timelineDays.subscribe,
@@ -54,7 +49,7 @@ export function useTimelineDays(
   const keys = useMemo(() => days.map(dayKey), [days]);
   const signature = `${scope}:${keys[0]}:${keys[keys.length - 1]}:${keys.length}`;
   const epoch = timelineDays.epoch;
-  const request = `${signature}:${epoch}:${summariesOnly}`;
+  const request = `${signature}:${epoch}`;
   const [failure, setFailure] = useState<{
     request: string;
     message: string;
@@ -64,9 +59,7 @@ export function useTimelineDays(
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    const load = summariesOnly
-      ? timelineDays.loadSummaries(scope, keys)
-      : timelineDays.loadRange(scope, keys, controller.signal, true);
+    const load = timelineDays.loadRange(scope, keys, controller.signal, true);
     void load.then(
       () => {
         if (!controller.signal.aborted)
@@ -86,7 +79,7 @@ export function useTimelineDays(
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, request, summariesOnly]);
+  }, [enabled, request]);
 
   const snapshot = useMemo(() => {
     void version;

@@ -30,7 +30,6 @@ export function TimelineHeader({
   onBack,
   onReload,
   onAdd,
-  eventCount,
   loading,
   range,
   onRangeChange,
@@ -45,7 +44,6 @@ export function TimelineHeader({
   onBack?: () => void;
   onReload: () => void;
   onAdd: () => void;
-  eventCount?: number | null;
   loading: boolean;
   range: DateRange | null;
   onRangeChange: (range: DateRange | null) => void;
@@ -102,8 +100,6 @@ export function TimelineHeader({
           </h1>
           <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground leading-tight">
             {rangeLabel(mode, anchor, days)}
-            {eventCount != null &&
-              ` · ${eventCount.toLocaleString()} ${eventCount === 1 ? "event" : "events"}`}
           </p>
         </div>
 

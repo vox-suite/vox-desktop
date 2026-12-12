@@ -8,18 +8,14 @@ import { AddTimelineEntryDialog } from "@/components/timeline-entry-dialogs";
 import { TimelineMatrix } from "@/components/timeline-matrix";
 import { CanvasWorkbench } from "@/components/ui/canvas-panel";
 import { TimelineEntryPanel } from "@/components/timeline-entry-panel";
-import { PlanningTimeline } from "@/components/planning-timeline";
-import { SpanMonthCounts } from "@/components/span-month-counts";
 import { daysFrom } from "@/lib/span-format";
 import type { DateRange } from "react-day-picker";
 import {
   addDays,
   addMonths,
-  monthGridDays,
   startOfDay,
   startOfMonth,
 } from "@/lib/span-layout";
-import type { Span } from "@/features/spans/types";
 import {
   TIMELINE_PAGE_SIZE,
   timelineApi,
@@ -33,45 +29,11 @@ import { TimelineHeader, type ViewMode } from "./spans";
 
 const loadMoreTimelineDay = (day: string) => loadMoreDay("", day);
 
-function toSpan(entry: TimelineEntry, groups: TimelineGroup[]): Span {
-  const { event: e, evidence } = entry;
-  return {
-    id: e.id,
-    user_id: e.user_id,
-    title: e.title,
-    notes: e.summary ?? "",
-    category: groups.find((g) => g.id === e.group_id)?.value ?? "personal",
-    start_at: e.occurred_at,
-    end_at: e.ended_at ?? null,
-    due_at: null,
-    completed_at: null,
-    status: "done",
-    priority: 0,
-    data: {
-      ...(typeof e.content === "object" && e.content ? e.content : {}),
-      time_precision: e.time_precision,
-    },
-    schema_id: e.event_type_id,
-    schema_color_token: null,
-    schema_icon_token: null,
-    parent_id: null,
-    source: evidence[0]?.source_type ?? "timeline",
-    source_event_id: null,
-    source_ref: evidence[0]?.source_id ?? null,
-    execution_type: null,
-    execution_result: null,
-    collection_ids: [],
-    version: e.revision,
-    created_at: e.created_at,
-    updated_at: e.updated_at,
-  };
-}
-
 export function TimelineView() {
   const voiceFilter = useDesktopContext().timeline;
   const [adding, setAdding] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [mode, setMode] = useState<ViewMode>("day");
+  const [mode, setMode] = useState<ViewMode>("week");
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [range, setRange] = useState<DateRange | null>(null);
   const [groups, setGroups] = useState<TimelineGroup[]>([]);
@@ -94,12 +56,16 @@ export function TimelineView() {
         ),
       );
     if (mode === "day") return [anchor];
-    if (mode === "month") return monthGridDays(anchor);
-    return daysFrom(anchor, 7);
+    if (mode === "month") {
+      const start = startOfMonth(anchor);
+      const monthLength = addDays(addMonths(start, 1), -1).getDate();
+      return daysFrom(start, monthLength);
+    }
+    return daysFrom(addDays(anchor, -anchor.getDay()), 7);
   }, [anchor, mode, range]);
 
-  const monthView = mode === "month" && !customRange;
-  const store = useTimelineDays(days, "", !voiceFilter, monthView);
+  const scope = days.length === 1 ? "day" : customRange ? "week" : mode;
+  const store = useTimelineDays(days, "", !voiceFilter);
 
   useEffect(() => {
     let active = true;
@@ -188,15 +154,10 @@ export function TimelineView() {
     }
   }
 
-  const entries = voiceFilter ? voiceEntries : store.entries;
   const loading = voiceFilter
     ? voiceLoading
     : store.loading || store.countsLoading;
   const error = metaError || (voiceFilter ? voiceError : store.error);
-  const spans = useMemo(
-    () => entries.map((entry) => toSpan(entry, groups)),
-    [entries, groups],
-  );
   const reload = () =>
     voiceFilter ? setRefresh((n) => n + 1) : timelineDays.invalidate();
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -222,9 +183,6 @@ export function TimelineView() {
         0,
       )
     : null;
-  const select = (span: Span) =>
-    setSelected(entries.find((e) => e.event.id === span.id) ?? null);
-
   return (
     <PageContainer className="bg-sidebar">
       <CanvasWorkbench
@@ -270,22 +228,12 @@ export function TimelineView() {
             anchor={anchor}
             days={mode === "day" && !customRange ? [anchor] : days}
             mode={mode}
-            eventCount={
-              !voiceFilter && mode !== "day" && !customRange ? totalCount : null
-            }
             loading={loading}
             onReload={reload}
             onAdd={() => setAdding(true)}
             onModeChange={(next) => {
               setRange(null);
               setMode(next);
-              setAnchor((date) =>
-                next === "month"
-                  ? startOfMonth(date)
-                  : next === "week"
-                    ? addDays(date, -date.getDay())
-                    : date,
-              );
             }}
             onPrev={() => {
               if (range) setRange(null);
@@ -374,19 +322,10 @@ export function TimelineView() {
                   </Button>
                 )}
               </div>
-            ) : monthView ? (
-              <SpanMonthCounts
-                anchorDate={anchor}
-                counts={store.counts}
-                spans={spans}
-                onSelectSpan={select}
-                loading={store.countsLoading && store.counts.size === 0}
-                onSelectDay={openDay}
-              />
-            ) : mode === "day" || customRange ? (
+            ) : (
               <TimelineMatrix
                 days={days}
-                scope={days.length === 1 ? "day" : "week"}
+                scope={scope}
                 entries={store.entries}
                 totalCount={totalCount}
                 groups={groups}
@@ -395,17 +334,6 @@ export function TimelineView() {
                 frontiers={store.frontiers}
                 onOpenDay={openDay}
                 onSelect={setSelected}
-                onLoadMore={loadMoreTimelineDay}
-              />
-            ) : (
-              <PlanningTimeline
-                key={days[0].getTime()}
-                days={days}
-                spans={spans}
-                loading={loading}
-                unavailable={!!error}
-                onSelect={select}
-                frontiers={store.frontiers}
                 onLoadMore={loadMoreTimelineDay}
               />
             )}

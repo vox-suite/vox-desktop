@@ -16,15 +16,18 @@ const assert = require("node:assert/strict");
       assert(source.includes("installPlatform(mock)"));
       const fixture = `
         window.timelinePageRequests = [];
+        const today = new Date();
+        const displayDay = [today.getFullYear(), String(today.getMonth()+1).padStart(2,'0'), String(today.getDate()).padStart(2,'0')].join('-');
         const request = mock.http.request;
         mock.http.request = async (req) => {
           const body = req.body || {};
           const start = new Date(body.start_at);
           const day = [start.getFullYear(), String(start.getMonth()+1).padStart(2,'0'), String(start.getDate()).padStart(2,'0')].join('-');
           if (req.path.endsWith('/timeline/events/days')) {
-            return { revision: 1, days: [{ day, count: 48, rev: 'pagination', categories: [] }] };
+            return { revision: 1, days: [{ day: displayDay, count: 48, rev: 'pagination', categories: [] }] };
           }
           if (req.path.endsWith('/timeline/events/query')) {
+            if (day !== displayDay) return { events: [], next_cursor: null };
             window.timelinePageRequests.push(body.cursor || null);
             const example = entries(day)[0];
             const all = Array.from({length: 48}, (_, index) => ({
@@ -48,6 +51,16 @@ const assert = require("node:assert/strict");
       });
     });
     await page.goto("http://127.0.0.1:1432/screenshots.html?screen=day");
+    await expect(
+      page.getByRole("tab", { name: "Week", exact: true }),
+    ).toHaveAttribute("data-state", "active");
+    const activity = page.getByRole("region", {
+      name: "Timeline activity matrix",
+    });
+    await expect(
+      activity.locator(".timeline-matrix-axis .timeline-matrix-tick"),
+    ).toHaveCount(7);
+    await page.getByRole("tab", { name: "Day", exact: true }).click();
     const list = page.getByRole("region", { name: "Timeline events" });
     const rows = list.locator(".timeline-matrix-event");
     await expect(list.getByText("48 events", { exact: true })).toBeVisible();
@@ -94,6 +107,17 @@ const assert = require("node:assert/strict");
       );
     assert.equal(positions.length, 2);
     assert.equal(positions[0], positions[1]);
+    await page.getByRole("tab", { name: "Month", exact: true }).click();
+    const monthLength = await page.evaluate(() => {
+      const now = new Date();
+      return new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    });
+    await expect(
+      activity.locator(".timeline-matrix-axis .timeline-matrix-tick"),
+    ).toHaveCount(monthLength);
+    await expect(
+      page.getByRole("region", { name: "Timeline events" }),
+    ).toBeVisible();
     console.log(
       "PASS infinite scrolling, exact total, matrix alignment, and GitHub branding",
     );
