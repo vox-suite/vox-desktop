@@ -1,125 +1,81 @@
-import { STATIC_ORB_DOTS } from "./vox-logo-dots";
+import type { Dot } from "thinking-orbs";
 
-export type VoxStatusLogoStyle = "resonance" | "spiral";
+export type VoxOrbVisualState = "idle" | "connecting" | "active" | "error";
 
-// Sample the spiral by arc length so dot gaps stay equal from rim to core.
-const vortexArc = [{ radius: 4, length: 0 }];
-for (let i = 1; i <= 256; i++) {
-  const radius = 4 + (23 * i) / 256;
-  const previous = vortexArc[i - 1];
-  const midpoint = (radius + previous.radius) / 2;
-  vortexArc.push({
-    radius,
-    length:
-      previous.length +
-      (radius - previous.radius) * Math.sqrt(1 + (midpoint * 0.18) ** 2),
-  });
-}
-const vortexLength = vortexArc[256].length;
-// Match the original logo's typical spacing along a dotted strand.
-const vortexDotsPerArm = Math.floor(vortexLength / 2.18);
-function vortexRadius(length: number) {
-  let low = 0;
-  let high = 256;
-  while (high - low > 1) {
-    const middle = (low + high) >> 1;
-    if (vortexArc[middle].length < length) low = middle;
-    else high = middle;
-  }
-  const a = vortexArc[low];
-  const b = vortexArc[high];
-  return (
-    a.radius +
-    ((b.radius - a.radius) * (length - a.length)) / (b.length - a.length)
-  );
+export type VoxOrbWeights = Record<VoxOrbVisualState, number>;
+
+const states: VoxOrbVisualState[] = ["idle", "connecting", "active", "error"];
+const cycle = Math.PI * 2;
+
+// The original ribbon oscillates at 1.7 and 1.1 radians per engine second.
+export const VOX_RIBBON_PERIOD = cycle * 10;
+
+export function orbWeights(state: VoxOrbVisualState): VoxOrbWeights {
+  return Object.fromEntries(
+    states.map((item) => [item, Number(item === state)]),
+  ) as VoxOrbWeights;
 }
 
-export type VoxDotFrame = [number, number, number, number];
-
-export function readVoxLogo(svg: SVGSVGElement): VoxDotFrame[] {
-  return Array.from(
-    svg.querySelectorAll("circle"),
-    (dot) =>
-      ["cx", "cy", "r", "opacity"].map((attribute) =>
-        Number(dot.getAttribute(attribute)),
-      ) as VoxDotFrame,
-  );
+export function blendOrbWeights(
+  from: VoxOrbWeights,
+  to: VoxOrbWeights,
+  progress: number,
+): VoxOrbWeights {
+  const p = Math.max(0, Math.min(1, progress));
+  // A quintic easing starts and ends without a velocity or acceleration jump.
+  const amount = p * p * p * (p * (p * 6 - 15) + 10);
+  return Object.fromEntries(
+    states.map((state) => [
+      state,
+      from[state] + (to[state] - from[state]) * amount,
+    ]),
+  ) as VoxOrbWeights;
 }
 
-export function paintVoxLogo(
-  svg: SVGSVGElement,
+/** Bend the original ribbon's points in place, so every column keeps its dots. */
+export function shapeVoxRibbon(
+  dots: Dot[],
+  size: number,
   time: number,
-  variant: VoxStatusLogoStyle,
-  transition?: { from: VoxDotFrame[]; progress: number },
+  { connecting, active, error }: VoxOrbWeights,
 ) {
-  const dots = svg.querySelectorAll("circle");
-  STATIC_ORB_DOTS.forEach(([cx, cy, radius, opacity], index) => {
-    const dot = dots[index];
-    if (!dot) return;
-    const x = cx - 32;
-    const y = cy - 32;
-    const edge = Math.max(0, 1 - Math.hypot(x, y) / 30);
-    let dx = 0;
-    let dy = 0;
-    let light = 0;
-    let visibility = 1;
-    let depthLight = 1;
-    switch (variant) {
-      case "spiral": {
-        // Nine distinct, equally separated dotted strands.
-        const arm = index % 9;
-        const step = Math.floor(index / 9);
-        const count = vortexDotsPerArm;
-        const flow = (step / count + time / 5) % 1;
-        const distance = vortexRadius((1 - flow) * vortexLength);
-        const angle = arm * ((Math.PI * 2) / 9) - distance * 0.18 - time * 0.35;
-        const worldX = Math.cos(angle) * distance;
-        const worldY = Math.sin(angle) * distance;
-        const worldZ = -18 * Math.pow(1 - distance / 27, 1.4);
-        // Orthographic projection keeps dot sizes fixed while the tilted
-        // funnel and depth shading give the inward flow a three-dimensional shape.
-        const tilt = 0.62 + Math.sin(time * 0.45) * 0.06;
-        const vx = worldX;
-        const vy = worldY * Math.cos(tilt) - worldZ * Math.sin(tilt) - 4;
-        const depth = worldY * Math.sin(tilt) + worldZ * Math.cos(tilt);
-        depthLight = 0.48 + 0.52 * Math.max(0, Math.min(1, (depth + 25) / 42));
-        const entrance = Math.min(1, time / 0.9);
-        const easedEntrance = entrance * entrance * (3 - 2 * entrance);
-        dx = (vx - x) * easedEntrance;
-        dy = (vy - y) * easedEntrance;
-        light = 0.55;
-        // Fade only at the rim/core seam so the inward flow loops seamlessly.
-        visibility =
-          1 -
-          easedEntrance +
-          easedEntrance *
-            (step < count ? Math.min(1, flow / 0.06, (1 - flow) / 0.06) : 0);
-        break;
-      }
-      case "resonance": {
-        const wave = Math.sin(x * 0.23 - time * 2.2);
-        dy = y * wave * 0.48 * edge;
-        dx = Math.cos(y * 0.17 + time * 1.4) * edge * 0.7;
-        light = (wave + 1) * 0.22;
-        break;
-      }
-    }
-    const target: VoxDotFrame = [
-      cx + dx,
-      cy + dy,
-      variant === "spiral" ? 0.53 : radius,
-      (variant === "spiral" ? 0.85 : Math.min(1, opacity * (0.8 + light))) *
-        visibility *
-        depthLight,
-    ];
-    const from = transition?.from[index];
-    const progress = transition?.progress ?? 1;
-    const eased = progress * progress * (3 - 2 * progress);
-    ["cx", "cy", "r", "opacity"].forEach((attribute, i) => {
-      dot.setAttribute(
-        attribute,
-        String(from ? from[i] + (target[i] - from[i]) * eased : target[i]),
-      );
-    });
-  });
+  if (connecting + active + error === 0) return;
+  const phase = (time / VOX_RIBBON_PERIOD) * cycle;
+  const center = size / 2;
+  const radius = size * 0.39;
+  // Undo the composing preset's camera tilt, then reproject the deformed orb.
+  const tilt = 0.3;
+  const sinTilt = Math.sin(tilt);
+  const cosTilt = Math.cos(tilt);
+  const gather = ((1 - Math.cos(6 * phase)) * 0.5) ** 4;
+
+  for (const dot of dots) {
+    const x = dot.x - center;
+    const projectedY = center - dot.y;
+    const y = projectedY * cosTilt + dot.z * sinTilt;
+    const z = -projectedY * sinTilt + dot.z * cosTilt;
+    const latitude = y / radius;
+
+    // Turning each height through a different angle bends a dotted column
+    // around the shell without changing its distance from the center.
+    const wrap =
+      connecting *
+        ((1.03 + 0.26 * Math.sin(7 * phase)) * latitude +
+          0.19 * Math.sin(3 * latitude - 7 * phase)) +
+      error * (0.16 + 0.32 * gather) * Math.sin(Math.PI * latitude);
+    const sinWrap = Math.sin(wrap);
+    const cosWrap = Math.cos(wrap);
+    const waist =
+      1 - error * (0.07 + 0.17 * gather) * (1 - 0.65 * latitude ** 2);
+    const shapedX = (x * cosWrap + z * sinWrap) * waist;
+    const shapedZ = (-x * sinWrap + z * cosWrap) * waist;
+    const wave = active * Math.sin((x / radius) * 4.4 - phase * 10);
+    const shapedY = y * (1 + wave * 0.12 + error * 0.018 * gather);
+
+    dot.x = center + shapedX;
+    dot.y = center - (shapedY * cosTilt - shapedZ * sinTilt);
+    dot.z = shapedY * sinTilt + shapedZ * cosTilt;
+  }
+
+  dots.sort((a, b) => a.z - b.z);
 }

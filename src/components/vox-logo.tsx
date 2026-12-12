@@ -1,39 +1,29 @@
 import { useEffect, useRef } from "react";
 import {
-  MODE_DRAWS,
+  MODE_FRAMES,
   resolvePreset,
-  type OrbState as ThinkingOrbState,
   type OrbTheme,
 } from "thinking-orbs";
+import { paintFrame } from "thinking-orbs/engine";
 import { STATIC_ORB_DOTS } from "@/components/vox-logo-dots";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/lib/theme";
+import {
+  blendOrbWeights,
+  orbWeights,
+  shapeVoxRibbon,
+  VOX_RIBBON_PERIOD,
+  type VoxOrbVisualState,
+} from "./vox-logo-motion";
 
-export type VoxOrbVisualState = "idle" | "connecting" | "active" | "error";
+export type { VoxOrbVisualState } from "./vox-logo-motion";
 
-function toThinkingState(state: VoxOrbVisualState): ThinkingOrbState {
-  switch (state) {
-    case "connecting":
-      return "connecting";
-    case "active":
-      return "listening";
-    case "error":
-      return "shaping";
-    default:
-      return "composing";
-  }
-}
+const transitionDuration = 0.72;
 
-export function VoxOrbSvg({
-  size = 28,
-  className,
-}: {
-  size?: number;
-  className?: string;
-}) {
+function VoxOrbSvg({ size, className }: { size: number; className?: string }) {
   return (
     <svg
-      className={cn("text-mist", className)}
+      className={cn("shrink-0 text-mist", className)}
       viewBox="0 0 64 64"
       width={size}
       height={size}
@@ -42,152 +32,173 @@ export function VoxOrbSvg({
       role="img"
       aria-label="Vox"
     >
-      {STATIC_ORB_DOTS.map(([cx, cy, r, op], i) => (
+      {STATIC_ORB_DOTS.map(([cx, cy, r, opacity], index) => (
         <circle
-          key={i}
+          key={index}
           cx={cx}
           cy={cy}
           r={r}
           fill="currentColor"
-          opacity={op}
-          style={
-            {
-              "--dot-opacity": op,
-              "--dot-delay": `${-(cy / 64) * 2.4}s`,
-            } as React.CSSProperties
-          }
+          opacity={opacity}
         />
       ))}
     </svg>
   );
 }
 
-/**
- * thinking-orbs only paints at 20/32/64 CSS px. Stretching that canvas to
- * 120–240px is what made the hero logo look soft. We keep the 64px preset
- * math, but paint into a displaySize × dpr backing store so dots stay crisp.
- */
-function HiResThinkingOrb({
+function VoxOrb({
   state,
-  displaySize,
-  theme = "dark",
-  speed = 1,
+  size,
+  theme,
+  speed,
+  animateIdle,
   className,
 }: {
-  state: ThinkingOrbState;
-  displaySize: number;
-  theme?: OrbTheme;
-  speed?: number;
+  state: VoxOrbVisualState;
+  size: number;
+  theme: OrbTheme;
+  speed: number;
+  animateIdle: boolean;
   className?: string;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const speedRef = useRef(speed);
+  const controls = useRef({ state, speed, animateIdle });
+  const refresh = useRef<() => void>(() => {});
+
   useEffect(() => {
-    speedRef.current = speed;
-  });
+    controls.current = { state, speed, animateIdle };
+    refresh.current();
+  }, [state, speed, animateIdle]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const context = canvas?.getContext("2d", { alpha: true });
+    if (!canvas || !context) return;
 
-    const engineSize = displaySize >= 24 ? 64 : 20;
+    const engineSize = size >= 24 ? 64 : 20;
+    const {
+      mode,
+      speed: baseSpeed,
+      opts,
+    } = resolvePreset("composing", engineSize);
+    const draw = MODE_FRAMES[mode];
+    const pixels = Math.round(size * Math.min(3, window.devicePixelRatio || 1));
+    canvas.width = pixels;
+    canvas.height = pixels;
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const scale = pixels / engineSize;
     const dark = theme !== "light";
-    const dpr = Math.min(
-      3,
-      typeof devicePixelRatio !== "undefined" ? devicePixelRatio : 1,
-    );
-    const pixel = Math.round(displaySize * dpr);
-    canvas.width = pixel;
-    canvas.height = pixel;
-    canvas.style.width = `${displaySize}px`;
-    canvas.style.height = `${displaySize}px`;
+    let target = controls.current.state;
+    let current = orbWeights(target);
+    let from = current;
+    let to = current;
+    let age = transitionDuration;
+    let time = 0;
+    let previousTime: number | undefined;
+    let frame = 0;
+    let visible = true;
 
-    const ctx = canvas.getContext("2d", { alpha: true });
-    if (!ctx) return;
-
-    const { mode, speed: baseSpeed, opts } = resolvePreset(state, engineSize);
-    const draw = MODE_DRAWS[mode];
-    const scale = (displaySize / engineSize) * dpr;
-
-    const paint = (t: number) => {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, pixel, pixel);
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      draw(ctx, engineSize, t, dark, opts);
+    const paint = () => {
+      const ribbon = draw(engineSize, time, opts);
+      shapeVoxRibbon(ribbon.dots, engineSize, time, current);
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      context.clearRect(0, 0, engineSize, engineSize);
+      paintFrame(context, ribbon, dark);
     };
 
-    const reduceMotion =
-      typeof matchMedia !== "undefined" &&
-      matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduceMotion) {
-      paint(0.6);
-      return;
+    function tick(now: number) {
+      const elapsed =
+        previousTime === undefined
+          ? 0
+          : Math.min(0.05, (now - previousTime) / 1000);
+      previousTime = now;
+
+      if (target !== controls.current.state) {
+        target = controls.current.state;
+        from = current;
+        to = orbWeights(target);
+        age = 0;
+      }
+      if (age < transitionDuration) {
+        age = Math.min(transitionDuration, age + elapsed);
+        current = blendOrbWeights(from, to, age / transitionDuration);
+      }
+      if (
+        target !== "idle" ||
+        controls.current.animateIdle ||
+        age < transitionDuration
+      ) {
+        time =
+          (time + elapsed * baseSpeed * controls.current.speed) %
+          VOX_RIBBON_PERIOD;
+        frame = requestAnimationFrame(tick);
+      } else {
+        frame = 0;
+      }
+      paint();
     }
 
-    let raf = 0;
-    let running = false;
-    let visible = true;
-    let last = performance.now();
-    let sim = 0;
+    function update() {
+      if (reduced.matches) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        previousTime = undefined;
+        target = controls.current.state;
+        current = orbWeights(target);
+        from = current;
+        to = current;
+        age = transitionDuration;
+        time = 0;
+        paint();
+      } else if (!visible || document.hidden) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        previousTime = undefined;
+      } else if (!frame) {
+        previousTime = undefined;
+        frame = requestAnimationFrame(tick);
+      }
+    }
 
-    const tick = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
-      sim += dt * baseSpeed * speedRef.current;
-      paint(sim);
-      if (running) raf = requestAnimationFrame(tick);
-    };
-
-    const start = () => {
-      if (running) return;
-      running = true;
-      last = performance.now();
-      raf = requestAnimationFrame(tick);
-    };
-    const stop = () => {
-      running = false;
-      cancelAnimationFrame(raf);
-    };
-
-    paint(0);
-
-    const io =
-      typeof IntersectionObserver !== "undefined"
-        ? new IntersectionObserver(([entry]) => {
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(([entry]) => {
             visible = entry.isIntersecting;
-            if (visible && document.visibilityState !== "hidden") start();
-            else stop();
-          })
-        : null;
-    io?.observe(canvas);
-
-    const onVis = () => {
-      if (document.visibilityState === "hidden") stop();
-      else if (visible) start();
-    };
-    document.addEventListener("visibilitychange", onVis);
-    start();
+            update();
+          });
+    observer?.observe(canvas);
+    refresh.current = update;
+    reduced.addEventListener("change", update);
+    document.addEventListener("visibilitychange", update);
+    paint();
+    update();
 
     return () => {
-      stop();
-      io?.disconnect();
-      document.removeEventListener("visibilitychange", onVis);
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+      refresh.current = () => {};
+      reduced.removeEventListener("change", update);
+      document.removeEventListener("visibilitychange", update);
     };
-  }, [state, displaySize, theme]);
+  }, [size, theme]);
 
   return (
     <canvas
       ref={canvasRef}
-      className={className}
+      className={cn("block shrink-0", className)}
+      data-vox-logo-state={state}
       role="img"
       aria-label="Vox"
-      style={{ width: displaySize, height: displaySize, display: "block" }}
+      style={{ width: size, height: size }}
     />
   );
 }
 
 export function VoxLogo({
   animated = false,
+  animateIdle = true,
   size = 28,
   theme = "auto",
   state = "idle",
@@ -195,6 +206,7 @@ export function VoxLogo({
   className,
 }: {
   animated?: boolean;
+  animateIdle?: boolean;
   size?: number;
   theme?: "auto" | "light" | "dark";
   state?: VoxOrbVisualState;
@@ -202,25 +214,17 @@ export function VoxLogo({
   className?: string;
 }) {
   const appTheme = useTheme();
-  if (!animated) {
+  if (!animated && state === "idle") {
     return <VoxOrbSvg size={size} className={className} />;
   }
-
   return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center text-foreground",
-        className,
-      )}
-      style={{ width: size, height: size }}
-      aria-hidden
-    >
-      <HiResThinkingOrb
-        state={toThinkingState(state)}
-        displaySize={size}
-        theme={theme === "auto" ? appTheme : theme}
-        speed={speed}
-      />
-    </span>
+    <VoxOrb
+      state={state}
+      size={size}
+      theme={theme === "auto" ? appTheme : theme}
+      speed={speed}
+      animateIdle={animateIdle}
+      className={className}
+    />
   );
 }
