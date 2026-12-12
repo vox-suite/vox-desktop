@@ -56,12 +56,13 @@ const request = <T>(
   method: "GET" | "POST" | "DELETE",
   path = "",
   body?: unknown,
+  timeoutMs = method === "POST" ? 75_000 : 12_000,
 ) =>
   platform().http.request<T>({
     method,
     path: base + path,
     body,
-    timeoutMs: method === "POST" ? 75_000 : 12_000,
+    timeoutMs,
   });
 
 export type AgentIdentity = { name: string; persona: string; voice: string };
@@ -451,6 +452,8 @@ export function useCoreConnectorAccounts(
         return await request<GithubRepositories>(
           "GET",
           `/${segment(instance)}/github-repositories`,
+          undefined,
+          60_000,
         );
       } catch (error) {
         throw new Error(requestMessage(error), { cause: error });
