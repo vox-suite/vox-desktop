@@ -1,6 +1,7 @@
 import { MeetingRecordingUpdates } from "@/components/meetings/recording-controls";
 import { DesktopActionOverlay } from "@/components/shell/desktop-action-overlay";
-import { lazy, Suspense, type CSSProperties, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, type CSSProperties, type ReactNode } from "react";
+import { useCoreConnectorAccounts } from "@/components/setup/core-connector-accounts";
 import {
   PageContainer,
   PageHeader,
@@ -28,7 +29,8 @@ const loadMeetings = () => import("@/components/meetings/meetings-page");
 const MeetingsPage = lazy(() =>
   loadMeetings().then((m) => ({ default: m.MeetingsPage })),
 );
-const SetupCanvas = lazy(() => import("@/components/setup/setup-canvas"));
+const loadConnections = () => import("@/components/setup/setup-canvas");
+const SetupCanvas = lazy(loadConnections);
 const loadUsage = () => import("@/components/usage/usage-page");
 const UsagePage = lazy(() =>
   loadUsage().then((m) => ({ default: m.UsagePage })),
@@ -72,6 +74,15 @@ export function HomeShell({
   const activeTab = isShellTabAvailable(requestedTab, showWorkspaceFeatures)
     ? requestedTab
     : "agent";
+  const connectionsVisible = activeTab === "connections";
+  const coreAccounts = useCoreConnectorAccounts(
+    accountId ?? accountLabel,
+    showWorkspaceFeatures,
+    connectionsVisible,
+  );
+  useEffect(() => {
+    if (showWorkspaceFeatures) void loadConnections().catch(() => {});
+  }, [showWorkspaceFeatures]);
   const { mapNode, mapReady, mapError } = useMissionMap({
     callActive: isActive,
     voxSpeaking,
@@ -142,6 +153,7 @@ export function HomeShell({
         <SetupCanvas
           key={accountId ?? accountLabel}
           accountId={accountId ?? accountLabel}
+          coreAccounts={coreAccounts}
         />
       </Suspense>
     );

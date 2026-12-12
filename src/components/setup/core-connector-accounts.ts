@@ -107,7 +107,11 @@ function requestMessage(error: unknown) {
   }
 }
 
-export function useCoreConnectorAccounts(accountId: string) {
+export function useCoreConnectorAccounts(
+  accountId: string,
+  enabled: boolean,
+  visible: boolean,
+) {
   const key = `vox.connector-link.v1:${accountId}`;
   const legacyKey = `vox.spotify-link.v1:${accountId}`;
   const [pending, setPending] = useState<PendingLink | null>(() => {
@@ -251,6 +255,7 @@ export function useCoreConnectorAccounts(accountId: string) {
   const hasLinkedAccount = Boolean(data?.accounts.length);
 
   useEffect(() => {
+    if (!visible) return;
     let active = true;
     let receivedStatus = false;
     const live = platform().live;
@@ -278,28 +283,40 @@ export function useCoreConnectorAccounts(accountId: string) {
       unsubscribe();
       clearBufferedCanvasActivity();
     };
-  }, [reload, accountId]);
+  }, [reload, visible]);
 
   useEffect(() => {
+    if (!enabled) return;
     const requests = revision.current;
     const permissionRequests = topologyRevision;
-    void Promise.resolve().then(reload);
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) void reload();
+    });
+    return () => {
+      active = false;
+      ++requests.request;
+      ++permissionRequests.current;
+      reloadInFlight.current = null;
+    };
+  }, [enabled, reload]);
+
+  useEffect(() => {
+    if (!visible) return;
+    void reload();
     const onFocus = () => void reload();
     const timer = window.setInterval(() => {
       if (!document.hidden && !reloadInFlight.current) void reloadTopology();
     }, 15_000);
     window.addEventListener("focus", onFocus);
     return () => {
-      ++requests.request;
-      ++permissionRequests.current;
-      reloadInFlight.current = null;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [reload, reloadTopology]);
+  }, [reload, reloadTopology, visible]);
 
   useEffect(() => {
-    if (!pending && (!hasLinkedAccount || liveConnected)) return;
+    if (!visible || (!pending && (!hasLinkedAccount || liveConnected))) return;
     let active = true;
     let checking = false;
     const poll = async () => {
@@ -345,6 +362,7 @@ export function useCoreConnectorAccounts(accountId: string) {
       window.removeEventListener("focus", onFocus);
     };
   }, [
+    visible,
     pending,
     hasLinkedAccount,
     hasRunningSync,

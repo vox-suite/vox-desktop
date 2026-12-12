@@ -65,7 +65,7 @@ import { SetupDither } from "./setup-dither";
 import { ModuleIcon, SetupModuleNode, SetupWire } from "./setup-node";
 import {
   askAgent,
-  useCoreConnectorAccounts,
+  type useCoreConnectorAccounts,
   type CoreAccount,
 } from "./core-connector-accounts";
 import { CoreAccountPanel } from "./core-account-panel";
@@ -115,7 +115,12 @@ function connectorStatus(
   return module.available ? "unlinked" : "unavailable";
 }
 
-function SetupWorkbench({ accountId }: { accountId: string }) {
+type SetupProps = {
+  accountId: string;
+  coreAccounts: ReturnType<typeof useCoreConnectorAccounts>;
+};
+
+function SetupWorkbench({ accountId, coreAccounts }: SetupProps) {
   const key = `vox.setup.v1:${accountId}`;
   const [modules, setModules] = useState(() => readCanvasModules(key));
   const [inspector, setInspector] = useState<Inspector>();
@@ -123,7 +128,6 @@ function SetupWorkbench({ accountId }: { accountId: string }) {
   const [query, setQuery] = useState("");
   const search = useRef<HTMLInputElement>(null);
   const addNodeButton = useRef<HTMLButtonElement>(null);
-  const coreAccounts = useCoreConnectorAccounts(accountId);
   const { topology } = coreAccounts;
   const permissions =
     topology.status === "ready" ? topology.snapshot.edges : noPermissions;
@@ -1168,7 +1172,7 @@ function ModuleInputs({
   );
 }
 
-export default function SetupCanvas(props: { accountId: string }) {
+export default function SetupCanvas(props: SetupProps) {
   return (
     <ReactFlowProvider>
       <SetupWorkbench key={props.accountId} {...props} />

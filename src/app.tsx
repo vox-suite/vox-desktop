@@ -143,6 +143,7 @@ export default function App({
       tabIndex={0}
     >
       <HomeShell
+        key={authState.user_id ?? authState.email}
         activeTab={activeTab}
         showWorkspaceFeatures={showWorkspaceFeatures}
         onTabChange={setActiveTab}
