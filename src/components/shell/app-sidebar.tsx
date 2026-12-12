@@ -10,6 +10,9 @@ import {
   Network,
   Sun,
   Settings,
+  Maximize2,
+  Minus,
+  X,
 } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -57,11 +60,22 @@ import {
 } from "./shell-tabs";
 
 const CONTROLS = [
-  { title: "Close", color: "bg-destructive", action: windowControls.close },
-  { title: "Minimize", color: "bg-muted", action: windowControls.minimize },
   {
-    title: "Fullscreen",
-    color: "bg-muted",
+    title: "Close",
+    color: "bg-destructive",
+    icon: X,
+    action: windowControls.close,
+  },
+  {
+    title: "Minimize",
+    color: "bg-gold",
+    icon: Minus,
+    action: windowControls.minimize,
+  },
+  {
+    title: "Toggle fullscreen",
+    color: "bg-mint",
+    icon: Maximize2,
     action: windowControls.toggleFullscreen,
   },
 ] as const;
@@ -183,17 +197,30 @@ export function AppSidebar({
     >
       <SidebarHeader className="gap-2 px-4 pb-3 pt-3 group-data-[collapsible=icon]:px-2">
         <div className="flex items-center justify-between group-data-[collapsible=icon]:justify-center">
-          <div className="flex items-center group-data-[collapsible=icon]:hidden">
-            {CONTROLS.map((c) => (
+          <div
+            role="group"
+            aria-label="Window controls"
+            className="group/window-controls flex items-center group-data-[collapsible=icon]:hidden"
+          >
+            {CONTROLS.map(({ title, color, icon: Icon, action }) => (
               <Button
-                key={c.title}
+                key={title}
                 variant="ghost"
                 size="icon-xs"
-                title={c.title}
-                className="size-4 p-0"
-                onClick={() => void c.action()}
+                title={title}
+                aria-label={title}
+                className="size-6 p-0"
+                onClick={() => void action()}
               >
-                <span className={`size-2.5 rounded-full ${c.color}`} />
+                <span
+                  className={`grid size-3.5 place-items-center rounded-full text-on-accent ${color}`}
+                >
+                  <Icon
+                    aria-hidden="true"
+                    strokeWidth={2.5}
+                    className="size-2.5 opacity-0 group-hover/window-controls:opacity-100 group-focus-visible/button:opacity-100"
+                  />
+                </span>
               </Button>
             ))}
           </div>
