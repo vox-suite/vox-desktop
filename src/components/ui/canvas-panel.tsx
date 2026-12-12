@@ -22,12 +22,14 @@ export function CanvasWorkbench({
   id,
   resizeLabel,
   widthKey,
+  defaultWidth = defaultInspectorWidth,
 }: {
   children: ReactNode;
   panel: ReactNode;
   id: string;
   resizeLabel: string;
   widthKey: string;
+  defaultWidth?: number;
 }) {
   const workbench = useRef<HTMLDivElement>(null);
   const [widthLimit, setWidthLimit] = useState(maxInspectorWidth);
@@ -36,9 +38,9 @@ export function CanvasWorkbench({
       const saved = Number(localStorage.getItem(widthKey));
       return saved >= minInspectorWidth && saved <= maxInspectorWidth
         ? saved
-        : defaultInspectorWidth;
+        : defaultWidth;
     } catch {
-      return defaultInspectorWidth;
+      return defaultWidth;
     }
   });
   const inspectorWidth = Math.min(preferredWidth, widthLimit);

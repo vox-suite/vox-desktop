@@ -36,6 +36,7 @@ import {
   type OnEdgesChange,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { ConnectorActivityPanel } from "./connector-activity-panel";
 import { MeetingAccessEditor } from "./meeting-access-editor";
 import { AgentIdentityEditor } from "./agent-identity-editor";
 import { Button } from "@/components/ui/button";
@@ -548,6 +549,7 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
       <CanvasWorkbench
         id="connection-inspector"
         widthKey={inspectorWidthKey}
+        defaultWidth={400}
         resizeLabel="Resize connection details"
         panel={
           inspecting && (
@@ -1349,6 +1351,7 @@ function ModuleDetails({
       >
         {hasAccounts && <TabsTrigger value="accounts">Accounts</TabsTrigger>}
         <TabsTrigger value="capabilities">Capabilities</TabsTrigger>
+        {hasAccounts && <TabsTrigger value="activity">Activity</TabsTrigger>}
         <TabsTrigger
           value="context"
           className="data-[state=active]:text-violet"
@@ -1363,6 +1366,11 @@ function ModuleDetails({
           className="data-[state=inactive]:hidden"
         >
           <CoreAccountPanel module={module} service={coreAccounts} />
+        </TabsContent>
+      )}
+      {hasAccounts && (
+        <TabsContent value="activity">
+          <ConnectorActivityPanel provider={module.id} />
         </TabsContent>
       )}
       <TabsContent value="capabilities">

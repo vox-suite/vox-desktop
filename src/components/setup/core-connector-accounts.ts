@@ -20,14 +20,53 @@ export type CoreAccount = {
   provider: string;
   account_id: string;
   display_name: string | null;
-  sync_state: "never" | "running" | "succeeded" | "failed";
+  sync_state: "never" | "running" | "paused" | "succeeded" | "failed";
   sync_error: string | null;
   last_attempt_at: string | null;
   last_synced_at: string | null;
-  sync_counts: { fetched: number; changed: number; skipped: number } | null;
+  sync_counts: SyncCounts | null;
   last_record_change_id?: string | null;
   last_record_change_at?: string | null;
 };
+
+export type SyncCounts = { fetched: number; changed: number; skipped: number };
+
+export type ConnectorRun = {
+  id: string;
+  account: string;
+  account_instance_id: string;
+  origin: "manual" | "scheduled" | "import";
+  started_at: string;
+  deadline: string;
+  finished_at: string | null;
+  state: "running" | "paused" | "succeeded" | "failed" | "interrupted";
+  error_code: string | null;
+  counts: SyncCounts | null;
+  steps: {
+    at: string;
+    detail: {
+      stage:
+        "scanning" | "resuming" | "page_saved" | "unit_completed" | "paused";
+      unit: string;
+      page: number;
+      completed: number;
+      total: number;
+      counts: SyncCounts;
+    };
+  }[];
+};
+
+export async function getConnectorRuns(
+  provider: string,
+): Promise<ConnectorRun[]> {
+  const result = await request<{ runs: ConnectorRun[] }>(
+    "GET",
+    `/${segment(provider)}/runs`,
+  );
+  if (!Array.isArray(result?.runs))
+    throw new Error("Invalid connector history response");
+  return result.runs;
+}
 
 export type GithubRepositories = {
   repositories: { id: number; full_name: string; private: boolean }[];
@@ -98,7 +137,7 @@ export function invokeConnectorFunction(
   );
 }
 
-function statusCode(error: unknown) {
+export function statusCode(error: unknown) {
   return /failed: (\d{3})/.exec(errorMessage(error))?.[1];
 }
 

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ActivityImport } from "./activity-import";
 import { GithubRepositories } from "./github-repositories";
+import { connectorSyncFailure } from "./connector-sync-failure";
 import { platform } from "@/platform";
 import type {
   CoreAccount,
@@ -23,20 +24,9 @@ import type { ModuleDefinition } from "./setup-model";
 const syncState: Record<CoreAccount["sync_state"], string> = {
   never: "Never synced",
   running: "Syncing",
+  paused: "Waiting to resume",
   succeeded: "Synced",
   failed: "Sync failed",
-};
-
-const failures: Record<string, string> = {
-  reconnect_required: "Reconnect this account to restore access.",
-  history_gap:
-    "Spotify’s available history did not reach the previous sync. Some older plays may be missing.",
-  rate_limited: "The provider is rate limiting requests. Try again later.",
-  provider_unavailable: "This provider is unavailable on Core.",
-  interrupted:
-    "Core couldn’t finish this sync before the attempt expired. Try syncing again.",
-  sync_failed: "The sync failed. Try again.",
-  invalid_input: "Check the file format or connector setup and try again.",
 };
 
 export function CoreAccountPanel({
@@ -201,10 +191,21 @@ export function CoreAccountPanel({
             </span>
           </div>
           {account.sync_error && (
-            <Alert className="border-destructive/25 bg-destructive/5">
-              <CircleAlert className="size-3.5 text-destructive" aria-hidden />
+            <Alert
+              className={
+                account.sync_state === "paused"
+                  ? undefined
+                  : "border-destructive/25 bg-destructive/5"
+              }
+            >
+              {account.sync_state !== "paused" && (
+                <CircleAlert
+                  className="size-3.5 text-destructive"
+                  aria-hidden
+                />
+              )}
               <AlertDescription className="text-xs leading-relaxed">
-                {failures[account.sync_error] ?? failures.sync_failed}
+                {connectorSyncFailure(account.sync_error)}
               </AlertDescription>
             </Alert>
           )}
