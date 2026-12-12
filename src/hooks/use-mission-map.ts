@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { resolveDeviceLocation } from "@/lib/location";
 import { applySceneTheme, createSceneLayer } from "@/lib/map-scene";
+import { highlightOpacity, HIGHLIGHT_LAYER } from "@/lib/map-highlight";
 import { subscribeMapScene } from "@/lib/scene-source";
 import { ensure3dBuildings, ensureMissionControlLook } from "@/lib/map-style";
 import { maplibregl, workerReady } from "@/lib/maplibre";
@@ -118,19 +119,13 @@ export function useMissionMap(reaction: {
       const el = document.createElement("div");
       el.className = "vox-hud-marker";
       el.style.visibility = "hidden";
-      el.innerHTML = `
-      <button class="vox-hud-marker__target" aria-label="Your location details" type="button">
-        <span class="vox-hud-marker__pin"></span><span class="vox-hud-marker__label"></span>
-      </button>
-      <div class="vox-hud-marker__stem"></div>
-      <section class="vox-location-card" aria-label="Your location">
-        <span class="vox-location-card__eyebrow"><i></i>YOUR LOCATION</span>
-        <strong class="vox-location-card__title">Locating…</strong>
-        <p class="vox-location-card__source"></p>
-        <dl><div><dt>Public IP</dt><dd class="vox-location-card__ip"></dd></div>
-        <div><dt>Coordinates</dt><dd class="vox-location-card__coords"></dd></div></dl>
-      </section>
-    `;
+      const pin = document.createElement("span");
+      pin.className = "vox-hud-marker__pin";
+      const stem = document.createElement("span");
+      stem.className = "vox-hud-marker__stem";
+      const label = document.createElement("span");
+      label.className = "vox-hud-marker__label";
+      el.append(pin, stem, label);
       const marker = new maplibregl.Marker({
         element: el,
         anchor: "bottom",
@@ -219,6 +214,7 @@ export function useMissionMap(reaction: {
         stopOrbit();
         orbitLastTs.current = performance.now();
         let orbitSpeed = 0;
+        let lastOpacity: number | undefined;
         const frame = (now: number) => {
           const last = orbitLastTs.current || now;
           const dt = Math.min(0.05, (now - last) / 1000);
@@ -226,12 +222,16 @@ export function useMissionMap(reaction: {
           const { callActive, voxSpeaking } = reactionRef.current;
           el.classList.toggle("vox-hud-marker--active", callActive);
           el.classList.toggle("vox-hud-marker--speaking", voxSpeaking);
-          if (map.getLayer("vox-highlight-layer")) {
+          const opacity =
+            highlightOpacity() *
+            (voxSpeaking ? 0.85 + 0.15 * Math.sin(now / 220) : 1);
+          if (opacity !== lastOpacity && map.getLayer(HIGHLIGHT_LAYER)) {
             map.setPaintProperty(
-              "vox-highlight-layer",
+              HIGHLIGHT_LAYER,
               "fill-extrusion-opacity",
-              voxSpeaking ? 0.85 + 0.15 * Math.sin(now / 220) : 1,
+              opacity,
             );
+            lastOpacity = opacity;
           }
           const running =
             now >= orbitPausedUntil.current &&
@@ -284,37 +284,11 @@ export function useMissionMap(reaction: {
         sceneLayerRef.current?.setHome([lng, lat]);
       };
 
-      el.addEventListener("mouseenter", () => pauseOrbit(3_600_000));
-      el.addEventListener("mouseleave", () => pauseOrbit(2200));
-      el.addEventListener("focusin", () => pauseOrbit(3_600_000));
-      el.addEventListener("focusout", () => pauseOrbit(2200));
       const runLocate = async () => {
         const loc = await resolveDeviceLocation();
-        if (disposed || !container.isConnected) return;
-        const write = (selector: string, value: string) => {
-          const node = el.querySelector(selector);
-          if (node) node.textContent = value;
-        };
-        if (loc.source === "default") {
-          el.style.visibility = "hidden";
+        if (disposed || !container.isConnected || loc.source === "default")
           return;
-        }
-        const ip = loc.ip?.trim();
-        write(".vox-hud-marker__label", loc.city || "Your location");
-        write(".vox-location-card__title", loc.city || "Your location");
-        write(
-          ".vox-location-card__source",
-          loc.source === "gps"
-            ? "Device location"
-            : "Approximate · based on network",
-        );
-        write(".vox-location-card__ip", ip || "");
-        const ipRow = el.querySelector(".vox-location-card__ip")?.parentElement;
-        if (ipRow) ipRow.style.display = ip ? "" : "none";
-        write(
-          ".vox-location-card__coords",
-          `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`,
-        );
+        label.textContent = loc.city || "Your location";
         applyPosition(loc.lng, loc.lat);
       };
 

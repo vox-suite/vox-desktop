@@ -1,4 +1,4 @@
-import { HIGHLIGHT_LAYER, setHighlights } from "@/lib/map-highlight";
+import { highlightColor, HIGHLIGHT_LAYER, setHighlights } from "@/lib/map-highlight";
 import { extrusionBeforeId } from "@/lib/map-style";
 import type { maplibregl } from "@/lib/maplibre";
 import { readToken, type VoxColor } from "@/lib/theme";
@@ -103,6 +103,16 @@ function isActive(scene: MapScene) {
   );
 }
 
+function arcPaint() {
+  const light = document.documentElement.dataset.theme === "light";
+  return {
+    "line-color": light ? readToken("coral") : "#cbd5e1",
+    "line-width": light ? 2.5 : 2,
+    "line-opacity": 0.9,
+    "line-dasharray": light ? [1, 0] : [2, 2],
+  };
+}
+
 function ensureLayers(map: maplibregl.Map) {
   if (map.getSource(PIN_SOURCE)) return;
   for (const id of [PIN_SOURCE, ARC_SOURCE, COLUMN_SOURCE]) {
@@ -127,7 +137,7 @@ function ensureLayers(map: maplibregl.Map) {
     type: "line",
     source: ARC_SOURCE,
     layout: { "line-cap": "round" },
-    paint: { "line-color": readToken("coral"), "line-width": 2.5, "line-opacity": 0.9 },
+    paint: arcPaint(),
   });
   map.addLayer({
     id: "vox-scene-pin-halo",
@@ -191,14 +201,17 @@ function pinColor(): maplibregl.ExpressionSpecification {
 export function applySceneTheme(map: maplibregl.Map) {
   if (!map.getLayer("vox-scene-pin-dot")) return;
   map.setPaintProperty("vox-scene-columns", "fill-extrusion-color", readToken("coral"));
-  map.setPaintProperty("vox-scene-arcs", "line-color", readToken("coral"));
+  const arc = arcPaint();
+  map.setPaintProperty("vox-scene-arcs", "line-color", arc["line-color"]);
+  map.setPaintProperty("vox-scene-arcs", "line-width", arc["line-width"]);
+  map.setPaintProperty("vox-scene-arcs", "line-dasharray", arc["line-dasharray"]);
   map.setPaintProperty("vox-scene-pin-halo", "circle-color", pinColor());
   map.setPaintProperty("vox-scene-pin-dot", "circle-color", pinColor());
   map.setPaintProperty("vox-scene-pin-dot", "circle-stroke-color", readToken("ink"));
   map.setPaintProperty("vox-scene-pin-label", "text-color", readToken("text"));
   map.setPaintProperty("vox-scene-pin-label", "text-halo-color", readToken("background"));
   if (map.getLayer(HIGHLIGHT_LAYER))
-    map.setPaintProperty(HIGHLIGHT_LAYER, "fill-extrusion-color", readToken("danger"));
+    map.setPaintProperty(HIGHLIGHT_LAYER, "fill-extrusion-color", highlightColor());
 }
 
 export function createSceneLayer(

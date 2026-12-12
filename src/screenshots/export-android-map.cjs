@@ -26,7 +26,7 @@ const out = path.resolve(__dirname, "../../../vox-web/public/shots/android-home-
     const canvases = [...document.querySelectorAll("canvas")]
       .map((c, i) => ({ i, r: c.getBoundingClientRect() }))
       .sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height);
-    const pin = document.querySelector(".vox-hud-marker__target").getBoundingClientRect();
+    const pin = document.querySelector(".vox-hud-marker__pin").getBoundingClientRect();
     const big = canvases[0];
     return {
       index: big.i,

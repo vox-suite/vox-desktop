@@ -169,7 +169,9 @@ export function HomeShell({
                 : "vox-content-frame"
           }
         >
-          <div className="pointer-events-auto absolute inset-0">
+          <div
+            className={`pointer-events-auto absolute inset-0 ${activeTab === "agent" ? "vox-map-frame" : ""}`}
+          >
             <div ref={mapNode} className="vox-map-host size-full" />
           </div>
           {showWorkspaceFeatures && activeTab === "agent" && <ActivityLogs />}

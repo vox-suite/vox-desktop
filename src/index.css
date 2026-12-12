@@ -125,15 +125,26 @@ a,
   opacity: 1 !important;
 }
 
-/* Full-bleed film grain over the map (sign-in uses a corner-masked grain).
-   soft-light barely shows on the map's near-black base, so this blends with
-   screen instead — that's what makes the speckle visible on dark pixels. */
+.vox-map-frame {
+  isolation: isolate;
+  border-radius: inherit;
+}
 
-/* Cinematic edge darkening so the 3D map reads like mission-control footage
-   instead of a flat map view. */
-
-/* Tilt-shift style lens blur: the mask keeps the center crisp and only
-   blurs the corners/edges, so the map reads like a miniature/HUD shot. */
+.vox-map-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    radial-gradient(ellipse 58% 23% at 1% 0%, color-mix(in srgb, var(--vox-orb-mint) 13%, transparent), transparent),
+    radial-gradient(ellipse 50% 25% at 100% 100%, color-mix(in srgb, var(--vox-orb-blue) 17%, transparent), transparent);
+  box-shadow:
+    inset 0 1px color-mix(in srgb, var(--vox-orb-glint) 30%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--vox-orb-blue) 14%, transparent),
+    inset 0 0 15px color-mix(in srgb, var(--vox-orb-blue) 9%, transparent);
+}
 
 .maplibregl-ctrl-group {
   background: color-mix(in srgb, var(--vox-panel) 82%, transparent) !important;
@@ -165,23 +176,25 @@ a,
 }
 
 .vox-hud-marker {
+  position: absolute;
   display: flex;
   flex-direction: column;
   align-items: center;
-  pointer-events: auto;
-  position: relative;
+  pointer-events: none;
 }
 
 .vox-hud-marker__pin {
   width: 10px;
   height: 10px;
-  background: var(--vox-ink);
-  border: 1px solid var(--vox-background);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--vox-ink) 35%, transparent);
+  background: linear-gradient(145deg, #dcbbf5, #b8ddff 70%);
+  border: 1px solid #d7edff;
+  border-radius: 2px;
+  outline: 1px solid #4d819f;
+  box-shadow: 0 0 6px color-mix(in srgb, var(--vox-orb-glint) 55%, transparent);
 }
 
 .vox-hud-marker--active .vox-hud-marker__pin {
-  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--vox-coral) 55%, transparent);
+  box-shadow: 0 0 10px 2px color-mix(in srgb, var(--vox-orb-mint) 55%, transparent);
 }
 
 .vox-hud-marker--speaking .vox-hud-marker__pin {
@@ -190,32 +203,59 @@ a,
 
 @keyframes vox-pin-pulse {
   from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--vox-coral) 70%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--vox-orb-mint) 70%, transparent);
   }
   to {
-    box-shadow: 0 0 0 26px color-mix(in srgb, var(--vox-coral) 0%, transparent);
+    box-shadow: 0 0 0 26px transparent;
   }
 }
 
 .vox-hud-marker__stem {
   width: 1px;
-  height: 28px;
-  background: color-mix(in srgb, var(--vox-ink) 85%, transparent);
+  height: 26px;
+  background: var(--vox-ink);
 }
 
 .vox-hud-marker__label {
-  max-width: 160px;
-  padding: 3px 8px;
-  border: 1px solid color-mix(in srgb, var(--vox-ink) 35%, transparent);
-  background: var(--vox-background);
+  position: absolute;
+  inset-inline-start: calc(100% + 9px);
+  inset-block-start: 5px;
+  transform: translateY(-50%);
+  inline-size: max-content;
+  max-inline-size: 180px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--vox-orb-blue) 24%, var(--vox-border-strong));
+  border-radius: 6px;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--vox-orb-mint) 9%, transparent), color-mix(in srgb, var(--vox-orb-blue) 12%, transparent)),
+    color-mix(in srgb, var(--vox-panel) 76%, transparent);
+  backdrop-filter: blur(10px) saturate(145%);
+  box-shadow:
+    inset 0 1px color-mix(in srgb, var(--vox-ink) 11%, transparent),
+    0 4px 12px color-mix(in srgb, var(--vox-shade) 28%, transparent);
   color: var(--vox-text);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 500 11px/1.35 var(--font-sans);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+[data-theme="dark"] .vox-hud-marker__pin {
+  background:
+    radial-gradient(circle at 66% 32%, #d8b4fe, transparent 62%),
+    linear-gradient(145deg, #8be9fd, #7dd3fc 52%, #c084fc);
+  border-color: #7dd3fc;
+  outline-color: rgb(125 211 252 / 42%);
+}
+
+[data-theme="dark"] .vox-hud-marker__stem {
+  background: #e2e8f0;
+}
+
+[data-theme="dark"] .vox-hud-marker__label {
+  color: #f1f5f9;
+  border-color: rgb(148 163 184 / 25%);
+  background: rgb(24 27 34 / 88%);
 }
 
 .sidebar-resizing > [data-slot="sidebar"],
@@ -226,128 +266,6 @@ a,
 .sidebar-resizing {
   cursor: col-resize;
   user-select: none;
-}
-
-.vox-hud-marker__target {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  position: relative;
-  padding: 0;
-  border: 0;
-  background: none;
-  cursor: pointer;
-  color: var(--vox-text);
-}
-.vox-hud-marker__target .vox-hud-marker__label {
-  position: absolute;
-  left: 18px;
-  text-transform: none;
-  border-color: color-mix(in srgb, var(--vox-ink) 14.5%, transparent);
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--vox-panel) 91%, transparent);
-  letter-spacing: 0;
-}
-.vox-location-card {
-  display: none;
-  position: absolute;
-  bottom: calc(100% + 14px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: 272px;
-  padding: 16px;
-  border: 1px solid var(--vox-border);
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--vox-panel) 90.2%, transparent);
-  color: var(--vox-text);
-  box-shadow: 0 16px 64px color-mix(in srgb, var(--vox-shade) 60%, transparent);
-  backdrop-filter: blur(30px);
-  font-family: var(--font-sans);
-}
-.vox-location-card::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 100%;
-  width: 10px;
-  height: 10px;
-  margin-top: -5px;
-  transform: translateX(-50%) rotate(45deg);
-  border: solid var(--vox-border);
-  border-width: 0 1px 1px 0;
-  background: var(--vox-panel);
-}
-.vox-location-card::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 100%;
-  height: 18px;
-}
-.vox-hud-marker:hover .vox-location-card,
-.vox-hud-marker:focus-within .vox-location-card {
-  display: block;
-}
-.vox-location-card__eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  color: var(--vox-text-muted);
-}
-.vox-location-card__eyebrow i {
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  background: var(--vox-mint);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--vox-mint) 60%, transparent);
-  animation: vox-live-dot 2s ease-out infinite;
-}
-@keyframes vox-live-dot {
-  to {
-    box-shadow: 0 0 0 7px color-mix(in srgb, var(--vox-mint) 0%, transparent);
-  }
-}
-.vox-location-card__title {
-  display: block;
-  margin-top: 12px;
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.1;
-}
-.vox-location-card__source {
-  margin: 6px 0 0;
-  font-size: 11px;
-  color: var(--vox-text-muted);
-}
-.vox-location-card dl {
-  display: grid;
-  gap: 6px;
-  margin: 14px 0 0;
-}
-.vox-location-card dl div {
-  padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--vox-ink) 5.1%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--vox-ink) 3.9%, transparent);
-}
-.vox-location-card dt {
-  font-size: 9px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--vox-text-muted);
-}
-.vox-location-card dd {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 1.45;
-  margin: 4px 0 0;
-  overflow-wrap: anywhere;
 }
 
 /* Keep the themed host visible while the WebGL style is still initializing. */

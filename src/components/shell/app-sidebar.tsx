@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { VoxLogo } from "@/components/vox-logo";
 import {
   House,
   NotebookPen,
@@ -58,23 +59,24 @@ import {
   isShellTabAvailable,
   type ShellTab,
 } from "./shell-tabs";
+import "./app-sidebar.css";
 
 const CONTROLS = [
   {
     title: "Close",
-    color: "bg-destructive",
+    color: "bg-[#ff6159]",
     icon: X,
     action: windowControls.close,
   },
   {
     title: "Minimize",
-    color: "bg-gold",
+    color: "bg-[#ffbd2e]",
     icon: Minus,
     action: windowControls.minimize,
   },
   {
     title: "Toggle fullscreen",
-    color: "bg-mint",
+    color: "bg-[#28c841]",
     icon: Maximize2,
     action: windowControls.toggleFullscreen,
   },
@@ -193,14 +195,14 @@ export function AppSidebar({
       onMouseLeave={() => {
         dragOrigin.current = null;
       }}
-      className="z-30 p-0 group-data-[side=left]:border-r-0 [&_[data-sidebar=sidebar]]:relative [&_[data-sidebar=sidebar]]:isolate [&_[data-sidebar=sidebar]]:rounded-none [&_[data-sidebar=sidebar]]:bg-sidebar/90 [&_[data-sidebar=sidebar]]:backdrop-blur-[30px]"
+      className="vox-sidebar z-30 p-0 group-data-[side=left]:border-r-0 [&_[data-sidebar=sidebar]]:relative [&_[data-sidebar=sidebar]]:isolate [&_[data-sidebar=sidebar]]:rounded-none [&_[data-sidebar=sidebar]]:bg-sidebar/90 [&_[data-sidebar=sidebar]]:backdrop-blur-[30px]"
     >
-      <SidebarHeader className="gap-2 px-4 pb-3 pt-3 group-data-[collapsible=icon]:px-2">
-        <div className="flex items-center justify-between group-data-[collapsible=icon]:justify-center">
+      <SidebarHeader className="vox-sidebar-header gap-3 px-2 pb-2 pt-1">
+        <div className="flex h-6 items-center justify-between group-data-[collapsible=icon]:justify-center">
           <div
             role="group"
             aria-label="Window controls"
-            className="group/window-controls flex items-center group-data-[collapsible=icon]:hidden"
+            className="group/window-controls flex items-center gap-1 group-data-[collapsible=icon]:hidden"
           >
             {CONTROLS.map(({ title, color, icon: Icon, action }) => (
               <Button
@@ -209,7 +211,7 @@ export function AppSidebar({
                 size="icon-xs"
                 title={title}
                 aria-label={title}
-                className="size-6 p-0"
+                className="size-5 rounded-full p-0 hover:bg-ink/10"
                 onClick={() => void action()}
               >
                 <span
@@ -226,22 +228,33 @@ export function AppSidebar({
           </div>
           <SidebarTrigger
             title="Toggle sidebar (⌘B)"
-            className="size-6 rounded-full text-muted-foreground hover:bg-transparent hover:text-foreground"
+            className="size-6 rounded-md text-muted-foreground hover:bg-ink/5 hover:text-foreground"
           />
         </div>
-        <div className="flex min-w-0 items-center justify-between gap-2 px-1 py-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-          <span className="truncate font-heading text-sm font-normal text-muted-foreground group-data-[collapsible=icon]:hidden">
-            Vox · {__APP_VERSION__}
-          </span>
+        <div className="flex min-w-0 items-center px-1 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+          <div className="flex h-10 min-w-0 items-center gap-2">
+            <span aria-hidden="true" className="flex shrink-0">
+              <VoxLogo
+                size={36}
+                className="group-data-[collapsible=icon]:size-7!"
+              />
+            </span>
+            <span className="truncate text-xl leading-none font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
+              Vox
+            </span>
+            <span className="shrink-0 rounded-full border border-ink/10 bg-ink/5 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground group-data-[collapsible=icon]:hidden">
+              v{__APP_VERSION__}
+            </span>
+          </div>
         </div>
       </SidebarHeader>
 
-      <div className="mx-4 border-t border-ink/5 group-data-[collapsible=icon]:mx-2" />
+      <div className="mx-2 border-t border-ink/8" />
 
       <SidebarContent>
         <SidebarGroup className="ps-3 pe-(--vox-content-gutter) pt-2 group-data-[collapsible=icon]:ps-2">
           {showWorkspaceFeatures && (
-            <SidebarGroupLabel className="mb-1 h-5 text-[10px] font-normal uppercase tracking-widest text-muted-foreground/60">
+            <SidebarGroupLabel className="mb-1 h-5 px-0 text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
               Workspace
             </SidebarGroupLabel>
           )}
@@ -259,10 +272,12 @@ export function AppSidebar({
                       onTabChange(item.id);
                       if (isMobile) setOpenMobile(false);
                     }}
-                    className="h-8 rounded-lg px-3 text-[13px] text-muted-foreground data-[active=true]:bg-ink/[0.08] data-[active=true]:text-foreground data-[active=true]:hover:text-foreground [&>svg]:size-4"
+                    className="vox-sidebar-tab h-8 rounded-lg px-3 text-[13px] text-muted-foreground group-data-[collapsible=icon]:after:hidden"
                   >
                     <item.icon />
-                    <span>{item.label}</span>
+                    <span className="group-data-[collapsible=icon]:sr-only">
+                      {item.label}
+                    </span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}

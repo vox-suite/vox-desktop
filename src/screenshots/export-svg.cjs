@@ -71,7 +71,6 @@ async function prepare(page, screen) {
         ?.textContent?.includes("Computer History Museum"),
     );
     await page.waitForTimeout(5000);
-    await page.locator(".vox-hud-marker__target").hover();
     await page.waitForTimeout(1000);
   }
   await page.mouse.move(1850, 1050);

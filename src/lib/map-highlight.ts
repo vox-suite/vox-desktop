@@ -4,6 +4,13 @@ import { readToken } from "@/lib/theme";
 
 export const HIGHLIGHT_SOURCE = "vox-highlight-source";
 export const HIGHLIGHT_LAYER = "vox-highlight-layer";
+export function highlightColor() {
+  return document.documentElement.dataset.theme === "light" ? readToken("sky") : "#60a5fa";
+}
+
+export function highlightOpacity() {
+  return document.documentElement.dataset.theme === "light" ? 1 : 0.75;
+}
 
 function ensureHighlightLayer(map: maplibregl.Map) {
   if (!map.getSource(HIGHLIGHT_SOURCE)) {
@@ -20,7 +27,7 @@ function ensureHighlightLayer(map: maplibregl.Map) {
       source: HIGHLIGHT_SOURCE,
       type: "fill-extrusion",
       paint: {
-        "fill-extrusion-color": readToken("danger"),
+        "fill-extrusion-color": highlightColor(),
         "fill-extrusion-height": [
           "interpolate",
           ["linear"],
@@ -36,7 +43,7 @@ function ensureHighlightLayer(map: maplibregl.Map) {
           ["get", "min_height"],
           0,
         ],
-        "fill-extrusion-opacity": 1,
+        "fill-extrusion-opacity": highlightOpacity(),
         "fill-extrusion-vertical-gradient": false,
       },
     },
@@ -94,8 +101,7 @@ function footprintAt(
     }
   }
   if (!building || !buildingRing) return null;
-  // Same footprint + height as the grey extrusion z-fights and grey often
-  // wins, so grow the red copy ~3% and lift it 1m to fully cover it.
+  // Overlapping extrusions z-fight, so grow the highlight ~3% and lift it 1m.
   const props = building.properties ?? {};
   const h = Number(props.render_height ?? props.height ?? 12) + 1;
   const cx = buildingRing.reduce((a, [x]) => a + x, 0) / buildingRing.length;

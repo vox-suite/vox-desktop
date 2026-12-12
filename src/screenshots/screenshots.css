@@ -3,13 +3,6 @@ body {
   width: 100vw;
   height: 100vh;
 }
-body[data-screen="home"] .vox-location-card__eyebrow {
-  font-size: 0;
-}
-body[data-screen="home"] .vox-location-card__eyebrow::after {
-  content: "PUBLIC LANDMARK";
-  font-size: 10px;
-}
 .capture-amount {
   margin-left: auto;
   margin-right: 40px;
@@ -25,5 +18,5 @@ body[data-screen="home"] .vox-location-card__eyebrow::after {
   margin-bottom: 12px;
 }
 body[data-screen="home"] .vox-hud-marker__label {
-  max-width: 320px;
+  max-inline-size: 320px;
 }

@@ -115,6 +115,30 @@
     color-mix(in srgb, var(--vox-shade) 22%, transparent);
 }
 
+/* The Desktop map carries the same mint and blue tones as the Vox orb. */
+:root,
+[data-theme="dark"] {
+  --vox-orb-mint: #a1ded5;
+  --vox-orb-blue: #86aaff;
+  --vox-orb-glint: #b8ddff;
+  --vox-map: #0b0d11;
+  --vox-map-water: #0f1726;
+  --vox-map-land: #0b0d11;
+  --vox-map-road: #191d24;
+  --vox-map-building: #1e222b;
+}
+
+[data-theme="light"] {
+  --vox-orb-mint: var(--vox-teal);
+  --vox-orb-blue: var(--vox-sky);
+  --vox-orb-glint: var(--vox-sky);
+  --vox-map: #dce7ef;
+  --vox-map-water: #8cb9dd;
+  --vox-map-land: #c7ded6;
+  --vox-map-road: #65829a;
+  --vox-map-building: #f2f7fc;
+}
+
 /* shadcn variables, driven by the Vox tokens so every component follows the theme */
 :root {
   --radius: 0.625rem;
