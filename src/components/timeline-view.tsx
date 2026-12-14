@@ -30,7 +30,9 @@ import { TimelineHeader, type ViewMode } from "./spans";
 
 const loadMoreTimelineDay = (day: string) => loadMoreDay("", day);
 
-export function TimelineView() {
+export function TimelineView({
+  onOpenMeeting,
+}: { onOpenMeeting?: (id: string) => void } = {}) {
   const voiceFilter = useDesktopContext().timeline;
   const [refresh, setRefresh] = useState(0);
   const [mode, setMode] = useState<ViewMode>("week");
@@ -199,6 +201,7 @@ export function TimelineView() {
               types={types}
               onClose={closePanel}
               onChanged={changed}
+              onOpenMeeting={onOpenMeeting}
             />
           )
         }

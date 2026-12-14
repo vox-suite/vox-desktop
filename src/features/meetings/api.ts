@@ -11,7 +11,7 @@ function port(): MeetingsPort {
   return service;
 }
 const local: MeetingsPort = {
-  list: async (o, l) => port().list(o, l),
+  list: async (o, l, search) => port().list(o, l, search),
   pending: async () => (await port().pending?.()) ?? [],
   get: async (id) => port().get(id),
   exportText: async (id) => port().exportText(id),

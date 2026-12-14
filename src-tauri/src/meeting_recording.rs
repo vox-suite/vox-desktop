@@ -2,6 +2,7 @@
 use crate::auth::AuthManager;
 use serde::Serialize;
 use std::{
+    cell::RefCell,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -22,6 +23,9 @@ pub struct Status {
     pub error: Option<String>,
     pub mic_frames: u64,
     pub system_frames: u64,
+    pub mic_signal: Option<bool>,
+    pub system_signal: Option<bool>,
+    pub cloud_transcription: bool,
 }
 struct Job {
     owner: String,
@@ -106,6 +110,11 @@ pub async fn meeting_recording_status(
             if let Ok(meeting) = store.get(id) {
                 status.mic_frames = meeting.mic_frames;
                 status.system_frames = meeting.system_frames;
+                if status.phase == "recording" {
+                    let path = store.recording_path(id);
+                    status.mic_signal = library::recent_signal(&path.join("mic.wav"));
+                    status.system_signal = library::recent_signal(&path.join("system.wav"));
+                }
             }
         }
     }
@@ -116,8 +125,15 @@ pub async fn meeting_recording_start(
     app: AppHandle,
     auth: State<'_, AuthManager>,
     title: String,
+    cloud_transcription: Option<bool>,
 ) -> Result<Meeting, String> {
-    start_recording(&app, owner(&auth)?, &title, false)
+    start_recording(
+        &app,
+        owner(&auth)?,
+        &title,
+        false,
+        cloud_transcription.unwrap_or(false),
+    )
 }
 
 pub(crate) fn start_recording(
@@ -125,6 +141,7 @@ pub(crate) fn start_recording(
     owner: String,
     title: &str,
     automatic: bool,
+    cloud_transcription: bool,
 ) -> Result<Meeting, String> {
     if owner != self::owner(&app.state::<AuthManager>())? {
         return Err("Account changed".into());
@@ -149,7 +166,7 @@ pub(crate) fn start_recording(
     let id = Uuid::new_v4();
     let started = now_ms().map_err(|e| e.to_string())?;
     let meeting = store
-        .create_with_transcription(id, title, started, automatic)
+        .create_with_capture_mode(id, title, started, automatic, cloud_transcription)
         .map_err(|e| e.to_string())?;
     let stop = Arc::new(AtomicBool::new(false));
     *job = Some(Job {
@@ -160,6 +177,7 @@ pub(crate) fn start_recording(
             id: Some(id),
             phase: "recording".into(),
             started_ms: started,
+            cloud_transcription,
             ..Default::default()
         },
     });
@@ -238,12 +256,10 @@ pub(crate) fn start_recording(
     Ok(meeting)
 }
 impl RecordingState {
-    pub(crate) fn failed_transcription(&self, owner: &str) -> Option<Uuid> {
+    pub(crate) fn status_for_owner(&self, owner: &str) -> Option<Status> {
         let job = self.0.lock().ok()?;
-        let job = job.as_ref()?;
-        (job.owner == owner && job.status.phase == "failed")
-            .then_some(job.status.id)
-            .flatten()
+        let job = job.as_ref().filter(|job| job.owner == owner)?;
+        Some(job.status.clone())
     }
 
     pub(crate) fn stop_automatic_recording(&self, owner: &str) {
@@ -392,12 +408,13 @@ pub async fn meeting_transcribe(
     id: Uuid,
 ) -> Result<(), String> {
     let owner = owner(&auth)?;
-    start_transcription(app, owner, id).await
+    start_transcription(app, owner, id, true).await
 }
 pub(crate) async fn start_transcription(
     app: AppHandle,
     owner: String,
     id: Uuid,
+    retry_provider: bool,
 ) -> Result<(), String> {
     let auth = app.state::<AuthManager>();
     let account = Uuid::parse_str(&owner).map_err(|e| e.to_string())?;
@@ -440,6 +457,7 @@ pub(crate) async fn start_transcription(
                 id: Some(id),
                 phase: "transcribing".into(),
                 started_ms: now_ms().map_err(|e| e.to_string())?,
+                cloud_transcription: c.is_none(),
                 ..Default::default()
             },
         });
@@ -451,8 +469,8 @@ pub(crate) async fn start_transcription(
         let worker_owner = owner.clone();
         let runtime = tokio::runtime::Handle::current();
         let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<Vec<String>> {
-            let mut tickets = Vec::new();
-            vox_meeting_recorder::processing::transcribe_meeting(
+            let tickets = RefCell::new(Vec::new());
+            vox_meeting_recorder::processing::transcribe_meeting_with_translation(
                 &root,
                 account,
                 id,
@@ -465,8 +483,9 @@ pub(crate) async fn start_transcription(
                                 &worker_owner,
                                 audio,
                                 &worker_stop,
+                                retry_provider,
                             ))?;
-                        tickets.push(ticket);
+                        tickets.borrow_mut().push((source, ticket));
                         return Ok(segments);
                     };
                     let name = source.as_str();
@@ -500,8 +519,20 @@ pub(crate) async fn start_transcription(
                         })
                         .collect())
                 },
+                || {
+                    let tickets = tickets.borrow();
+                    if tickets.is_empty() {
+                        return None;
+                    }
+                    runtime.block_on(crate::meeting_transcription::translate(
+                        &worker_app,
+                        &worker_owner,
+                        &tickets,
+                        &worker_stop,
+                    ))
+                },
             )?;
-            Ok(tickets)
+            Ok(tickets.into_inner().into_iter().map(|(_, ticket)| ticket).collect())
         });
         tokio::pin!(task);
         let result = loop {

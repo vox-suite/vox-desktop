@@ -13,7 +13,7 @@ use std::{
 };
 use tauri::{AppHandle, Manager};
 use tokio::io::AsyncReadExt;
-use vox_meeting_store::Segment;
+use vox_meeting_store::{Segment, Source};
 
 const TRANSCRIPTIONS: &str = "/v1/connector-accounts/meetings/transcriptions";
 
@@ -100,12 +100,37 @@ async fn remember(path: &Path, ticket: &str) -> Result<()> {
     Ok(())
 }
 
-async fn infer_inner(app: &AppHandle, owner: &str, audio: &Path) -> Result<(Vec<Segment>, String)> {
+const PROVIDER_FAILED: &str = "provider_failed";
+
+pub(crate) fn provider_failed(path: &Path) -> bool {
+    [
+        "mic.assemblyai-ticket",
+        "mic-clean.assemblyai-ticket",
+        "system.assemblyai-ticket",
+    ]
+    .iter()
+    .any(|name| {
+        std::fs::read_to_string(path.join(name)).is_ok_and(|state| state == PROVIDER_FAILED)
+    })
+}
+
+async fn infer_inner(
+    app: &AppHandle,
+    owner: &str,
+    audio: &Path,
+    retry_provider: bool,
+) -> Result<(Vec<Segment>, String)> {
     let auth = app.state::<AuthManager>();
     let receipt = audio.with_extension("assemblyai-ticket");
     let ticket = match tokio::fs::read_to_string(&receipt).await {
-        Ok(ticket) if ticket == "provider_failed" => {
-            bail!("AssemblyAI could not transcribe the track; Vox kept the original audio");
+        Ok(ticket) if ticket == PROVIDER_FAILED => {
+            ensure!(
+                retry_provider,
+                "AssemblyAI could not transcribe the track; Vox kept the original audio"
+            );
+            let ticket = upload(&auth, owner, audio).await?;
+            remember(&receipt, &ticket).await?;
+            ticket
         }
         Ok(ticket) => ticket,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -143,7 +168,7 @@ async fn infer_inner(app: &AppHandle, owner: &str, audio: &Path) -> Result<(Vec<
             }
             Progress::Failed => {
                 if remove(app, owner, &ticket).await {
-                    remember(&receipt, "provider_failed").await?;
+                    remember(&receipt, PROVIDER_FAILED).await?;
                 }
                 bail!("AssemblyAI could not transcribe the track; Vox kept the original audio");
             }
@@ -156,8 +181,58 @@ pub(crate) async fn infer(
     owner: &str,
     audio: &Path,
     stop: &AtomicBool,
+    retry_provider: bool,
 ) -> Result<(Vec<Segment>, String)> {
-    cancelable(stop, infer_inner(app, owner, audio)).await?
+    cancelable(stop, infer_inner(app, owner, audio, retry_provider)).await?
+}
+
+pub(crate) async fn translate(
+    app: &AppHandle,
+    owner: &str,
+    tickets: &[(Source, String)],
+    stop: &AtomicBool,
+) -> Option<Vec<(Source, Vec<Segment>)>> {
+    #[derive(Deserialize)]
+    struct Translation {
+        tracks: Option<Vec<Vec<Segment>>>,
+    }
+    let auth = app.state::<AuthManager>();
+    let token = auth.connector_access_token_for(Some(owner)).await.ok()?;
+    let receipts: Vec<_> = tickets.iter().map(|(_, ticket)| ticket).collect();
+    let value = cancelable(
+        stop,
+        crate::sync_client::connector_request_with_token(
+            &auth,
+            &token,
+            reqwest::Method::POST,
+            &format!("{TRANSCRIPTIONS}/translate"),
+            &[],
+            Some(serde_json::json!({ "tickets": receipts })),
+            Duration::from_secs(135),
+        ),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    if auth
+        .current_session()
+        .as_ref()
+        .map(|session| session.user_id.as_str())
+        != Some(owner)
+    {
+        return None;
+    }
+    let tracks = serde_json::from_value::<Translation>(value).ok()?.tracks?;
+    if tracks.len() != tickets.len() {
+        return None;
+    }
+    Some(
+        tickets
+            .iter()
+            .zip(tracks)
+            .map(|((source, _), segments)| (*source, segments))
+            .collect(),
+    )
 }
 
 pub(crate) async fn remove(app: &AppHandle, owner: &str, ticket: &str) -> bool {

@@ -36,6 +36,7 @@ import {
   GitCommitHorizontal,
   GitPullRequest,
   HeartPulse,
+  History,
   Hourglass,
   Inbox,
   Joystick,
@@ -51,6 +52,7 @@ import {
   Timer,
   TimerReset,
   Trophy,
+  Upload,
   Video,
   type LucideIcon,
 } from "lucide-react";
@@ -115,6 +117,7 @@ const functionIcons: Record<string, LucideIcon> = {
   "git-commit-horizontal": GitCommitHorizontal,
   "git-pull-request": GitPullRequest,
   "heart-pulse": HeartPulse,
+  history: History,
   hourglass: Hourglass,
   inbox: Inbox,
   joystick: Joystick,
@@ -130,6 +133,7 @@ const functionIcons: Record<string, LucideIcon> = {
   timer: Timer,
   "timer-reset": TimerReset,
   trophy: Trophy,
+  upload: Upload,
   video: Video,
 };
 

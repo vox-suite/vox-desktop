@@ -4,6 +4,7 @@ import {
 } from "../src/components/meetings/recording-controls";
 import { recordingFixture } from "../src/screenshots/meetings";
 import { createRoot } from "react-dom/client";
+import { meetingLibrary } from "../src/features/meetings/api";
 import { MeetingsPage } from "../src/components/meetings/meetings-page";
 import {
   meetingFixture,
@@ -28,10 +29,14 @@ installPlatform({
 createRoot(document.getElementById("root")!).render(
   <div className="flex h-dvh min-h-0 flex-col">
     {new URLSearchParams(location.search).has("background") ? (
-      <MeetingRecordingUpdates accountId="fixture-user" />
+      <MeetingRecordingUpdates
+        accountId="fixture-user"
+        showActiveCapture={false}
+        onOpenMeeting={(id) => void meetingLibrary("fixture-user").select(id)}
+      />
     ) : (
       <RecordingControls accountId="fixture-user" />
     )}
-    <MeetingsPage accountId="fixture-user" subjectName="Alex Morgan" />
+    <MeetingsPage accountId="fixture-user" />
   </div>,
 );

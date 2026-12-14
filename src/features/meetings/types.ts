@@ -7,6 +7,7 @@ export type MeetingState =
   | "failed"
   | "transcript_ready";
 export type MeetingSource = "mic" | "system";
+export type AutoRecordingSource = "zoom" | "slack" | "browser";
 export type MeetingSummary = {
   id: string;
   title: string;
@@ -15,7 +16,15 @@ export type MeetingSummary = {
   created_ms: number;
   updated_ms: number;
   has_transcript: boolean;
-  processing?: "transcribing" | "saving" | "failed";
+  has_recap?: boolean;
+  processing?:
+    | "transcribing"
+    | "queued_transcription"
+    | "saving"
+    | "failed"
+    | "awaiting_transcription"
+    | "preparing_recap";
+  cloud_transcription?: boolean;
 };
 export type TranscriptSegment = {
   id: string;
@@ -37,15 +46,30 @@ export type Meeting = Omit<MeetingSummary, "has_transcript"> & {
 };
 export type MeetingView = "summary" | "transcript";
 
+export type RecapReady = { accountId: string; id: string; title: string };
+
 export interface MeetingsPort {
+  onRecapReady?(onReady: (recap: RecapReady) => void): Promise<() => void>;
   onChanged?(onChange: (id: string) => void): Promise<() => void>;
   ask?(id: string, view: MeetingView, question: string): Promise<string>;
   recording?: MeetingRecordingPort;
   autoRecording?: {
-    get(): Promise<{ supported: boolean; enabled: boolean }>;
-    set(enabled: boolean): Promise<void>;
+    get(): Promise<{
+      supported: boolean;
+      enabled: boolean;
+      sources: AutoRecordingSource[];
+      skip_next: boolean;
+    }>;
+    set(enabled: boolean, sources?: AutoRecordingSource[]): Promise<void>;
+    skipNext?(skipNext: boolean): Promise<void>;
+    onSkipConsumed?(onConsumed: () => void): Promise<() => void>;
   };
-  list(offset: number, limit: number): Promise<MeetingSummary[]>;
+  list(
+    offset: number,
+    limit: number,
+    search?: string,
+  ): Promise<MeetingSummary[]>;
+  rename?(accountId: string, id: string, title: string): Promise<void>;
   pending?(): Promise<MeetingSummary[]>;
   get(id: string): Promise<Meeting>;
   exportText(id: string): Promise<boolean>;
@@ -65,12 +89,15 @@ export type RecordingStatus = {
   error: string | null;
   mic_frames: number;
   system_frames: number;
+  mic_signal?: boolean | null;
+  system_signal?: boolean | null;
+  cloud_transcription?: boolean;
 };
 export interface MeetingRecordingPort {
   modelStatus(): Promise<SpeechModelStatus>;
   installModel(): Promise<void>;
   cancelModel(): Promise<void>;
-  start(title: string): Promise<Meeting>;
+  start(title: string, cloudTranscription?: boolean): Promise<Meeting>;
   stop(): Promise<void>;
   status(): Promise<RecordingStatus>;
   modelReady(): Promise<boolean>;

@@ -2,6 +2,7 @@ import type { Meeting, MeetingSummary, MeetingsPort } from "./types.ts";
 const PAGE_SIZE = 20;
 const empty = () => ({
   items: [] as MeetingSummary[],
+  search: "",
   pending: [] as MeetingSummary[],
   loaded: false,
   listLoading: false,
@@ -80,6 +81,11 @@ export class MeetingLibrary {
     }
     this.patch({ pending: [...current.values()] });
   }
+  async setSearch(value: string) {
+    if (!this.active || value === this.state.search) return;
+    this.patch({ search: value, items: [], hasMore: false });
+    await this.fetchPage(true);
+  }
   async loadMore() {
     if (this.active && this.state.hasMore && !this.state.listLoading)
       await this.fetchPage(false);
@@ -89,7 +95,11 @@ export class MeetingLibrary {
     this.patch({ listLoading: true, error: "" });
     const offset = reset ? 0 : this.offset;
     try {
-      const items = await this.port.list(offset, PAGE_SIZE);
+      const items = await this.port.list(
+        offset,
+        PAGE_SIZE,
+        this.state.search || undefined,
+      );
       if (!this.active || epoch !== this.listEpoch) return;
       this.offset = offset + items.length;
       const merged = new Map(

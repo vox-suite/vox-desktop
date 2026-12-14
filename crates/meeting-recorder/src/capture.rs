@@ -255,6 +255,14 @@ pub fn record(
                 "recording deadline reached during startup"
             );
         }
+        #[cfg(unix)]
+        {
+            // Persist both track filenames and the new session directory before recording.
+            File::open(output)?.sync_all()?;
+            if let Some(parent) = output.parent().filter(|path| !path.as_os_str().is_empty()) {
+                File::open(parent)?.sync_all()?;
+            }
+        }
         start_lanes(&mut lanes, began, deadline, stopped)?;
         let mut next_checkpoint = Instant::now();
         while Instant::now() < deadline && !stopped.load(Ordering::Relaxed) {

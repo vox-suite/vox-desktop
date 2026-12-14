@@ -395,6 +395,8 @@ const topology: Topology = {
 };
 const page = new URLSearchParams(location.search).get("screen") ?? "home";
 let autoRecordMeetings = true;
+let autoRecordSources: import("@/features/meetings/types").AutoRecordingSource[] =
+  ["zoom", "slack", "browser"];
 let phoneLink = {
   verified: (page === "settings" ? "0123" : null) as string | null,
   pending: null as string | null,
@@ -409,9 +411,15 @@ const mock: Platform = {
   meetings: {
     ...meetingFixturePort,
     autoRecording: {
-      get: async () => ({ enabled: autoRecordMeetings, supported: true }),
-      set: async (enabled) => {
+      get: async () => ({
+        enabled: autoRecordMeetings,
+        supported: true,
+        sources: autoRecordSources,
+        skip_next: false,
+      }),
+      set: async (enabled, sources) => {
         autoRecordMeetings = enabled;
+        if (sources) autoRecordSources = sources;
       },
     },
   },

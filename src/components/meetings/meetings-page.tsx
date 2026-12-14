@@ -1,9 +1,16 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { ArrowLeft, AudioLines, CalendarDays } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { ArrowLeft, AudioLines, CalendarDays, Search } from "lucide-react";
 import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { RecordingControls } from "./recording-controls";
 import { IconTile } from "@/components/ui/icon-tile";
 import {
   PageContainer,
@@ -16,6 +23,15 @@ import { useDesktopContext } from "@/hooks/use-desktop-control";
 import { platform } from "@/platform";
 import { MeetingDetail } from "./meeting-detail";
 import "./meetings.css";
+
+const processingLabel = {
+  transcribing: "Transcribing",
+  queued_transcription: "Queued",
+  saving: "Saving",
+  failed: "Needs attention",
+  awaiting_transcription: "Audio ready",
+  preparing_recap: "Preparing recap",
+} as const;
 
 function MeetingDetailLoading() {
   return (
@@ -37,18 +53,34 @@ function MeetingDetailLoading() {
 export function MeetingsPage({
   accountId,
   navigation = false,
-  subjectName,
+  onOpenSettings,
 }: {
   accountId: string;
   navigation?: boolean;
-  subjectName?: string | null;
+  onOpenSettings?: () => void;
 }) {
   const { timezone } = useDesktopContext();
   const library = meetingLibrary(accountId);
   const state = useSyncExternalStore(library.subscribe, library.snapshot);
+  const [search, setSearch] = useState(state.search);
+  const initialSelection = useRef(false);
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => void library.setSearch(search.trim()),
+      200,
+    );
+    return () => window.clearTimeout(timer);
+  }, [library, search]);
   const items = useMemo(() => {
     const merged = new Map(state.items.map((meeting) => [meeting.id, meeting]));
     for (const pending of state.pending) {
+      if (
+        state.search &&
+        !pending.title
+          .toLocaleLowerCase()
+          .includes(state.search.toLocaleLowerCase())
+      )
+        continue;
       const saved = merged.get(pending.id);
       if (
         !saved ||
@@ -60,17 +92,44 @@ export function MeetingsPage({
     return [...merged.values()].sort(
       (a, b) => b.created_ms - a.created_ms || b.id.localeCompare(a.id),
     );
-  }, [state.items, state.pending]);
+  }, [state.items, state.pending, state.search]);
+  useEffect(() => {
+    if (initialSelection.current || !state.loaded || state.listLoading) return;
+    initialSelection.current = true;
+    if (
+      state.selectedId ||
+      state.search ||
+      !window.matchMedia("(min-width: 880px)").matches
+    )
+      return;
+    const newest =
+      items.find((item) => item.has_recap && !item.processing) ??
+      items.find((item) => item.has_transcript && !item.processing);
+    if (newest) void library.select(newest.id);
+  }, [
+    items,
+    library,
+    state.loaded,
+    state.listLoading,
+    state.search,
+    state.selectedId,
+  ]);
   const nextPage = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLElement>(null);
   const dates = useMemo(() => {
-    const day = new Intl.DateTimeFormat(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
+    const month = new Intl.DateTimeFormat(undefined, {
+      month: "long",
       year: "numeric",
       timeZone: timezone,
     });
+    const day = new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric",
+      timeZone: timezone,
+    });
+    const now = new Date();
+    const today = day.format(now);
+    const currentMonth = month.format(now);
     const time = new Intl.DateTimeFormat(undefined, {
       hour: "numeric",
       minute: "2-digit",
@@ -78,12 +137,12 @@ export function MeetingsPage({
     });
     const groups = new Map<string, typeof items>();
     for (const meeting of items) {
-      const label = day.format(meeting.created_ms);
+      const label = month.format(meeting.created_ms);
       const meetings = groups.get(label) ?? [];
       meetings.push(meeting);
       groups.set(label, meetings);
     }
-    return { groups, time };
+    return { groups, day, today, currentMonth, time };
   }, [items, timezone]);
   useEffect(() => {
     const target = nextPage.current;
@@ -129,11 +188,14 @@ export function MeetingsPage({
       className="meetings-page no-drag"
       aria-label="Meeting library"
     >
-      <PageHeader className="h-16 px-6">
+      <PageHeader className="meeting-workspace-header min-h-16 flex-wrap gap-x-3 gap-y-2 px-5">
         <div className="flex min-w-0 items-center gap-2">
           {navigation && <SidebarTrigger className="md:hidden" />}
-          <h1 className="text-lg font-semibold tracking-tight">Meetings</h1>
+          <h1 className="font-heading text-lg font-semibold tracking-tight">
+            Meetings
+          </h1>
         </div>
+        <RecordingControls accountId={accountId} compact />
       </PageHeader>
       {state.notice && (
         <p
@@ -144,7 +206,7 @@ export function MeetingsPage({
         </p>
       )}
       <PageBody scroll={false}>
-        {!items.length && (!state.loaded || state.listLoading) ? (
+        {!items.length && !state.loaded ? (
           <div className="meeting-library-layout" data-detail-open={false}>
             <div className="meeting-list">
               <StateRows label="Loading meetings…" />
@@ -153,7 +215,7 @@ export function MeetingsPage({
               <MeetingDetailLoading />
             </div>
           </div>
-        ) : !items.length && state.error ? (
+        ) : !items.length && state.error && !state.search ? (
           <WorkspaceState
             className="h-full"
             error
@@ -161,17 +223,23 @@ export function MeetingsPage({
             description="Your meeting library is temporarily unavailable."
             onRetry={() => void library.refresh()}
           />
-        ) : !items.length ? (
-          <WorkspaceState
-            className="h-full"
-            artwork={
-              <IconTile>
-                <CalendarDays />
-              </IconTile>
-            }
-            title="No recordings yet"
-            description="Turn on automatic recording in Settings. Finished calls appear here."
-          />
+        ) : !items.length && !state.search && !state.listLoading ? (
+          <div className="flex h-full flex-col items-center justify-center">
+            <WorkspaceState
+              artwork={
+                <IconTile>
+                  <CalendarDays />
+                </IconTile>
+              }
+              title="No recordings yet"
+              description="Record a call to keep its transcript here."
+            />
+            {onOpenSettings && (
+              <Button variant="outline" onClick={onOpenSettings}>
+                Automatic recording settings
+              </Button>
+            )}
+          </div>
         ) : (
           <div
             className="meeting-library-layout"
@@ -182,54 +250,69 @@ export function MeetingsPage({
               className="meeting-list"
               aria-label="Saved meetings"
             >
+              <div className="meeting-list-search relative">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden
+                />
+                <Input
+                  className="h-9 pl-9"
+                  type="search"
+                  aria-label="Search meetings"
+                  placeholder="Search meetings"
+                  value={search}
+                  maxLength={200}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </div>
+              {!items.length && !state.error && !state.listLoading && (
+                <p
+                  className="px-2 py-3 text-sm text-muted-foreground"
+                  role="status"
+                >
+                  No matching meetings
+                </p>
+              )}
               {[...dates.groups].map(([date, meetings]) => (
                 <section
                   key={date}
-                  className="meeting-list-day"
+                  className="meeting-list-group"
                   aria-label={date}
                 >
-                  <h2 className="px-2 pb-2 text-xs font-medium text-muted-foreground">
-                    {date}
-                  </h2>
+                  <h2 className="meeting-list-date">{date}</h2>
                   <ul className="space-y-1">
                     {meetings.map((meeting) => (
                       <li key={meeting.id}>
                         <Button
                           variant="ghost"
-                          title={meeting.title}
-                          className="meeting-list-item h-auto w-full justify-start gap-3 px-2.5 py-2 text-left"
+                          title={`${meeting.title} · ${dates.day.format(meeting.created_ms)}, ${dates.time.format(meeting.created_ms)}`}
+                          className="meeting-list-item h-auto w-full px-2.5 py-2.5 text-left"
                           aria-current={
                             meeting.id === state.selectedId ? "true" : undefined
                           }
                           onClick={() => void library.select(meeting.id)}
                         >
-                          <IconTile>
-                            <AudioLines aria-hidden />
-                          </IconTile>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate">
-                              {meeting.title}
-                            </span>
-                            <time
-                              className="mt-0.5 block font-mono text-xs font-normal text-muted-foreground"
-                              dateTime={new Date(
-                                meeting.created_ms,
-                              ).toISOString()}
-                            >
-                              {dates.time.format(meeting.created_ms)}
-                            </time>
+                          <span className="min-w-0 truncate">
+                            {meeting.title}
                           </span>
-                          {meeting.processing && (
-                            <Badge variant="secondary">
-                              {meeting.processing === "transcribing"
-                                ? "Transcribing"
-                                : meeting.processing === "saving"
-                                  ? "Saving"
-                                  : "Transcription failed"}
-                            </Badge>
-                          )}
-                          {meeting.state === "recording" && (
-                            <Badge variant="secondary">Recording</Badge>
+                          <time
+                            className="meeting-list-time"
+                            dateTime={new Date(
+                              meeting.created_ms,
+                            ).toISOString()}
+                          >
+                            {dates.day.format(meeting.created_ms) ===
+                              dates.today && date === dates.currentMonth
+                              ? dates.time.format(meeting.created_ms)
+                              : dates.day.format(meeting.created_ms)}
+                          </time>
+                          {(meeting.processing ||
+                            meeting.state === "recording") && (
+                            <span className="meeting-list-status">
+                              {meeting.processing
+                                ? processingLabel[meeting.processing]
+                                : "Recording"}
+                            </span>
                           )}
                         </Button>
                       </li>
@@ -291,7 +374,7 @@ export function MeetingsPage({
                   library={library}
                   state={state}
                   timezone={timezone}
-                  subjectName={subjectName}
+                  accountId={accountId}
                 />
               ) : state.detailError ? (
                 <WorkspaceState

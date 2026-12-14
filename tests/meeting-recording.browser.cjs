@@ -12,7 +12,10 @@ const assert = require("node:assert/strict");
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto("http://127.0.0.1:1432/tests/meetings-preview.html");
-    const bar = page.getByRole("region", { name: "Meeting recording" });
+    const bar = page.getByRole("region", {
+      name: "Meeting recording",
+      exact: true,
+    });
     await bar.getByRole("button", { name: "Set up local speech" }).click();
     const setup = page.getByRole("dialog", {
       name: "Local speech recognition",
@@ -35,14 +38,17 @@ const assert = require("node:assert/strict");
     await page.getByLabel("Recording title").fill("Offline planning");
     await page.evaluate(() => (window.recordingFixture.failStart = true));
     await page.getByRole("button", { name: "Start local recording" }).click();
-    await expect(bar.getByRole("alert")).toContainText(
+    const capture = page.getByRole("dialog", { name: "Record this meeting" });
+    await expect(capture.getByRole("alert")).toContainText(
       "Microphone permission denied",
     );
+    await expect(capture.getByLabel("Recording title")).toHaveValue(
+      "Offline planning",
+    );
+    await expect(
+      capture.getByText(/Sends both audio tracks to AssemblyAI/),
+    ).toBeVisible();
     await page.evaluate(() => (window.recordingFixture.failStart = false));
-    await bar
-      .getByRole("button", { name: "Record meeting", exact: true })
-      .click();
-    await page.getByLabel("Recording title").fill("Offline planning");
     await page.getByRole("button", { name: "Start local recording" }).click();
     await expect(bar.getByRole("status")).toContainText("Recording locally");
     await expect(
@@ -61,7 +67,7 @@ const assert = require("node:assert/strict");
     await expect(page.getByRole("button", { name: "Export" })).toBeEnabled();
     await page.getByRole("tab", { name: "Transcript", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "No transcript yet" }),
+      page.getByRole("heading", { name: "Transcript pending" }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Transcribe local audio" }),

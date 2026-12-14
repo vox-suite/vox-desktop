@@ -1,6 +1,6 @@
 import { WorkspaceState } from "@/components/ui/workspace-state";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AudioLines } from "lucide-react";
+import { AudioLines, Mic, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconTile } from "@/components/ui/icon-tile";
 import { formatTranscriptTime } from "@/features/meetings/transcript-time";
@@ -16,12 +16,21 @@ type TranscriptTurn = TranscriptSegment & { source: MeetingSource };
 
 function TranscriptTimeline({
   turns,
-  myName,
+  segmentId,
 }: {
   turns: TranscriptTurn[];
-  myName: string;
+  segmentId?: string;
 }) {
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const targetIndex = turns.findIndex((turn) => turn.id === segmentId);
+  const [limit, setLimit] = useState(() =>
+    Math.max(PAGE_SIZE, targetIndex + 1),
+  );
+  const targetTurn = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!targetTurn.current) return;
+    targetTurn.current.scrollIntoView({ block: "nearest" });
+    targetTurn.current.focus({ preventScroll: true });
+  }, [segmentId]);
   const next = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const target = next.current;
@@ -41,23 +50,29 @@ function TranscriptTimeline({
 
   return (
     <div>
-      <ol
-        aria-label="Transcript timeline"
-        className="divide-y divide-border border-t border-border"
-      >
+      <ol aria-label="Transcript timeline" className="meeting-transcript-list">
         {turns.slice(0, limit).map((turn) => (
           <li
             key={`${turn.source}:${turn.id}`}
-            className="grid grid-cols-[3rem_minmax(0,1fr)] gap-3 py-3"
+            ref={turn.id === segmentId ? targetTurn : undefined}
+            tabIndex={turn.id === segmentId ? -1 : undefined}
+            data-cited={turn.id === segmentId}
+            className="meeting-transcript-turn"
           >
-            <span className="pt-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+            <span className="meeting-transcript-time">
               {formatTranscriptTime(turn.start_ms)}
             </span>
             <div className="min-w-0">
               <span
-                className={`text-xs font-semibold ${turn.source === "mic" ? "text-foreground" : "text-muted-foreground"}`}
+                className="meeting-transcript-source"
+                data-source={turn.source}
               >
-                {turn.source === "mic" ? myName : "Other participants"}
+                {turn.source === "mic" ? (
+                  <Mic className="size-3" aria-hidden />
+                ) : (
+                  <Monitor className="size-3" aria-hidden />
+                )}
+                {turn.source === "mic" ? "Your microphone" : "Computer audio"}
               </span>
               <p className="mt-1 select-text wrap-break-word whitespace-pre-wrap text-sm leading-relaxed">
                 {turn.text}
@@ -73,10 +88,10 @@ function TranscriptTimeline({
 
 export function MeetingTranscript({
   meeting,
-  myName,
+  segmentId,
 }: {
   meeting: Meeting;
-  myName: string;
+  segmentId?: string;
 }) {
   const [source, setSource] = useState<MeetingSource | "all">("all");
   const { turns, hasBothSources } = useMemo(() => {
@@ -137,8 +152,8 @@ export function MeetingTranscript({
           {(
             [
               ["all", "All speech"],
-              ["mic", myName],
-              ["system", "Other participants"],
+              ["mic", "Your microphone"],
+              ["system", "Computer audio"],
             ] as const
           ).map(([value, label]) => (
             <Button
@@ -162,7 +177,7 @@ export function MeetingTranscript({
             clocks.
           </p>
         )}
-      <TranscriptTimeline key={source} turns={visible} myName={myName} />
+      <TranscriptTimeline key={source} turns={visible} segmentId={segmentId} />
     </div>
   );
 }

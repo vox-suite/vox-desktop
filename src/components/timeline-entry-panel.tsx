@@ -125,11 +125,13 @@ export function TimelineEntryPanel({
   types,
   onClose,
   onChanged,
+  onOpenMeeting,
 }: {
   entry: TimelineEntry;
   types: TimelineEventType[];
   onClose: () => void;
   onChanged: () => void;
+  onOpenMeeting?: (id: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
@@ -140,6 +142,11 @@ export function TimelineEntryPanel({
     ({ source_type }) => source_type === "manual",
   );
   const content = (e.content ?? {}) as Record<string, unknown>;
+  const meetingId =
+    entry.evidence.some((source) => source.source_type === "meetings") &&
+    typeof content.meeting_id === "string"
+      ? content.meeting_id
+      : null;
   const brand = BRANDS[entry.evidence[0]?.source_type ?? ""] ?? {
     ...FALLBACK_BRAND,
     icon: CalendarDays,
@@ -251,6 +258,15 @@ export function TimelineEntryPanel({
         </form>
       ) : (
         <>
+          {meetingId && onOpenMeeting && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenMeeting(meetingId)}
+            >
+              Open meeting
+            </Button>
+          )}
           <section aria-labelledby="entry-attributes" className="space-y-3">
             <h3
               id="entry-attributes"
@@ -269,7 +285,11 @@ export function TimelineEntryPanel({
               </AttributeRow>
               {Object.entries(content)
                 .filter(
-                  ([key, v]) => v != null && v !== "" && key !== "currency",
+                  ([key, v]) =>
+                    v != null &&
+                    v !== "" &&
+                    key !== "currency" &&
+                    !(meetingId && key === "meeting_id"),
                 )
                 .map(([key, value]) => (
                   <AttributeRow key={`${e.id}:${key}`} name={label(key)}>

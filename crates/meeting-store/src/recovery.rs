@@ -7,10 +7,12 @@ use std::{
 /// Repair only our canonical PCM16 mono 16kHz WAV, never arbitrary imported media.
 /// Call after atomically claiming an expired recording lease, not on an active file.
 pub fn repair_checkpointed_wav(path: &Path) -> Result<u64> {
-    ensure!(
-        !std::fs::symlink_metadata(path)?.file_type().is_symlink(),
-        "audio cannot be a symlink"
-    );
+    let metadata = std::fs::symlink_metadata(path)?;
+    ensure!(metadata.is_file(), "audio must be a regular file");
+    // The recorder writes the full header before any PCM. A torn header this short has no audio.
+    if metadata.len() < 44 {
+        return Ok(0);
+    }
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)

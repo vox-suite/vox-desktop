@@ -15,6 +15,7 @@ export class RecordingSession {
   private state = {
     status: empty(),
     observedMs: 0,
+    statusUnavailable: false,
     busy: false,
     error: "",
     modelReady: false,
@@ -49,6 +50,7 @@ export class RecordingSession {
     this.state = {
       status: empty(),
       observedMs: 0,
+      statusUnavailable: false,
       busy: false,
       error: "",
       modelReady: false,
@@ -67,17 +69,24 @@ export class RecordingSession {
     this.polling = true;
     const epoch = this.statusEpoch;
     try {
-      const [next, model] = await Promise.all([
+      const [capture, speech] = await Promise.allSettled([
         this.port.status(),
         this.port.modelStatus(),
       ]);
       if (!this.active || epoch !== this.statusEpoch) return;
+      if (speech.status === "fulfilled") {
+        this.patch({ model: speech.value, modelReady: speech.value.ready });
+      }
+      if (capture.status === "rejected") {
+        this.patch({ statusUnavailable: true });
+        return;
+      }
+      const next = capture.value;
       const previous = this.state.status;
       this.patch({
         status: next,
         observedMs: Date.now(),
-        model,
-        modelReady: model.ready,
+        statusUnavailable: false,
       });
       if (
         next.id &&
@@ -87,8 +96,9 @@ export class RecordingSession {
         )
       )
         this.changed();
-    } catch (e) {
-      this.patch({ error: String(e) });
+    } catch {
+      if (this.active && epoch === this.statusEpoch)
+        this.patch({ statusUnavailable: true });
     } finally {
       this.polling = false;
       if (this.pollAgain) {
@@ -98,21 +108,23 @@ export class RecordingSession {
     }
   }
   private async run(action: () => Promise<void>) {
-    if (!this.active || this.state.busy) return;
+    if (!this.active || this.state.busy) return false;
     this.statusEpoch++;
     this.patch({ busy: true, error: "" });
     try {
       await action();
       if (this.active) await this.poll();
+      return this.active;
     } catch (e) {
       this.patch({ error: String(e) });
+      return false;
     } finally {
       this.patch({ busy: false });
     }
   }
-  start(title: string) {
+  start(title: string, cloudTranscription = false) {
     return this.run(async () => {
-      await this.port.start(title);
+      await this.port.start(title, cloudTranscription);
     });
   }
   stop() {

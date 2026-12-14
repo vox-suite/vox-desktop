@@ -2,6 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { LiveEvent, Platform } from "@/platform";
+import type { RecapReady } from "@/features/meetings/types";
 
 import { isAllowedExternalUrl } from "./external-url-policy";
 
@@ -11,15 +12,24 @@ export const tauriPlatform: Platform = {
       invoke("notify_connector_sync_failure", { instanceId, provider }),
   },
   meetings: {
+    onRecapReady: (onReady) =>
+      listen<RecapReady>("meeting-recap-ready", ({ payload }) =>
+        onReady(payload),
+      ),
     onChanged: (onChange) =>
       listen<string>("meeting-changed", ({ payload }) => onChange(payload)),
     ask: (id, view, question) => invoke("meeting_ask", { id, view, question }),
     autoRecording: {
       get: () => invoke("meeting_auto_recording"),
-      set: (enabled) => invoke("meeting_set_auto_recording", { enabled }),
+      skipNext: (skipNext) => invoke("meeting_skip_next_call", { skipNext }),
+      onSkipConsumed: (onConsumed) =>
+        listen("meeting-skip-consumed", onConsumed),
+      set: (enabled, sources) =>
+        invoke("meeting_set_auto_recording", { enabled, sources }),
     },
     recording: {
-      start: (title) => invoke("meeting_recording_start", { title }),
+      start: (title, cloudTranscription) =>
+        invoke("meeting_recording_start", { title, cloudTranscription }),
       stop: () => invoke("meeting_recording_stop"),
       status: () => invoke("meeting_recording_status"),
       modelReady: () => invoke("meeting_model_ready"),
@@ -29,8 +39,11 @@ export const tauriPlatform: Platform = {
       chooseModel: () => invoke("meeting_model_choose"),
       transcribe: (id) => invoke("meeting_transcribe", { id }),
     },
-    list: (offset, limit) => invoke("meeting_list", { offset, limit }),
+    list: (offset, limit, search) =>
+      invoke("meeting_list", { offset, limit, search }),
     pending: () => invoke("meeting_pending"),
+    rename: (accountId, id, title) =>
+      invoke("meeting_rename", { accountId, id, title }),
     get: (id) => invoke("meeting_get", { id }),
     exportText: (id) => invoke("meeting_export_text", { id }),
   },

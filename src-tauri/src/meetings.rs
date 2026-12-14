@@ -106,7 +106,8 @@ async fn get_meeting(
 pub struct PendingMeeting {
     #[serde(flatten)]
     summary: MeetingSummary,
-    processing: &'static str,
+    processing: Option<&'static str>,
+    cloud_transcription: bool,
 }
 
 #[tauri::command]
@@ -115,24 +116,47 @@ pub async fn meeting_pending(
     auth: State<'_, AuthManager>,
 ) -> Result<Vec<PendingMeeting>, String> {
     let owner = auth.current_session().ok_or("Sign in first")?.user_id;
-    let failed = app
+    let status = app
         .state::<crate::meeting_recording::RecordingState>()
-        .failed_transcription(&owner);
+        .status_for_owner(&owner);
     access_for_owner(app, &auth, owner, move |store| {
         Ok(store
-            .pending_automatic_meetings()?
+            .pending_meetings()?
             .into_iter()
-            .map(|m| {
-                let processing = if failed == Some(m.id) {
-                    "failed"
+            .map(|(m, cloud_transcription)| {
+                let phase = status
+                    .as_ref()
+                    .filter(|status| status.id == Some(m.id))
+                    .map(|status| status.phase.as_str());
+                let processing = if matches!(phase, Some("recording" | "stopping")) {
+                    None
+                } else if phase == Some("transcribing") {
+                    Some("transcribing")
+                } else if phase == Some("failed")
+                    || (cloud_transcription
+                        && m.audio_available
+                        && crate::meeting_transcription::provider_failed(
+                            &store.recording_path(m.id),
+                        ))
+                {
+                    Some("failed")
                 } else if m.audio_available && !m.audio_cleanup_pending {
-                    "transcribing"
+                    Some(if cloud_transcription {
+                        "queued_transcription"
+                    } else {
+                        "awaiting_transcription"
+                    })
+                } else if m.analysis.is_none()
+                    && matches!(m.auto_summary.as_deref(), Some("pending" | "retrying"))
+                {
+                    Some("preparing_recap")
                 } else {
-                    "saving"
+                    Some("saving")
                 };
                 PendingMeeting {
                     summary: m.listing(),
                     processing,
+                    cloud_transcription,
                 }
             })
             .collect())
@@ -146,24 +170,29 @@ pub async fn meeting_list(
     auth: State<'_, AuthManager>,
     offset: u32,
     limit: u32,
+    search: Option<String>,
 ) -> Result<Vec<MeetingSummary>, String> {
     let owner = auth.current_session().ok_or("Sign in first")?.user_id;
     let limit = limit.clamp(1, 100);
+    let mut query = vec![
+        ("offset".into(), offset.to_string()),
+        ("limit".into(), limit.to_string()),
+    ];
+    if let Some(search) = &search {
+        query.push(("search".into(), search.clone()));
+    }
     let value = request(
         &auth,
         &owner,
         reqwest::Method::GET,
         "/records",
-        &[
-            ("offset".into(), offset.to_string()),
-            ("limit".into(), limit.to_string()),
-        ],
+        &query,
         None,
     )
     .await;
     match value {
         Ok(value) => serde_json::from_value(value).map_err(|_| "Invalid meeting list".into()),
-        Err(error) if offset == 0 => {
+        Err(error) if offset == 0 && search.is_none() => {
             let pending =
                 access_for_owner(app, &auth, owner, move |store| store.list(0, limit)).await?;
             if pending.is_empty() {
@@ -251,4 +280,26 @@ pub async fn meeting_cleanup_audio(
         Ok(meeting)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn meeting_rename(
+    app: AppHandle,
+    auth: State<'_, AuthManager>,
+    account_id: String,
+    id: Uuid,
+    title: String,
+) -> Result<(), String> {
+    use tauri::Emitter;
+    request(
+        &auth,
+        &account_id,
+        reqwest::Method::PATCH,
+        &format!("/records/{id}"),
+        &[],
+        Some(serde_json::json!({ "title": title })),
+    )
+    .await?;
+    let _ = app.emit("meeting-changed", id.to_string());
+    Ok(())
 }

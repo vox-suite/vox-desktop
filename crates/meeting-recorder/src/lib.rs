@@ -1,4 +1,5 @@
 pub mod capture;
+mod echo;
 mod keepalive;
 pub mod library;
 pub mod ownership;

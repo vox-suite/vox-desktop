@@ -136,6 +136,21 @@ fn frames(path: &Path) -> u64 {
         .unwrap_or(0)
 }
 
+/// Check a bounded tail of the latest audio checkpoint. Silence is distinct from a missing track.
+pub fn recent_signal(path: &Path) -> Option<bool> {
+    let mut reader = hound::WavReader::open(path).ok()?;
+    if reader.duration() == 0 {
+        return None;
+    }
+    let window = reader.spec().sample_rate / 4;
+    reader.seek(reader.duration().saturating_sub(window)).ok()?;
+    let mut audible = false;
+    for sample in reader.samples::<i16>() {
+        audible |= sample.ok()?.unsigned_abs() >= 160;
+    }
+    Some(audible)
+}
+
 pub fn import(store: &mut Store, id: Uuid, expected: i64, path: &Path) -> Result<Meeting> {
     ensure!(
         std::fs::metadata(path)?.len() <= 8_000_000,
@@ -172,6 +187,20 @@ mod tests {
         .is_err());
         assert_eq!(store.get(id).unwrap().state, MeetingState::Interrupted);
     }
+    #[test]
+    fn signal_distinguishes_a_missing_track_from_a_quiet_or_active_track() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("track.wav");
+        assert_eq!(recent_signal(&path), None);
+        let mut writer = crate::track::TrackWriter::create(&path).unwrap();
+        writer.append(0, &vec![0.03; 8_000]).unwrap();
+        writer.checkpoint().unwrap();
+        assert_eq!(recent_signal(&path), Some(true));
+        writer.append(24_000, &vec![0.0; 4_000]).unwrap();
+        writer.finish().unwrap();
+        assert_eq!(recent_signal(&path), Some(false));
+    }
+
     #[test]
     fn malformed_final_metadata_does_not_leave_a_dead_recording() {
         let temp = tempfile::tempdir().unwrap();

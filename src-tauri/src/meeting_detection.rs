@@ -11,7 +11,7 @@ use std::{
     sync::Mutex,
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 use vox_meeting_store::Store;
 
@@ -89,12 +89,35 @@ impl CallWindow {
 }
 
 #[derive(Default)]
-pub struct AutoMeetingState(Mutex<()>);
+pub struct AutoMeetingState(Mutex<Option<Uuid>>);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum AutoSource {
+    Zoom,
+    Slack,
+    Browser,
+}
+
+#[cfg(target_os = "macos")]
+impl CallApp {
+    fn source(self) -> AutoSource {
+        match self {
+            Self::Zoom => AutoSource::Zoom,
+            Self::Slack => AutoSource::Slack,
+            _ => AutoSource::Browser,
+        }
+    }
+}
+
+const ALL_SOURCES: [AutoSource; 3] = [AutoSource::Zoom, AutoSource::Slack, AutoSource::Browser];
 
 #[derive(Serialize)]
 pub struct AutoRecordingPreference {
     supported: bool,
     enabled: bool,
+    sources: Vec<AutoSource>,
+    skip_next: bool,
 }
 
 fn account(app: &AppHandle) -> Result<Uuid, String> {
@@ -112,10 +135,48 @@ fn preference_path(app: &AppHandle, account: Uuid) -> Result<PathBuf, String> {
         .join("auto-record-assemblyai"))
 }
 
-fn enabled(app: &AppHandle, account: Uuid) -> Result<bool, String> {
-    preference_path(app, account)?
-        .try_exists()
-        .map_err(|e| e.to_string())
+#[derive(serde::Deserialize, Serialize)]
+struct CapturePreference {
+    enabled: bool,
+    sources: Vec<AutoSource>,
+}
+
+impl CapturePreference {
+    fn read(path: &std::path::Path) -> Result<Self, String> {
+        match std::fs::read(path.with_extension("settings.json")) {
+            Ok(bytes) => return serde_json::from_slice(&bytes).map_err(|error| error.to_string()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error.to_string()),
+        }
+        match std::fs::read(path.with_extension("apps.json")) {
+            Ok(bytes) => Ok(Self {
+                enabled: path.try_exists().map_err(|error| error.to_string())?,
+                sources: serde_json::from_slice(&bytes).map_err(|error| error.to_string())?,
+            }),
+            // The old on-only flag used all sources. With no saved settings, use that same scope.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Self {
+                enabled: true,
+                sources: ALL_SOURCES.to_vec(),
+            }),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    fn write(&self, path: &std::path::Path) -> Result<(), String> {
+        let tmp = path.with_extension(Uuid::new_v4().to_string());
+        let data = serde_json::to_vec(self).map_err(|error| error.to_string())?;
+        std::fs::write(&tmp, data).map_err(|error| error.to_string())?;
+        if let Err(error) = std::fs::rename(&tmp, path.with_extension("settings.json")) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(error.to_string());
+        }
+        Ok(())
+    }
+}
+
+fn recording_sources(app: &AppHandle, account: Uuid) -> Result<Option<Vec<AutoSource>>, String> {
+    let preference = CapturePreference::read(&preference_path(app, account)?)?;
+    Ok(preference.enabled.then_some(preference.sources))
 }
 
 fn detection_supported() -> bool {
@@ -128,14 +189,33 @@ fn detection_supported() -> bool {
 #[tauri::command]
 pub fn meeting_auto_recording(app: AppHandle) -> Result<AutoRecordingPreference, String> {
     let supported = detection_supported();
+    let (enabled, sources) = if supported {
+        let preference = CapturePreference::read(&preference_path(&app, account(&app)?)?)?;
+        (preference.enabled, preference.sources)
+    } else {
+        (false, vec![])
+    };
+    let skip_next = supported
+        && app
+            .state::<AutoMeetingState>()
+            .0
+            .lock()
+            .map_err(|_| "Meeting recording settings unavailable")?
+            .is_some_and(|owner| account(&app).ok() == Some(owner));
     Ok(AutoRecordingPreference {
         supported,
-        enabled: supported && enabled(&app, account(&app)?)?,
+        enabled,
+        sources,
+        skip_next,
     })
 }
 
 #[tauri::command]
-pub fn meeting_set_auto_recording(app: AppHandle, enabled: bool) -> Result<(), String> {
+pub fn meeting_set_auto_recording(
+    app: AppHandle,
+    enabled: bool,
+    sources: Option<Vec<AutoSource>>,
+) -> Result<(), String> {
     if enabled && !detection_supported() {
         return Err(
             "Automatic meeting recording requires macOS with Core Audio process detection".into(),
@@ -143,7 +223,7 @@ pub fn meeting_set_auto_recording(app: AppHandle, enabled: bool) -> Result<(), S
     }
     let owner = account(&app)?;
     let state = app.state::<AutoMeetingState>();
-    let _guard = state
+    let mut skip = state
         .0
         .lock()
         .map_err(|_| "Meeting recording settings unavailable")?;
@@ -151,25 +231,20 @@ pub fn meeting_set_auto_recording(app: AppHandle, enabled: bool) -> Result<(), S
         return Err("Account changed".into());
     }
     let path = preference_path(&app, owner)?;
-    if enabled {
-        // Creating a zero-byte flag gives an atomic, account-scoped preference.
-        let directory = path.parent().ok_or("Meeting directory unavailable")?;
-        std::fs::create_dir_all(meeting_recording::root(&app)?).map_err(|e| e.to_string())?;
-        vox_meeting_store::private_dir(directory).map_err(|e| e.to_string())?;
-        match std::fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(path)
-        {
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error.to_string()),
-        }
-    } else {
-        match std::fs::remove_file(path) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.to_string()),
+    let sources = match sources {
+        Some(sources) => sources,
+        None => CapturePreference::read(&path)?.sources,
+    };
+    if sources.is_empty() || sources.len() > ALL_SOURCES.len() {
+        return Err("Select at least one app for automatic recording".into());
+    }
+    let directory = path.parent().ok_or("Meeting directory unavailable")?;
+    std::fs::create_dir_all(meeting_recording::root(&app)?).map_err(|error| error.to_string())?;
+    vox_meeting_store::private_dir(directory).map_err(|error| error.to_string())?;
+    CapturePreference { enabled, sources }.write(&path)?;
+    if !enabled {
+        if *skip == Some(owner) {
+            *skip = None;
         }
         app.state::<RecordingState>()
             .stop_automatic_recording(&owner.to_string());
@@ -177,75 +252,126 @@ pub fn meeting_set_auto_recording(app: AppHandle, enabled: bool) -> Result<(), S
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) async fn supervise(app: AppHandle) {
-    if !macos::supported() {
-        return;
+#[tauri::command]
+pub fn meeting_skip_next_call(app: AppHandle, skip_next: bool) -> Result<(), String> {
+    let owner = account(&app)?;
+    let state = app.state::<AutoMeetingState>();
+    let mut skip = state
+        .0
+        .lock()
+        .map_err(|_| "Meeting recording settings unavailable")?;
+    if account(&app)? != owner {
+        return Err("Account changed".into());
     }
+    if skip_next && (!detection_supported() || recording_sources(&app, owner)?.is_none()) {
+        return Err("Turn on automatic recording to skip a detected call".into());
+    }
+    *skip = skip_next.then_some(owner);
+    Ok(())
+}
+
+pub(crate) async fn supervise(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    let detection_supported = macos::supported();
     let mut interval = tokio::time::interval(Duration::from_secs(1));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut previous_account = None;
+    #[cfg(target_os = "macos")]
     let mut call = CallWindow::default();
     let mut retry_after = HashMap::new();
     let mut attempted_install = false;
     let mut next_queue_check = Instant::now();
+    #[cfg(target_os = "macos")]
     let mut was_enabled = false;
     loop {
         interval.tick().await;
         let signed_in = account(&app).ok();
         if previous_account != signed_in {
             previous_account = signed_in;
-            call = CallWindow::default();
+            #[cfg(target_os = "macos")]
+            {
+                call = CallWindow::default();
+                was_enabled = false;
+                if let Some(mut skip) = app
+                    .state::<AutoMeetingState>()
+                    .0
+                    .lock()
+                    .ok()
+                    .filter(|skip| **skip != signed_in)
+                {
+                    *skip = None;
+                }
+            }
             retry_after.clear();
             attempted_install = false;
             next_queue_check = Instant::now();
-            was_enabled = false;
         }
         let Some(owner) = signed_in else { continue };
         let recording = app.state::<RecordingState>();
         if recording.shutting_down() {
             break;
         }
-        let active = tauri::async_runtime::spawn_blocking(macos::active_calls)
-            .await
-            .unwrap_or_default();
         let now = Instant::now();
-        let is_enabled = {
-            let state = app.state::<AutoMeetingState>();
-            let Ok(_guard) = state.0.lock() else { continue };
-            let is_enabled = enabled(&app, owner).unwrap_or(false);
-            if !is_enabled && was_enabled {
-                call = CallWindow::default();
-                attempted_install = false;
-            }
-            let ended = call.observe(&active, now);
-            if ended {
-                recording.stop_automatic_recording(&owner.to_string());
-            }
-            if is_enabled && !recording.busy() {
-                if let Some(source) = call.ready(now) {
-                    let result = meeting_recording::start_recording(
-                        &app,
-                        owner.to_string(),
-                        source.title(),
-                        true,
-                    );
-                    // An audio lease held by Talk to Vox may free up while this call is active.
-                    if result.is_ok()
-                        || !app
-                            .state::<vox_meeting_recorder::ownership::AudioOwnership>()
-                            .in_use()
-                    {
-                        call.handled = true;
+        #[cfg(target_os = "macos")]
+        if detection_supported {
+            let active = tauri::async_runtime::spawn_blocking(macos::active_calls)
+                .await
+                .unwrap_or_default();
+            let is_enabled = {
+                let state = app.state::<AutoMeetingState>();
+                let Ok(mut skip) = state.0.lock() else {
+                    continue;
+                };
+                let sources = recording_sources(&app, owner).unwrap_or_default();
+                let is_enabled = sources.is_some();
+                if !is_enabled && was_enabled {
+                    call = CallWindow::default();
+                    attempted_install = false;
+                }
+                let eligible: Vec<_> = active
+                    .into_iter()
+                    .filter(|app| {
+                        sources
+                            .as_ref()
+                            .is_some_and(|sources| sources.contains(&app.source()))
+                    })
+                    .collect();
+                let ended = call.observe(&eligible, now);
+                if ended {
+                    recording.stop_automatic_recording(&owner.to_string());
+                }
+                if is_enabled && !recording.busy() {
+                    if let Some(source) = call.ready(now) {
+                        if *skip == Some(owner) {
+                            *skip = None;
+                            call.handled = true;
+                            let _ = app.emit("meeting-skip-consumed", owner);
+                        } else {
+                            let result = meeting_recording::start_recording(
+                                &app,
+                                owner.to_string(),
+                                source.title(),
+                                true,
+                                true,
+                            );
+                            // An audio lease held by Talk to Vox may free up while this call is active.
+                            if result.is_ok()
+                                || !app
+                                    .state::<vox_meeting_recorder::ownership::AudioOwnership>()
+                                    .in_use()
+                            {
+                                call.handled = true;
+                            }
+                        }
                     }
                 }
+                is_enabled
+            };
+            if is_enabled && !was_enabled {
+                crate::desktop_notifications::request_permission(&app);
             }
-            is_enabled
-        };
-        if is_enabled && !was_enabled {
-            crate::desktop_notifications::request_permission(&app);
+            was_enabled = is_enabled;
         }
-        was_enabled = is_enabled;
 
         if recording.busy() {
             next_queue_check = now;
@@ -261,25 +387,33 @@ pub(crate) async fn supervise(app: AppHandle) {
         };
         let candidates = tauri::async_runtime::spawn_blocking(move || {
             if !root.join(owner.to_string()).join("jobs").is_dir() {
-                return Ok::<_, anyhow::Error>(vec![]);
+                return Ok::<_, anyhow::Error>((vec![], vec![]));
             }
             let store = Store::open(&root, owner)?;
-            store.recover_interrupted(vox_meeting_store::now_ms()?)?;
+            let recovered = store.recover_interrupted(vox_meeting_store::now_ms()?)?;
             let ids = store.pending_auto_transcriptions()?;
-            Ok(ids
+            let candidates = ids
                 .into_iter()
                 .filter_map(|id| {
-                    store
-                        .uses_cloud_transcription(id)
-                        .ok()
-                        .map(|cloud| (id, cloud))
+                    let cloud = store.uses_cloud_transcription(id).ok()?;
+                    (!cloud
+                        || !crate::meeting_transcription::provider_failed(
+                            &store.recording_path(id),
+                        ))
+                    .then_some((id, cloud))
                 })
-                .collect::<Vec<_>>())
+                .collect::<Vec<_>>();
+            Ok((recovered, candidates))
         })
         .await;
-        let Ok(Ok(candidates)) = candidates else {
+        let Ok(Ok((recovered, candidates))) = candidates else {
             continue;
         };
+        if account(&app).ok() == Some(owner) {
+            for report in recovered {
+                let _ = app.emit("meeting-changed", report.id.to_string());
+            }
+        }
         let mut available: Vec<_> = candidates
             .into_iter()
             .filter(|(id, _)| !retry_after.contains_key(id))
@@ -315,7 +449,8 @@ pub(crate) async fn supervise(app: AppHandle) {
         if account(&app).ok() == Some(owner) {
             retry_after.insert(id, now + Duration::from_secs(60));
             let _ =
-                meeting_recording::start_transcription(app.clone(), owner.to_string(), id).await;
+                meeting_recording::start_transcription(app.clone(), owner.to_string(), id, false)
+                    .await;
         }
     }
 }
@@ -323,6 +458,34 @@ pub(crate) async fn supervise(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recording_defaults_to_enabled_but_preserves_saved_opt_out_and_app_scope() {
+        let profile = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        std::fs::create_dir(&profile).unwrap();
+        let path = profile.join("auto-record-assemblyai");
+        let default = CapturePreference::read(&path).unwrap();
+        assert!(default.enabled);
+        assert_eq!(default.sources, ALL_SOURCES);
+
+        std::fs::write(path.with_extension("apps.json"), br#"["browser"]"#).unwrap();
+        let previous = CapturePreference::read(&path).unwrap();
+        assert!(!previous.enabled);
+        assert_eq!(previous.sources, [AutoSource::Browser]);
+        std::fs::write(&path, []).unwrap();
+        assert!(CapturePreference::read(&path).unwrap().enabled);
+
+        CapturePreference {
+            enabled: false,
+            sources: vec![AutoSource::Slack],
+        }
+        .write(&path)
+        .unwrap();
+        let saved = CapturePreference::read(&path).unwrap();
+        assert!(!saved.enabled);
+        assert_eq!(saved.sources, [AutoSource::Slack]);
+        std::fs::remove_dir_all(profile).unwrap();
+    }
 
     #[test]
     fn waits_for_stable_start_and_tolerates_short_gaps_without_restarting() {

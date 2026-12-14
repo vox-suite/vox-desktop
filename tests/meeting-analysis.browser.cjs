@@ -23,22 +23,21 @@ const assert = require("node:assert/strict");
     await expect(
       page
         .getByRole("status", { name: "" })
-        .filter({ hasText: "Preparing your summary" }),
+        .filter({ hasText: "Preparing your recap" }),
     ).toBeVisible();
     await page.evaluate((id) => window.meetingFixture.finishSummary(id), id);
-    for (const heading of [
-      "The takeaway",
-      "What you own",
-      "How you contributed",
-      "How people responded",
-      "Try next time",
-    ]) {
-      await expect(page.getByText(heading, { exact: true })).toBeVisible();
+    for (const heading of ["What changed", "Your commitments"]) {
+      await expect(
+        page.getByRole("heading", { name: heading, exact: true }),
+      ).toBeVisible();
     }
-    await expect(
-      page.getByText("Alex Morgan · 0:12", { exact: true }).first(),
-    ).toBeVisible();
-    await expect(page.getByText(/Other participants · 0:03/)).toBeVisible();
+    await page
+      .getByRole("button", { name: "Transcript evidence at 0:12", exact: true })
+      .click();
+    const evidence = page.getByRole("dialog", { name: "Transcript evidence" });
+    await expect(evidence).toContainText("Your microphone · 0:12");
+    await expect(evidence).toContainText("I’ll bring a short proposal");
+    await evidence.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByText("Owner uncertain")).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: /generate|add to my tasks|dismiss/i }),
@@ -55,7 +54,7 @@ const assert = require("node:assert/strict");
     await page.screenshot({ path: "/tmp/vox-meeting-debrief-mobile.png" });
     assert.deepEqual(errors, []);
     console.log(
-      "PASS background summary refresh, cited personal sections, and narrow layout",
+      "PASS background recap refresh, cited commitments, and narrow layout",
     );
   } finally {
     await browser.close();

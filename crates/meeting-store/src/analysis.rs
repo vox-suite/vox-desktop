@@ -62,7 +62,7 @@ impl Store {
     pub fn next_auto_summary(&self, now: i64) -> Result<Option<Uuid>> {
         Ok(self.ids()?.into_iter().find(|id| {
             self.load(*id).is_ok_and(|job| {
-                job.automatic
+                job.meeting.auto_summary.is_some()
                     && job.summary_retry_ms <= now
                     && !job.meeting.audio_available
                     && !job.meeting.audio_cleanup_pending
@@ -108,6 +108,7 @@ impl Store {
         id: Uuid,
         input: &AnalysisRequest,
         mut response: AnalysisResponse,
+        suggested_title: Option<&str>,
         now: i64,
     ) -> Result<Meeting> {
         ensure!(input.meeting_id == id.to_string(), "meeting ID mismatch");
@@ -131,6 +132,16 @@ impl Store {
                 current.transcript_hash == input.transcript_hash,
                 "transcript changed"
             );
+            // An app placeholder or an optional blank title can be generated once.
+            if (job.automatic || job.generate_title) && job.meeting.analysis.is_none() {
+                if let Some(title) = suggested_title.map(str::trim).filter(|title| {
+                    !title.is_empty()
+                        && title.chars().count() <= 80
+                        && !title.chars().any(char::is_control)
+                }) {
+                    job.meeting.title = title.into();
+                }
+            }
             job.meeting.analysis = Some(AttachedAnalysis {
                 input_hash: meetings::request_hash(input),
                 transcript_hash: input.transcript_hash.clone(),
@@ -143,5 +154,59 @@ impl Store {
             job.meeting.touch(now);
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_recap_names_automatic_or_untitled_captures_and_preserves_manual_titles() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path(), Uuid::new_v4()).unwrap();
+        for (automatic, title, suggested, expected) in [
+            (
+                true,
+                "Zoom meeting",
+                Some("Rollout review"),
+                "Rollout review",
+            ),
+            (false, "", Some("Rollout review"), "Rollout review"),
+            (false, "My call", Some("Rollout review"), "My call"),
+            (true, "Chrome meeting", None, "Chrome meeting"),
+        ] {
+            let id = Uuid::new_v4();
+            store
+                .create_with_capture_mode(id, title, 1_800_000_000_000, automatic, true)
+                .unwrap();
+            store
+                .save_transcript(
+                    id,
+                    0,
+                    Source::Mic,
+                    &[Segment {
+                        start_ms: 0,
+                        end_ms: 1_000,
+                        text: "Let's review the rollout.".into(),
+                    }],
+                    1_800_000_000_100,
+                )
+                .unwrap();
+            let input = store.analysis_request(id, vec![], "UTC".into()).unwrap();
+            let response = serde_json::from_value(serde_json::json!({
+                "model": "fixture",
+                "prompt_revision": 1,
+                "analysis": {
+                    "overview": [{"text": "The topic was the rollout.", "evidence_ids": [&input.segments[0].id]}],
+                    "decisions": [], "open_questions": [], "actions": [],
+                }
+            })).unwrap();
+            let meeting = store
+                .save_analysis(id, &input, response, suggested, 1_800_000_000_200)
+                .unwrap();
+            assert_eq!(meeting.title, expected);
+            assert_eq!(store.get(id).unwrap().title, expected);
+        }
     }
 }

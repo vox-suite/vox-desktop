@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AudioLines, LogOut, Phone } from "lucide-react";
 import { Switch } from "radix-ui";
 import { platform } from "@/platform";
+import type { AutoRecordingSource } from "@/features/meetings/types";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -116,6 +117,8 @@ function AutoMeetingRecordingSetting() {
   const [preference, setPreference] = useState<{
     supported: boolean;
     enabled: boolean;
+    sources: AutoRecordingSource[];
+    skip_next: boolean;
   }>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -130,12 +133,65 @@ function AutoMeetingRecordingSetting() {
         if (mounted) setError("Could not load the recording setting.");
       },
     );
+    let unsubscribe: (() => void) | undefined;
+    void recording
+      .onSkipConsumed?.(() => {
+        if (mounted)
+          setPreference((value) => value && { ...value, skip_next: false });
+      })
+      .then((remove) => {
+        if (mounted) unsubscribe = remove;
+        else remove();
+      })
+      .catch(() => {});
     return () => {
       mounted = false;
+      unsubscribe?.();
     };
   }, [recording]);
 
   if (!recording || (preference && !preference.supported)) return null;
+
+  async function savePreference(
+    enabled: boolean,
+    sources: AutoRecordingSource[],
+  ) {
+    if (!recording || !preference || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await recording.set(enabled, sources);
+      setPreference(
+        (value) =>
+          value && {
+            ...value,
+            enabled,
+            sources,
+            skip_next: enabled && value.skip_next,
+          },
+      );
+    } catch {
+      setError("Could not save the recording setting. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function toggleSkip() {
+    if (!recording?.skipNext || !preference || saving) return;
+    const skipNext = !preference.skip_next;
+    setSaving(true);
+    setError("");
+    try {
+      await recording.skipNext(skipNext);
+      setPreference(await recording.get());
+    } catch {
+      setError("Could not update which call to skip. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <section
       aria-labelledby="auto-record-meetings"
@@ -153,9 +209,11 @@ function AutoMeetingRecordingSetting() {
             id="auto-record-description"
             className="mt-1 text-sm leading-relaxed text-muted-foreground"
           >
-            Records detected calls while Vox is open. After each call, Vox sends
-            microphone and computer audio to AssemblyAI for transcription and
-            uses the transcript to create your summary.
+            On by default. Vox detects calls from audio activity in the apps
+            below while Vox is open. Vox sends microphone and computer audio to
+            AssemblyAI for transcription, then prepares a recap in your account.
+            Gemini can put Hindi in Latin letters and translate other languages
+            into English.
           </p>
         </div>
         <Switch.Root
@@ -164,23 +222,60 @@ function AutoMeetingRecordingSetting() {
           aria-describedby="auto-record-description"
           checked={preference?.enabled ?? false}
           disabled={saving || !preference}
-          onCheckedChange={async (enabled) => {
-            if (!preference || saving) return;
-            setSaving(true);
-            setError("");
-            try {
-              await recording.set(enabled);
-              setPreference({ ...preference, enabled });
-            } catch {
-              setError("Could not save the recording setting. Try again.");
-            } finally {
-              setSaving(false);
-            }
+          onCheckedChange={(enabled) => {
+            if (preference) void savePreference(enabled, preference.sources);
           }}
         >
           <Switch.Thumb className="size-4 rounded-full bg-background transition-transform data-[state=checked]:translate-x-4 data-[state=checked]:bg-primary-foreground" />
         </Switch.Root>
       </div>
+      {preference && (
+        <fieldset className="ml-11 mt-3 space-y-2" disabled={saving}>
+          <legend className="text-xs font-medium">Apps to detect</legend>
+          {(
+            [
+              ["zoom", "Zoom"],
+              ["slack", "Slack huddles"],
+              ["browser", "Supported browsers"],
+            ] as const
+          ).map(([source, label]) => {
+            const checked = preference.sources.includes(source);
+            return (
+              <label key={source} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={checked && preference.sources.length === 1}
+                  onChange={() => {
+                    const next = checked
+                      ? preference.sources.filter((value) => value !== source)
+                      : [...preference.sources, source];
+                    void savePreference(preference.enabled, next);
+                  }}
+                />
+                {label}
+              </label>
+            );
+          })}
+        </fieldset>
+      )}
+      {preference?.enabled && recording.skipNext && (
+        <div className="mt-3 space-y-2 pl-11">
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={saving}
+            onClick={() => void toggleSkip()}
+          >
+            {preference.skip_next ? "Cancel skip" : "Skip next detected call"}
+          </Button>
+          {preference.skip_next && (
+            <p className="text-xs text-muted-foreground" role="status">
+              Vox will skip the next detected call while this app is open.
+            </p>
+          )}
+        </div>
+      )}
       {error && (
         <p role="alert" className="mt-2 pl-11 text-sm text-destructive">
           {error}

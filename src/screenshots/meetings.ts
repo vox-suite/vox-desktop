@@ -2,6 +2,7 @@ import type {
   Meeting,
   MeetingSummary,
   MeetingsPort,
+  RecapReady,
 } from "@/features/meetings/types";
 const stamp = Date.parse("2026-10-28T16:00:00Z");
 const base = (id: string, title: string, index: number): Meeting => ({
@@ -70,6 +71,7 @@ const records = new Map(
   }),
 );
 const summaryListeners = new Set<(id: string) => void>();
+const readyListeners = new Set<(recap: RecapReady) => void>();
 const pendingCaptures = new Map<string, Meeting>();
 
 export const meetingFixture = {
@@ -90,6 +92,8 @@ export const meetingFixture = {
     pendingCaptures.delete(id);
     await fixtureAnalysis(id, ["Alex Morgan"]);
     for (const listener of summaryListeners) listener(id);
+    for (const listener of readyListeners)
+      listener({ accountId: "fixture-user", id, title: m.title });
   },
   finishSummary: async (id: string) => {
     await fixtureAnalysis(id, ["Alex Morgan"]);
@@ -118,6 +122,7 @@ const summary = (m: Meeting): MeetingSummary => ({
   created_ms: m.created_ms,
   updated_ms: m.updated_ms,
   has_transcript: m.tracks.length > 0,
+  has_recap: !!m.analysis && !m.analysis.stale,
 });
 const get = (id: string) => {
   const m = pendingCaptures.get(id) ?? records.get(id);
@@ -205,6 +210,12 @@ const createFixtureMeeting = async (title: string) => {
 };
 
 export const meetingFixturePort: MeetingsPort = {
+  onRecapReady: async (listener) => {
+    readyListeners.add(listener);
+    return () => {
+      readyListeners.delete(listener);
+    };
+  },
   onChanged: async (onChange) => {
     summaryListeners.add(onChange);
     return () => {
@@ -216,10 +227,17 @@ export const meetingFixturePort: MeetingsPort = {
       ...summary(meeting),
       processing: "transcribing" as const,
     })),
-  list: async (offset, limit) => {
+  list: async (offset, limit, search) => {
     if (meetingFixture.failList)
       throw Error("Could not open local meeting notes");
     return [...records.values()]
+      .filter(
+        (meeting) =>
+          !search ||
+          meeting.title
+            .toLocaleLowerCase()
+            .includes(search.toLocaleLowerCase()),
+      )
       .sort((a, b) => b.created_ms - a.created_ms)
       .slice(offset, offset + limit)
       .map(summary);
@@ -228,6 +246,10 @@ export const meetingFixturePort: MeetingsPort = {
     if (meetingFixture.failGetId === id)
       throw Error("Could not open this meeting");
     return structuredClone(get(id));
+  },
+  rename: async (_accountId, id, title) => {
+    get(id).title = title;
+    for (const listener of summaryListeners) listener(id);
   },
   exportText: async (id) => {
     meetingFixture.exports.push(id);
@@ -279,9 +301,9 @@ meetingFixturePort.recording = {
     recordingFixture.ready = true;
     return true;
   },
-  start: async (title) => {
+  start: async (title, cloudTranscription) => {
     if (recordingFixture.failStart) throw Error("Microphone permission denied");
-    const m = await createFixtureMeeting(title);
+    const m = await createFixtureMeeting(title || "Untitled meeting");
     const saved = records.get(m.id)!;
     saved.state = "recording";
     saved.audio_available = true;
@@ -289,6 +311,9 @@ meetingFixturePort.recording = {
     recordingStatus = {
       id: m.id,
       phase: "recording",
+      cloud_transcription: cloudTranscription ?? false,
+      mic_signal: true,
+      system_signal: false,
       started_ms: Date.now(),
       error: null,
       mic_frames: 16000,

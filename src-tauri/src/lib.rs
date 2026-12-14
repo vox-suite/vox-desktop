@@ -140,7 +140,6 @@ pub fn run() {
             tauri::async_runtime::spawn(live_link::run_supervisor(app.handle().clone()));
             tauri::async_runtime::spawn(meeting_sync::supervise(app.handle().clone()));
             tauri::async_runtime::spawn(meeting_analysis::supervise(app.handle().clone()));
-            #[cfg(target_os = "macos")]
             tauri::async_runtime::spawn(meeting_detection::supervise(app.handle().clone()));
             Ok(())
         })
@@ -150,6 +149,7 @@ pub fn run() {
             meeting_recording::meeting_recording_start,
             meeting_detection::meeting_auto_recording,
             meeting_detection::meeting_set_auto_recording,
+            meeting_detection::meeting_skip_next_call,
             meeting_recording::meeting_recording_status,
             meeting_recording::meeting_recording_stop,
             meeting_recording::meeting_model_ready,
@@ -160,6 +160,7 @@ pub fn run() {
             meeting_recording::meeting_transcribe,
             meeting_analysis::meeting_ask,
             meetings::meeting_list,
+            meetings::meeting_rename,
             meetings::meeting_pending,
             meetings::meeting_get,
             meetings::meeting_cleanup_audio,

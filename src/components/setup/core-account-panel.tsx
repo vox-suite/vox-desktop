@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ActivityImport } from "./activity-import";
+import { PlayStationImport } from "./playstation-import";
 import { GithubRepositories } from "./github-repositories";
 import { connectorSyncFailure } from "./connector-sync-failure";
 import { platform } from "@/platform";
@@ -57,6 +58,11 @@ export function CoreAccountPanel({
     data?.accounts.filter((account) => account.provider === provider) ?? [];
   const isImport = setup?.kind === "import";
   const available = module.available && !loadError;
+  const playstationImport =
+    provider === "playstation"
+      ? module.capabilities?.find(({ operation }) => operation === "import")
+      : undefined;
+  const hasAccountSetup = setup?.kind === "credential" || setup?.kind === "oauth";
   const helpUrl = externalHelpUrl(setup?.help_url);
   const needsLink = accounts.some(
     (account) => account.sync_error === "reconnect_required",
@@ -156,6 +162,7 @@ export function CoreAccountPanel({
         available &&
         !accounts.length &&
         !isImport &&
+        hasAccountSetup &&
         pending?.provider !== provider && (
           <WorkspaceState
             title="No linked accounts"
@@ -186,7 +193,9 @@ export function CoreAccountPanel({
                 {account.sync_state === "running" && (
                   <Loader2 className="motion-safe:animate-spin" />
                 )}
-                {syncState[account.sync_state]}
+                {account.account_id === "import" && account.sync_state === "succeeded"
+                  ? "Imported"
+                  : syncState[account.sync_state]}
               </Badge>
             </span>
           </div>
@@ -210,7 +219,7 @@ export function CoreAccountPanel({
             </Alert>
           )}
           <AccountSyncDetails account={account} />
-          {!isImport && (
+          {!isImport && account.account_id !== "import" && (
             <Button
               variant="outline"
               size="sm"
@@ -262,6 +271,15 @@ export function CoreAccountPanel({
         </Button>
       )}
       {!credentialForm && setupHelp}
+      {playstationImport && available && (
+        <PlayStationImport
+          service={service}
+          functionId={playstationImport.id}
+          running={accounts.some(
+            (account) => account.account_id === "import" && account.sync_state === "running",
+          )}
+        />
+      )}
       {isImport && available && (
         <ActivityImport
           module={module}

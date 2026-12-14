@@ -129,3 +129,24 @@ test("installation errors remain visible and can be retried", async () => {
   await session.installModel();
   assert.equal(calls, 2);
 });
+
+test("recording status remains useful when speech setup or a status check fails", async () => {
+  let failStatus = true;
+  const session = new RecordingSession(
+    port({
+      status: async () => {
+        if (failStatus) throw Error("Recorder unavailable");
+        return status("recording");
+      },
+      modelStatus: async () => {
+        throw Error("Speech setup unavailable");
+      },
+    }),
+  );
+  await session.poll();
+  assert.equal(session.snapshot().statusUnavailable, true);
+  failStatus = false;
+  await session.poll();
+  assert.equal(session.snapshot().statusUnavailable, false);
+  assert.equal(session.snapshot().status.phase, "recording");
+});

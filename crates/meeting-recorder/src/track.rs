@@ -1,12 +1,17 @@
 use anyhow::{ensure, Result};
-use std::{fs::OpenOptions, io::BufWriter, path::Path};
+use std::{
+    fs::{File, OpenOptions},
+    io::BufWriter,
+    path::Path,
+};
 
 pub const SAMPLE_RATE: u32 = 16_000;
 const MAX_GAP: u64 = SAMPLE_RATE as u64 * 60;
 
 /// A single source's sample clock. This does not synchronize two hardware clocks.
 pub struct TrackWriter {
-    wav: hound::WavWriter<BufWriter<std::fs::File>>,
+    wav: hound::WavWriter<BufWriter<File>>,
+    file: File,
     frames: u64,
     missing_frames: u64,
 }
@@ -22,7 +27,7 @@ impl TrackWriter {
         }
         let file = options.open(path)?;
         let wav = hound::WavWriter::new(
-            BufWriter::new(file),
+            BufWriter::new(file.try_clone()?),
             hound::WavSpec {
                 channels: 1,
                 sample_rate: SAMPLE_RATE,
@@ -32,6 +37,7 @@ impl TrackWriter {
         )?;
         Ok(Self {
             wav,
+            file,
             frames: 0,
             missing_frames: 0,
         })
@@ -69,10 +75,13 @@ impl TrackWriter {
         self.missing_frames
     }
     pub fn checkpoint(&mut self) -> Result<()> {
-        Ok(self.wav.flush()?)
+        self.wav.flush()?;
+        // Persist the header and PCM data together at the recording checkpoint.
+        Ok(self.file.sync_all()?)
     }
     pub fn finish(self) -> Result<()> {
-        Ok(self.wav.finalize()?)
+        self.wav.finalize()?;
+        Ok(self.file.sync_all()?)
     }
 }
 

@@ -115,6 +115,8 @@ pub struct MeetingSummary {
     pub created_ms: i64,
     pub updated_ms: i64,
     pub has_transcript: bool,
+    #[serde(default)]
+    pub has_recap: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -145,6 +147,10 @@ impl Meeting {
             created_ms: self.created_ms,
             updated_ms: self.updated_ms,
             has_transcript: self.tracks.iter().any(|track| !track.segments.is_empty()),
+            has_recap: self
+                .analysis
+                .as_ref()
+                .is_some_and(|analysis| !analysis.stale),
         }
     }
 }

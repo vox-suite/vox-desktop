@@ -54,7 +54,11 @@ struct Pending {
     automatic: bool,
     #[serde(default)]
     cloud_transcription: bool,
+    #[serde(default)]
+    generate_title: bool,
     lease: Option<Uuid>,
+    #[serde(default)]
+    recovery_checked: bool,
     summary_retry_ms: i64,
     published_revision: Option<i64>,
     #[serde(default)]
@@ -151,7 +155,24 @@ impl Store {
         now: i64,
         automatic: bool,
     ) -> Result<Meeting> {
+        self.create_with_capture_mode(id, title, now, automatic, automatic)
+    }
+
+    pub fn create_with_capture_mode(
+        &mut self,
+        id: Uuid,
+        title: &str,
+        now: i64,
+        automatic: bool,
+        cloud_transcription: bool,
+    ) -> Result<Meeting> {
         let title = title.trim();
+        let generate_title = cloud_transcription && title.is_empty();
+        let title = if generate_title {
+            "Untitled meeting"
+        } else {
+            title
+        };
         ensure!(
             !title.is_empty() && title.chars().count() <= 200,
             "invalid meeting title"
@@ -171,15 +192,17 @@ impl Store {
                 system_frames: 0,
                 tracks: vec![],
                 analysis: None,
-                auto_summary: automatic.then(|| "pending".into()),
+                auto_summary: cloud_transcription.then(|| "pending".into()),
                 action_reviews: vec![],
                 audio_available: false,
                 audio_cleanup_pending: false,
                 cross_source_alignment_verified: false,
             },
             automatic,
-            cloud_transcription: automatic,
+            cloud_transcription,
+            generate_title,
             lease: None,
+            recovery_checked: false,
             summary_retry_ms: 0,
             published_revision: None,
             publish_retry_ms: 0,
@@ -207,24 +230,19 @@ impl Store {
             .collect())
     }
 
-    pub fn pending_automatic_meetings(&self) -> Result<Vec<Meeting>> {
+    pub fn pending_meetings(&self) -> Result<Vec<(Meeting, bool)>> {
         Ok(self
             .ids()?
             .into_iter()
             .filter_map(|id| self.load(id).ok())
             .filter(|job| {
-                job.automatic
-                    && job.published_revision.is_none()
-                    && (job.meeting.audio_available || !job.meeting.tracks.is_empty())
-                    && matches!(
-                        job.meeting.state,
-                        MeetingState::Captured
-                            | MeetingState::Partial
-                            | MeetingState::Interrupted
-                            | MeetingState::TranscriptReady
-                    )
+                (job.meeting.state == MeetingState::Recording
+                    || job.meeting.audio_available
+                    || (!job.meeting.tracks.is_empty()
+                        && job.published_revision != Some(job.meeting.revision)))
+                    && job.meeting.state != MeetingState::Prepared
             })
-            .map(|job| job.meeting)
+            .map(|job| (job.meeting, job.cloud_transcription))
             .collect())
     }
 
@@ -238,7 +256,9 @@ impl Store {
             .into_iter()
             .filter(|id| {
                 self.load(*id).is_ok_and(|job| {
-                    job.automatic
+                    (job.automatic
+                        || job.cloud_transcription
+                        || job.meeting.state == MeetingState::Interrupted)
                         && job.meeting.audio_available
                         && !job.meeting.audio_cleanup_pending
                         && matches!(
@@ -322,31 +342,42 @@ impl Store {
             let Ok(_lock) = self.lock_recording_files(id) else {
                 continue;
             };
-            let meeting = self.get(id)?;
-            if meeting.state != MeetingState::Recording {
+            let Ok(job) = self.load(id) else {
+                continue;
+            };
+            if job.recovery_checked
+                || job.meeting.audio_cleanup_pending
+                || !matches!(
+                    job.meeting.state,
+                    MeetingState::Recording | MeetingState::Interrupted
+                )
+            {
                 continue;
             }
             let path = self.recording_path(id);
+            // A previously transcribed interrupted meeting can still be awaiting publication.
+            if job.meeting.state == MeetingState::Interrupted && !path.is_dir() {
+                continue;
+            }
             let tracks: Vec<_> = [Source::Mic, Source::System]
                 .into_iter()
                 .map(|source| {
                     let path = path.join(format!("{}.wav", source.as_str()));
-                    let result = path.exists().then(|| repair_checkpointed_wav(&path));
+                    let result = match fs::symlink_metadata(&path) {
+                        Ok(_) => repair_checkpointed_wav(&path),
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+                        Err(error) => Err(error.into()),
+                    };
                     match result {
-                        Some(Ok(frames)) => RecoveredTrack {
+                        Ok(frames) => RecoveredTrack {
                             source,
                             recovered_frames: Some(frames),
                             error: None,
                         },
-                        Some(Err(error)) => RecoveredTrack {
+                        Err(error) => RecoveredTrack {
                             source,
                             recovered_frames: None,
                             error: Some(error.to_string()),
-                        },
-                        None => RecoveredTrack {
-                            source,
-                            recovered_frames: None,
-                            error: None,
                         },
                     }
                 })
@@ -361,6 +392,7 @@ impl Store {
                     }
                 }
                 job.lease = None;
+                job.recovery_checked = true;
                 job.meeting.state = MeetingState::Interrupted;
                 job.meeting.audio_available =
                     job.meeting.mic_frames > 0 || job.meeting.system_frames > 0;
@@ -425,6 +457,59 @@ impl Store {
             meeting.touch(now);
             Ok(())
         })
+    }
+
+    pub fn save_translated_tracks(
+        &self,
+        id: Uuid,
+        expected: i64,
+        translated: &[(Source, Vec<Segment>)],
+        now: i64,
+    ) -> Result<i64> {
+        let meeting = self.update(id, |job| {
+            let meeting = &mut job.meeting;
+            ensure!(
+                meeting.revision == expected
+                    && meeting.audio_available
+                    && !meeting.audio_cleanup_pending,
+                "capture job changed"
+            );
+            ensure!(
+                translated.len() == meeting.tracks.len(),
+                "translation track count changed"
+            );
+            let mut changed = false;
+            for track in &mut meeting.tracks {
+                let (_, segments) = translated
+                    .iter()
+                    .find(|(source, _)| *source == track.source)
+                    .context("translation is missing a source track")?;
+                let segments = validate_segments(segments)?;
+                ensure!(
+                    segments.len() == track.segments.len(),
+                    "translation turn count changed"
+                );
+                for (original, translated) in track.segments.iter_mut().zip(segments) {
+                    ensure!(
+                        (original.start_ms, original.end_ms)
+                            == (translated.start_ms, translated.end_ms),
+                        "translation turn timing changed"
+                    );
+                    if original.text != translated.text {
+                        original.text = translated.text;
+                        changed = true;
+                    }
+                }
+            }
+            if changed {
+                if let Some(analysis) = meeting.analysis.as_mut() {
+                    analysis.stale = true;
+                }
+                meeting.touch(now);
+            }
+            Ok(())
+        })?;
+        Ok(meeting.revision)
     }
 
     pub fn queue_audio_cleanup(
@@ -510,9 +595,15 @@ impl Store {
             .filter_map(|id| {
                 let job = self.load(id).ok()?;
                 let meeting = job.meeting;
-                (!meeting.audio_available
-                    && !meeting.audio_cleanup_pending
-                    && !meeting.tracks.is_empty()
+                (matches!(
+                    meeting.state,
+                    MeetingState::Captured
+                        | MeetingState::Partial
+                        | MeetingState::Interrupted
+                        | MeetingState::TranscriptReady
+                ) && (meeting.mic_frames > 0
+                    || meeting.system_frames > 0
+                    || !meeting.tracks.is_empty())
                     && job.publish_retry_ms <= now
                     && job.published_revision != Some(meeting.revision))
                 .then_some(meeting)
@@ -535,7 +626,9 @@ impl Store {
         let _guard = self.state_lock()?;
         let mut job = self.load(id)?;
         if job.meeting.revision == revision
-            && (!job.automatic
+            && !job.meeting.audio_available
+            && !job.meeting.audio_cleanup_pending
+            && (job.meeting.auto_summary.is_none()
                 || job.meeting.analysis.is_some()
                 || job.meeting.auto_summary.as_deref() == Some("unavailable")
                 || !job
@@ -559,6 +652,9 @@ fn verified_frames(path: &Path) -> Result<u64> {
         meta.is_file() && !meta.file_type().is_symlink(),
         "Audio must be a regular file"
     );
+    if meta.len() < 44 {
+        return Ok(0);
+    }
     let mut file = File::open(path)?;
     let mut header = [0u8; 44];
     file.read_exact(&mut header)?;
@@ -603,6 +699,138 @@ mod tests {
             .remove("cloud_transcription");
         fs::write(path, serde_json::to_vec(&existing).unwrap()).unwrap();
         assert!(!store.uses_cloud_transcription(id).unwrap());
+    }
+
+    #[test]
+    fn manual_capture_mode_only_queues_cloud_audio_after_explicit_opt_in() {
+        let directory = tempfile::tempdir().unwrap();
+        let owner = Uuid::new_v4();
+        let mut store = Store::open(directory.path(), owner).unwrap();
+        let local = Uuid::new_v4();
+        let cloud = Uuid::new_v4();
+        for (id, opted_in) in [(local, false), (cloud, true)] {
+            let token = Uuid::new_v4();
+            let meeting = store
+                .create_with_capture_mode(id, "Planning", 1, false, opted_in)
+                .unwrap();
+            assert_eq!(meeting.auto_summary.is_some(), opted_in);
+            store.begin_recording(id, token, 2).unwrap();
+            store.checkpoint(id, token, 160, 0, 3).unwrap();
+            store
+                .finish_recording(id, token, MeetingState::Captured, 4)
+                .unwrap();
+        }
+        let reopened = Store::open(directory.path(), owner).unwrap();
+        assert_eq!(reopened.pending_auto_transcriptions().unwrap(), vec![cloud]);
+        assert_eq!(reopened.pending_meetings().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn interrupted_manual_recording_queues_local_transcription_without_enabling_cloud() {
+        let directory = tempfile::tempdir().unwrap();
+        let owner = Uuid::new_v4();
+        let mut store = Store::open(directory.path(), owner).unwrap();
+        let id = Uuid::new_v4();
+        let token = Uuid::new_v4();
+        store.create(id, "Local meeting", 1).unwrap();
+        store.begin_recording(id, token, 2).unwrap();
+        store.checkpoint(id, token, 160, 0, 3).unwrap();
+        store
+            .finish_recording(id, token, MeetingState::Interrupted, 4)
+            .unwrap();
+        let reopened = Store::open(directory.path(), owner).unwrap();
+        assert_eq!(reopened.pending_auto_transcriptions().unwrap(), vec![id]);
+        assert!(!reopened.uses_cloud_transcription(id).unwrap());
+        assert!(reopened.get(id).unwrap().auto_summary.is_none());
+    }
+
+    #[test]
+    fn translated_tracks_preserve_segment_ids_sources_and_timing() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::open(temp.path(), Uuid::new_v4()).unwrap();
+        let id = Uuid::new_v4();
+        let token = Uuid::new_v4();
+        store.create(id, "Mixed-language call", 1).unwrap();
+        store.begin_recording(id, token, 2).unwrap();
+        store.checkpoint(id, token, 160, 160, 3).unwrap();
+        let mut rev = store
+            .finish_recording(id, token, MeetingState::Captured, 4)
+            .unwrap()
+            .revision;
+        for (source, text) in [
+            (Source::Mic, "कल तक ready"),
+            (Source::System, "Merci, Alex!"),
+        ] {
+            rev = store
+                .save_processed_transcript(
+                    id,
+                    rev,
+                    source,
+                    &[Segment {
+                        start_ms: 20,
+                        end_ms: 100,
+                        text: text.into(),
+                    }],
+                    5,
+                )
+                .unwrap();
+        }
+        let original = store.get(id).unwrap();
+        let mut tracks = vec![
+            (
+                Source::Mic,
+                vec![Segment {
+                    start_ms: 20,
+                    end_ms: 100,
+                    text: "kal tak ready".into(),
+                }],
+            ),
+            (
+                Source::System,
+                vec![Segment {
+                    start_ms: 20,
+                    end_ms: 101,
+                    text: "Thank you, Alex!".into(),
+                }],
+            ),
+        ];
+        assert!(store.save_translated_tracks(id, rev, &tracks, 6).is_err());
+        assert_eq!(
+            store.get(id).unwrap().tracks[0].segments[0].text,
+            "कल तक ready"
+        );
+        tracks[1].1[0].end_ms = 100;
+        let next = store.save_translated_tracks(id, rev, &tracks, 7).unwrap();
+        assert_eq!(next, rev + 1);
+        let translated = store.get(id).unwrap();
+        for (track, original) in translated.tracks.iter().zip(&original.tracks) {
+            assert_eq!(track.source, original.source);
+            let segment = &track.segments[0];
+            assert_eq!(segment.id, original.segments[0].id);
+            assert_eq!((segment.start_ms, segment.end_ms), (20, 100));
+        }
+        assert_eq!(translated.tracks[0].segments[0].text, "kal tak ready");
+        assert_eq!(translated.tracks[1].segments[0].text, "Thank you, Alex!");
+    }
+
+    #[test]
+    fn a_completed_capture_can_publish_before_transcription_without_releasing_audio() {
+        let temp = tempfile::tempdir().unwrap();
+        let id = Uuid::new_v4();
+        let token = Uuid::new_v4();
+        let mut store = Store::open(temp.path(), Uuid::new_v4()).unwrap();
+        store.create(id, "Sample", 1).unwrap();
+        store.begin_recording(id, token, 2).unwrap();
+        store.checkpoint(id, token, 160, 0, 3).unwrap();
+        assert!(store.next_publish().unwrap().is_none());
+        store
+            .finish_recording(id, token, MeetingState::Captured, 4)
+            .unwrap();
+        let captured = store.next_publish().unwrap().unwrap();
+        assert!(captured.tracks.is_empty());
+        store.finish_publish(id, captured.revision).unwrap();
+        assert!(store.get(id).unwrap().audio_available);
+        assert!(store.next_publish().unwrap().is_none());
     }
 
     #[test]

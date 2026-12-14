@@ -539,6 +539,11 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
       add(kind);
   }
 
+  const meetingTimeline =
+    selectedNode?.id === "meetings"
+      ? catalog.find((module) => module.id === "timeline" && module.available)
+      : undefined;
+
   return (
     <PageContainer aria-label={connectionsTitle} className="bg-sidebar">
       {saveError && (
@@ -610,7 +615,17 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
                 <AgentIdentityEditor key={accountId} />
               )}
               {selectedNode?.id === "meetings" && (
-                <MeetingAccessEditor key={accountId} />
+                <>
+                  {meetingTimeline && (
+                    <ModuleInputs
+                      module={meetingTimeline}
+                      catalog={catalog}
+                      service={coreAccounts}
+                      publisher="meetings"
+                    />
+                  )}
+                  <MeetingAccessEditor key={accountId} />
+                </>
               )}
               {selectedNode &&
                 !["agent_identity", "meetings"].includes(selectedNode.id) && (

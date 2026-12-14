@@ -1,5 +1,6 @@
 import {
   Activity,
+  AudioLines,
   Boxes,
   Bike,
   CalendarDays,
@@ -82,6 +83,11 @@ export const BRANDS: Record<string, BrandConfig> = {
     bare: true,
     color: brandToken("swiggy"),
     tagline: "Food orders and delivery status",
+  },
+  meetings: {
+    icon: AudioLines,
+    color: token("slate"),
+    tagline: "Recorded meetings",
   },
   spotify: {
     icon: Music2,

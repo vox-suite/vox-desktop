@@ -1,4 +1,5 @@
 import { MeetingRecordingUpdates } from "@/components/meetings/recording-controls";
+import { meetingLibrary } from "@/features/meetings/api";
 import { DesktopActionOverlay } from "@/components/shell/desktop-action-overlay";
 import {
   lazy,
@@ -90,6 +91,10 @@ export function HomeShell({
     callActive: isActive,
     voxSpeaking,
   });
+  const openMeeting = (id: string) => {
+    void meetingLibrary(connectionAccount).select(id);
+    onTabChange("meetings");
+  };
   let body: ReactNode;
   if (activeTab === "agent") {
     body = showWorkspaceFeatures && (
@@ -101,14 +106,14 @@ export function HomeShell({
       />
     );
   } else if (activeTab === "timeline") {
-    body = <TimelineView />;
+    body = <TimelineView onOpenMeeting={openMeeting} />;
   } else if (activeTab === "meetings") {
     body = (
       <Suspense fallback={<PageLoadingFrame title="Meetings" />}>
         <MeetingsPage
           key={accountId ?? accountLabel}
           accountId={accountId ?? accountLabel}
-          subjectName={userName}
+          onOpenSettings={() => onTabChange("settings")}
           navigation
         />
       </Suspense>
@@ -130,7 +135,11 @@ export function HomeShell({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {showWorkspaceFeatures && (
-        <MeetingRecordingUpdates accountId={accountId ?? accountLabel} />
+        <MeetingRecordingUpdates
+          accountId={connectionAccount}
+          onOpenMeeting={openMeeting}
+          showActiveCapture={activeTab !== "meetings"}
+        />
       )}
       <SidebarProvider
         mobileMode={activeTab === "meetings" ? "drawer" : "inline"}

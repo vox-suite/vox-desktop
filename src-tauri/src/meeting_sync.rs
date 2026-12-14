@@ -38,6 +38,10 @@ async fn publish_one(app: &AppHandle) -> anyhow::Result<bool> {
     };
     let id = meeting.id;
     let revision = meeting.revision;
+    let recap_ready = meeting
+        .analysis
+        .as_ref()
+        .is_some_and(|analysis| !analysis.stale);
     let summary = agent_summary(&meeting).unwrap_or_default();
     let transcript = agent_transcript(&meeting).unwrap_or_default();
     let result = meetings::request(
@@ -71,6 +75,16 @@ async fn publish_one(app: &AppHandle) -> anyhow::Result<bool> {
         .is_some_and(|session| session.user_id == owner)
     {
         let _ = app.emit("meeting-changed", id.to_string());
+        if recap_ready {
+            let _ = app.emit(
+                "meeting-recap-ready",
+                serde_json::json!({
+                    "accountId": owner,
+                    "id": id,
+                    "title": meeting.title,
+                }),
+            );
+        }
     }
     Ok(true)
 }
