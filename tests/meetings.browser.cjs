@@ -111,7 +111,7 @@ const assert = require("node:assert/strict");
     await detail.getByRole("button", { name: "Back to meetings" }).click();
     await open("Design review").click();
     await expect(
-      detail.getByRole("status").filter({ hasText: "may have gaps" }),
+      detail.getByRole("status").filter({ hasText: "Recording was interrupted" }),
     ).toBeVisible();
     await detail.getByRole("button", { name: "Back to meetings" }).click();
     const id = await page.evaluate(() => window.meetingFixture.captureEnded());

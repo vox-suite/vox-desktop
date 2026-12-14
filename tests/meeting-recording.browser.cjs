@@ -46,7 +46,7 @@ const assert = require("node:assert/strict");
       "Offline planning",
     );
     await expect(
-      capture.getByText(/Sends both audio tracks to AssemblyAI/),
+      capture.getByText(/AssemblyAI transcribes the audio/),
     ).toBeVisible();
     await page.evaluate(() => (window.recordingFixture.failStart = false));
     await page.getByRole("button", { name: "Start local recording" }).click();
