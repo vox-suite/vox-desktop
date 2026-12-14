@@ -4,11 +4,13 @@ import { cn } from "@/lib/utils";
 export function VoxStatusLogo({
   state = "idle",
   animateIdle = false,
+  fullOrb = false,
   size = 24,
   className,
 }: {
   state?: VoxOrbVisualState;
   animateIdle?: boolean;
+  fullOrb?: boolean;
   size?: number;
   className?: string;
 }) {
@@ -21,7 +23,13 @@ export function VoxStatusLogo({
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      <VoxLogo animated animateIdle={animateIdle} size={size} state={state} />
+      <VoxLogo
+        animated
+        animateIdle={animateIdle}
+        fullOrb={fullOrb}
+        size={size}
+        state={state}
+      />
     </span>
   );
 }

@@ -119,7 +119,7 @@ export function MeetingTranscript({
       meeting.state === "recording" ||
       (meeting.audio_available && !meeting.audio_cleanup_pending);
     return (
-      <div className="rounded-lg border border-border bg-surface" role="status">
+      <div role="status">
         <WorkspaceState
           artwork={
             <IconTile>

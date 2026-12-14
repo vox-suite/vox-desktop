@@ -221,9 +221,9 @@ function Controls({
       {compact && (
         <section
           aria-label="Meeting recording status"
-          className="flex min-w-0 flex-col items-end gap-1"
+          className="flex min-w-0 flex-col gap-1"
         >
-          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="flex items-center gap-2 text-xs text-muted-foreground">
               <span
                 aria-hidden
@@ -282,13 +282,13 @@ function Controls({
             )}
           </div>
           {recording && (
-            <p className="text-right text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               Mic {signal(status.mic_signal, status.mic_frames)} · Computer
               audio {signal(status.system_signal, status.system_frames)}
             </p>
           )}
           {recording && error && (
-            <p className="text-right text-xs text-destructive" role="alert">
+            <p className="text-xs text-destructive" role="alert">
               {error}
             </p>
           )}
@@ -414,8 +414,8 @@ function Controls({
               </span>
               <span className="block text-xs text-muted-foreground">
                 AssemblyAI transcribes the audio. Gemini can put Hindi in Latin
-                letters and translate other languages into English. Vox prepares your recap and suggests a title
-                if you leave it blank.
+                letters and translate other languages into English. Vox prepares
+                your recap and suggests a title if you leave it blank.
               </span>
             </span>
           </label>

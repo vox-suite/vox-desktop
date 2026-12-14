@@ -62,7 +62,7 @@ export function MeetingSummary({
   if (!analysis) {
     const [title, description] = summaryState(meeting);
     return (
-      <div role="status" className="rounded-lg border border-border bg-surface">
+      <div role="status">
         <WorkspaceState
           artwork={
             <IconTile>

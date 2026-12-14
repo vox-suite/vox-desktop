@@ -115,6 +115,10 @@
     color-mix(in srgb, var(--vox-shade) 22%, transparent);
 }
 
+[data-theme="dark"] {
+  --vox-sidebar: #1a191c;
+}
+
 /* The Desktop map carries the same mint and blue tones as the Vox orb. */
 :root,
 [data-theme="dark"] {

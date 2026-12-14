@@ -122,6 +122,7 @@ export function HomeShell({
     body = (
       <UserSettingsPage
         key={accountId ?? accountLabel}
+        accountId={connectionAccount}
         accountLabel={accountLabel}
         userName={userName}
         avatarUrl={avatarUrl}
@@ -154,6 +155,7 @@ export function HomeShell({
           activeTab={activeTab}
           showWorkspaceFeatures={showWorkspaceFeatures}
           onTabChange={onTabChange}
+          accountId={connectionAccount}
           accountLabel={accountLabel}
           userName={userName}
           avatarUrl={avatarUrl}

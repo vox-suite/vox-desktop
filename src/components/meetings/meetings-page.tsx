@@ -10,13 +10,8 @@ import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { RecordingControls } from "./recording-controls";
 import { IconTile } from "@/components/ui/icon-tile";
-import {
-  PageContainer,
-  PageHeader,
-  PageBody,
-} from "@/components/ui/page-container";
+import { PageContainer, PageBody } from "@/components/ui/page-container";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { meetingLibrary } from "@/features/meetings/api";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
@@ -183,20 +178,16 @@ export function MeetingsPage({
     };
   }, [library]);
 
+  const navigationToggle = navigation && (
+    <SidebarTrigger className="md:hidden" />
+  );
+
   return (
     <PageContainer
       className="meetings-page no-drag"
       aria-label="Meeting library"
     >
-      <PageHeader className="meeting-workspace-header min-h-16 flex-wrap gap-x-3 gap-y-2 px-5">
-        <div className="flex min-w-0 items-center gap-2">
-          {navigation && <SidebarTrigger className="md:hidden" />}
-          <h1 className="font-heading text-lg font-semibold tracking-tight">
-            Meetings
-          </h1>
-        </div>
-        <RecordingControls accountId={accountId} compact />
-      </PageHeader>
+      <h1 className="sr-only">Meetings</h1>
       {state.notice && (
         <p
           role="status"
@@ -209,6 +200,7 @@ export function MeetingsPage({
         {!items.length && !state.loaded ? (
           <div className="meeting-library-layout" data-detail-open={false}>
             <div className="meeting-list">
+              {navigationToggle}
               <StateRows label="Loading meetings…" />
             </div>
             <div className="meeting-detail">
@@ -216,29 +208,35 @@ export function MeetingsPage({
             </div>
           </div>
         ) : !items.length && state.error && !state.search ? (
-          <WorkspaceState
-            className="h-full"
-            error
-            title="Couldn’t load meetings"
-            description="Your meeting library is temporarily unavailable."
-            onRetry={() => void library.refresh()}
-          />
-        ) : !items.length && !state.search && !state.listLoading ? (
-          <div className="flex h-full flex-col items-center justify-center">
+          <div className="flex h-full flex-col p-3">
+            {navigationToggle}
             <WorkspaceState
-              artwork={
-                <IconTile>
-                  <CalendarDays />
-                </IconTile>
-              }
-              title="No recordings yet"
-              description="Record a call to keep its transcript here."
+              className="flex-1"
+              error
+              title="Couldn’t load meetings"
+              description="Your meeting library is temporarily unavailable."
+              onRetry={() => void library.refresh()}
             />
-            {onOpenSettings && (
-              <Button variant="outline" onClick={onOpenSettings}>
-                Automatic recording settings
-              </Button>
-            )}
+          </div>
+        ) : !items.length && !state.search && !state.listLoading ? (
+          <div className="flex h-full flex-col p-3">
+            {navigationToggle}
+            <div className="flex flex-1 flex-col items-center justify-center">
+              <WorkspaceState
+                artwork={
+                  <IconTile>
+                    <CalendarDays />
+                  </IconTile>
+                }
+                title="No recordings yet"
+                description="Record a call to keep its transcript here."
+              />
+              {onOpenSettings && (
+                <Button variant="outline" onClick={onOpenSettings}>
+                  Automatic recording settings
+                </Button>
+              )}
+            </div>
           </div>
         ) : (
           <div
@@ -250,20 +248,23 @@ export function MeetingsPage({
               className="meeting-list"
               aria-label="Saved meetings"
             >
-              <div className="meeting-list-search relative">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden
-                />
-                <Input
-                  className="h-9 pl-9"
-                  type="search"
-                  aria-label="Search meetings"
-                  placeholder="Search meetings"
-                  value={search}
-                  maxLength={200}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
+              <div className="meeting-list-toolbar">
+                {navigationToggle}
+                <div className="meeting-list-search relative">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden
+                  />
+                  <Input
+                    className="h-9 pl-9"
+                    type="search"
+                    aria-label="Search meetings"
+                    placeholder="Search meetings"
+                    value={search}
+                    maxLength={200}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                </div>
               </div>
               {!items.length && !state.error && !state.listLoading && (
                 <p

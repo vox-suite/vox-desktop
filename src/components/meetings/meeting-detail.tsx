@@ -110,7 +110,7 @@ export function MeetingDetail({
     >
       <div className="meeting-detail-workspace">
         <div className="meeting-detail-document">
-          <header className="meeting-document-header shrink-0 border-b border-border">
+          <header className="border-b border-border">
             <div className="meeting-reading-column meeting-document-top">
               <div className="meeting-document-heading">
                 <Button
@@ -330,8 +330,8 @@ export function MeetingDetail({
               </TabsList>
             </div>
           </header>
-          <TabsContent value="summary" className="meeting-tab-body">
-            <div className="meeting-reading-column py-6 sm:py-8">
+          <TabsContent value="summary">
+            <div className="meeting-reading-column py-5">
               <MeetingSummary
                 meeting={meeting}
                 evidence={evidenceIndex}
@@ -339,8 +339,8 @@ export function MeetingDetail({
               />
             </div>
           </TabsContent>
-          <TabsContent value="transcript" className="meeting-tab-body">
-            <div className="meeting-reading-column py-6 sm:py-8">
+          <TabsContent value="transcript">
+            <div className="meeting-reading-column py-5">
               <MeetingTranscript
                 key={jump}
                 meeting={meeting}

@@ -13,8 +13,10 @@ import {
   PageHeader,
 } from "@/components/ui/page-container";
 import { PhoneIdentityLink } from "@/components/setup/phone-identity-link";
+import { RecordingControls } from "@/components/meetings/recording-controls";
 
 export function UserSettingsPage({
+  accountId,
   accountLabel,
   userName,
   avatarUrl,
@@ -22,6 +24,7 @@ export function UserSettingsPage({
   showMeetingRecording,
   onSignOut,
 }: {
+  accountId: string;
   accountLabel: string;
   userName?: string | null;
   avatarUrl?: string | null;
@@ -103,6 +106,11 @@ export function UserSettingsPage({
                   </section>
                 )}
                 {showMeetingRecording && <AutoMeetingRecordingSetting />}
+                {showMeetingRecording && (
+                  <div className="p-4 @sm/settings:px-5">
+                    <RecordingControls accountId={accountId} compact />
+                  </div>
+                )}
               </Card>
             </section>
           )}

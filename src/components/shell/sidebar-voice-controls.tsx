@@ -121,7 +121,12 @@ export function SidebarVoiceControls({
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left disabled:cursor-default focus-visible:outline-2 focus-visible:outline-violet group-data-[collapsible=icon]:flex-none"
               >
                 <span className="flex size-7 shrink-0 items-center justify-center text-violet">
-                  <VoxStatusLogo animateIdle size={24} state={orbState} />
+                  <VoxStatusLogo
+                    animateIdle
+                    fullOrb
+                    size={22}
+                    state={orbState}
+                  />
                 </span>
                 <span
                   role="status"

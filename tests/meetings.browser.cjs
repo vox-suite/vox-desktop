@@ -111,7 +111,9 @@ const assert = require("node:assert/strict");
     await detail.getByRole("button", { name: "Back to meetings" }).click();
     await open("Design review").click();
     await expect(
-      detail.getByRole("status").filter({ hasText: "Recording was interrupted" }),
+      detail
+        .getByRole("status")
+        .filter({ hasText: "Recording was interrupted" }),
     ).toBeVisible();
     await detail.getByRole("button", { name: "Back to meetings" }).click();
     const id = await page.evaluate(() => window.meetingFixture.captureEnded());
@@ -143,30 +145,22 @@ const assert = require("node:assert/strict");
     await detail.getByRole("button", { name: "Back to meetings" }).click();
     await expect(open("Support handoff")).toBeVisible();
 
-    const live = page.getByRole("region", { name: "Meeting recording status" });
-    await expect(live.getByRole("status")).toHaveText("Not recording");
-    await live
-      .getByRole("button", { name: "Record meeting", exact: true })
-      .click();
-    const capture = page.getByRole("dialog", { name: "Record this meeting" });
-    await expect(capture.getByLabel("Recording title")).toHaveValue("");
+    const library = page.getByRole("region", { name: "Meeting library" });
     await expect(
-      capture.getByRole("button", { name: "Start local recording" }),
-    ).toBeDisabled();
-    await capture.getByRole("checkbox", { name: /Prepare a recap/ }).check();
-    await capture
-      .getByRole("button", { name: "Start recording with recap" })
-      .click();
-    await expect(live.getByRole("status")).toHaveText("Recording");
-    await expect(live.getByLabel("Elapsed time")).toBeVisible();
+      library.getByRole("region", { name: "Meeting recording status" }),
+    ).toHaveCount(0);
+    await expect(
+      library.getByRole("button", { name: "Record meeting", exact: true }),
+    ).toHaveCount(0);
+    await page.evaluate(async () => {
+      const { meetingFixturePort } =
+        await import("/src/screenshots/meetings.ts");
+      await meetingFixturePort.recording.start(undefined, true);
+    });
     await expect(
       page.getByRole("region", { name: "Active meeting recording" }),
     ).toHaveCount(0);
-    await expect(open("Untitled meeting")).toBeVisible();
-    await expect(live).toContainText("Mic active");
-    await expect(live).toContainText("Computer audio quiet");
-    await live.getByRole("button", { name: "Stop recording" }).click();
-    await expect(live.getByRole("status")).toHaveText("Not recording");
+    await expect(open("Untitled meeting")).toContainText("Recording");
     assert.deepEqual(errors, []);
     console.log(
       "PASS recap evidence, transcript sources, search, export, paging, and narrow navigation",

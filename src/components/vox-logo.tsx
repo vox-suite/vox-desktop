@@ -12,13 +12,52 @@ export type { VoxOrbVisualState } from "./vox-logo-motion";
 import orbVideo from "@/assets/vox-orb.mp4";
 import orbPoster from "@/assets/vox-orb.png";
 
-function paintOrb(
+type OrbFrame = HTMLImageElement | HTMLVideoElement;
+
+function drawOrbSphere(
   context: CanvasRenderingContext2D,
-  source: CanvasImageSource,
+  source: OrbFrame,
   resolution: number,
 ) {
+  const width =
+    source instanceof HTMLVideoElement
+      ? source.videoWidth
+      : source.naturalWidth;
+  const height =
+    source instanceof HTMLVideoElement
+      ? source.videoHeight
+      : source.naturalHeight;
+  const drawHemisphere = () => {
+    context.drawImage(
+      source,
+      width * 0.09,
+      height * 0.17,
+      width * 0.82,
+      height * 0.44,
+      0,
+      0,
+      resolution,
+      resolution / 2,
+    );
+  };
+
+  drawHemisphere();
+  context.save();
+  context.translate(0, resolution);
+  context.scale(1, -1);
+  drawHemisphere();
+  context.restore();
+}
+
+function paintOrb(
+  context: CanvasRenderingContext2D,
+  source: OrbFrame,
+  resolution: number,
+  fullOrb: boolean,
+) {
   context.clearRect(0, 0, resolution, resolution);
-  context.drawImage(source, 0, 0, resolution, resolution);
+  if (fullOrb) drawOrbSphere(context, source, resolution);
+  else context.drawImage(source, 0, 0, resolution, resolution);
   const frame = context.getImageData(0, 0, resolution, resolution);
   applyOrbTransparency(frame.data);
   context.putImageData(frame, 0, 0);
@@ -29,6 +68,7 @@ const playbackSpeed = { idle: 1, connecting: 1.5, active: 1.15, error: 1 };
 export function VoxLogo({
   animated = false,
   animateIdle = true,
+  fullOrb = false,
   state = "idle",
   size = 28,
   speed = 1,
@@ -36,6 +76,7 @@ export function VoxLogo({
 }: {
   animated?: boolean;
   animateIdle?: boolean;
+  fullOrb?: boolean;
   state?: VoxOrbVisualState;
   size?: number;
   speed?: number;
@@ -66,7 +107,7 @@ export function VoxLogo({
     const poster = new Image();
     let hasFrame = false;
     poster.onload = () => {
-      if (!hasFrame) paintOrb(context, poster, resolution);
+      if (!hasFrame) paintOrb(context, poster, resolution, fullOrb);
     };
     poster.src = orbPoster;
 
@@ -83,7 +124,7 @@ export function VoxLogo({
     const paintFrame = () => {
       frameCallback = undefined;
       if (video.paused || reducedMotion.matches) return;
-      paintOrb(context, video, resolution);
+      paintOrb(context, video, resolution, fullOrb);
       hasFrame = true;
       frameCallback = video.requestVideoFrameCallback(paintFrame);
     };
@@ -100,7 +141,7 @@ export function VoxLogo({
         video.pause();
         stopFrames();
         if (reducedMotion.matches && poster.naturalWidth) {
-          paintOrb(context, poster, resolution);
+          paintOrb(context, poster, resolution, fullOrb);
         }
         return;
       }
@@ -132,11 +173,15 @@ export function VoxLogo({
       video.pause();
       stopFrames();
     };
-  }, [play, size]);
+  }, [fullOrb, play, size]);
 
   return (
     <span
-      className={cn("relative inline-block shrink-0 align-middle", className)}
+      className={cn(
+        "relative inline-block shrink-0 align-middle",
+        fullOrb && "vox-logo-sphere",
+        className,
+      )}
       style={{ width: size, height: size }}
       role="img"
       aria-label="Vox"

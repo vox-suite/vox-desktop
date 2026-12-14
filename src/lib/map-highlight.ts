@@ -5,7 +5,7 @@ import { readToken } from "@/lib/theme";
 export const HIGHLIGHT_SOURCE = "vox-highlight-source";
 export const HIGHLIGHT_LAYER = "vox-highlight-layer";
 export function highlightColor() {
-  return document.documentElement.dataset.theme === "light" ? readToken("sky") : "#3d6aa3";
+  return document.documentElement.dataset.theme === "light" ? readToken("sky") : "#60a5fa";
 }
 
 export function highlightOpacity() {

@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { VoxLogo } from "@/components/vox-logo";
+import { meetingRecording } from "@/features/meetings/api";
 import {
   House,
   NotebookPen,
@@ -120,11 +121,13 @@ const THEMES = [
 }[];
 
 const INTERACTIVE = "button, a, input, textarea, select, [role='menuitem']";
+const subscribeToNothing = () => () => {};
 
 export function AppSidebar({
   activeTab,
   showWorkspaceFeatures,
   onTabChange,
+  accountId,
   accountLabel,
   userName,
   avatarUrl,
@@ -134,6 +137,7 @@ export function AppSidebar({
   activeTab: ShellTab;
   showWorkspaceFeatures: boolean;
   onTabChange: (tab: ShellTab) => void;
+  accountId: string;
   accountLabel: string;
   userName?: string | null;
   avatarUrl?: string | null;
@@ -147,6 +151,14 @@ export function AppSidebar({
   const resolvedTheme = useTheme();
   const appUpdate = useAppUpdate();
   const [updateDismissed, setUpdateDismissed] = useState<string | null>(null);
+  const recorder = showWorkspaceFeatures ? meetingRecording(accountId) : null;
+  const recording = useSyncExternalStore(
+    recorder?.subscribe ?? subscribeToNothing,
+    () => {
+      const phase = recorder?.snapshot().status.phase;
+      return phase === "recording" || phase === "stopping";
+    },
+  );
   const themeIndex = THEMES.findIndex(
     (t) => t.pref === (showWorkspaceFeatures ? themePref : resolvedTheme),
   );
@@ -195,7 +207,7 @@ export function AppSidebar({
       onMouseLeave={() => {
         dragOrigin.current = null;
       }}
-      className="vox-sidebar z-30 p-0 group-data-[side=left]:border-r-0 [&_[data-sidebar=sidebar]]:relative [&_[data-sidebar=sidebar]]:isolate [&_[data-sidebar=sidebar]]:rounded-none [&_[data-sidebar=sidebar]]:bg-sidebar/90 [&_[data-sidebar=sidebar]]:backdrop-blur-[30px]"
+      className="z-30 p-0 group-data-[side=left]:border-r-0 [&_[data-sidebar=sidebar]]:relative [&_[data-sidebar=sidebar]]:isolate [&_[data-sidebar=sidebar]]:rounded-none"
     >
       <SidebarHeader className="vox-sidebar-header gap-3 px-2 pb-2 pt-1">
         <div className="flex h-6 items-center justify-between group-data-[collapsible=icon]:justify-center">
@@ -235,7 +247,9 @@ export function AppSidebar({
           <div className="flex h-10 min-w-0 items-center gap-2">
             <span aria-hidden="true" className="flex shrink-0">
               <VoxLogo
+                animated
                 size={36}
+                speed={0.8}
                 className="group-data-[collapsible=icon]:size-7!"
               />
             </span>
@@ -267,17 +281,31 @@ export function AppSidebar({
                   <SidebarMenuButton
                     isActive={activeTab === item.id}
                     aria-current={activeTab === item.id ? "page" : undefined}
+                    aria-label={
+                      item.id === "meetings" && recording
+                        ? "Meetings, recording"
+                        : undefined
+                    }
                     tooltip={item.label}
                     onClick={() => {
                       onTabChange(item.id);
                       if (isMobile) setOpenMobile(false);
                     }}
-                    className="vox-sidebar-tab h-8 rounded-lg px-3 text-[13px] text-muted-foreground group-data-[collapsible=icon]:after:hidden"
+                    className="vox-sidebar-tab relative h-8 rounded-lg px-3 text-[13px] text-muted-foreground"
                   >
                     <item.icon />
-                    <span className="group-data-[collapsible=icon]:sr-only">
+                    <span className="truncate group-data-[collapsible=icon]:sr-only">
                       {item.label}
                     </span>
+                    {item.id === "meetings" && recording && (
+                      <span
+                        aria-hidden="true"
+                        data-recording-indicator
+                        className="relative ml-auto size-1.5 shrink-0 rounded-full bg-success group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-1"
+                      >
+                        <span className="absolute inset-0 rounded-full bg-success opacity-70 motion-safe:animate-ping" />
+                      </span>
+                    )}
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
@@ -385,14 +413,14 @@ export function AppSidebar({
                   align="end"
                   sideOffset={16}
                   collisionPadding={16}
-                  className="w-56 rounded-2xl p-1.5 border border-line bg-panel/90 shadow-float ring-0 backdrop-blur-[30px]"
+                  className="w-56 rounded-md border border-line bg-panel/90 p-1.5 shadow-float ring-0 backdrop-blur-[30px]"
                 >
                   <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
                     Vox Desktop · v{__APP_VERSION__}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
-                    className="rounded-xl"
+                    className="rounded-sm"
                     onSelect={() => onTabChange("settings")}
                   >
                     <Settings />
@@ -400,7 +428,7 @@ export function AppSidebar({
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     variant="destructive"
-                    className="rounded-xl"
+                    className="rounded-sm"
                     onClick={onSignOut}
                   >
                     <LogOut />
