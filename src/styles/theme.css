@@ -116,7 +116,7 @@
 }
 
 [data-theme="dark"] {
-  --vox-sidebar: #1a191c;
+  --vox-sidebar: var(--vox-surface-raised);
 }
 
 /* The Desktop map carries the same mint and blue tones as the Vox orb. */
