@@ -139,7 +139,16 @@ impl Store {
                         && title.chars().count() <= 80
                         && !title.chars().any(char::is_control)
                 }) {
-                    job.meeting.title = title.into();
+                    let source = if job.automatic {
+                        job.meeting
+                            .title
+                            .strip_suffix(" meeting")
+                            .or_else(|| job.meeting.title.strip_suffix(" huddle"))
+                            .unwrap_or("Meeting")
+                    } else {
+                        "Meeting"
+                    };
+                    job.meeting.title = format!("{source}: {title}");
                 }
             }
             job.meeting.analysis = Some(AttachedAnalysis {
@@ -170,9 +179,21 @@ mod tests {
                 true,
                 "Zoom meeting",
                 Some("Rollout review"),
-                "Rollout review",
+                "Zoom: Rollout review",
             ),
-            (false, "", Some("Rollout review"), "Rollout review"),
+            (
+                true,
+                "Slack huddle",
+                Some("Rollout review"),
+                "Slack: Rollout review",
+            ),
+            (
+                true,
+                "Chrome meeting",
+                Some("Rollout review"),
+                "Chrome: Rollout review",
+            ),
+            (false, "", Some("Rollout review"), "Meeting: Rollout review"),
             (false, "My call", Some("Rollout review"), "My call"),
             (true, "Chrome meeting", None, "Chrome meeting"),
         ] {
