@@ -17,6 +17,7 @@ import {
   PhoneOff,
 } from "lucide-react";
 import { desktopActions } from "@/features/desktop-control/action-state";
+import { VoiceOrb } from "./voice-orb";
 import { VoxStatusLogo } from "@/components/vox-status-logo";
 import { ConversationTape } from "@/components/conversation-tape";
 import {
@@ -120,9 +121,7 @@ export function SidebarVoiceControls({
                 }}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left disabled:cursor-default focus-visible:outline-2 focus-visible:outline-ring group-data-[collapsible=icon]:flex-none"
               >
-                <span className="flex size-7 shrink-0 items-center justify-center text-violet">
-                  <VoxStatusLogo fullOrb size={22} state={orbState} />
-                </span>
+                <VoiceOrb state={orbState} speaking={speaking} muted={muted} />
                 <span
                   role="status"
                   className="min-w-0 truncate text-xs font-medium group-data-[collapsible=icon]:sr-only"

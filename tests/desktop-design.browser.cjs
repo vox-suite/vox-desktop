@@ -23,7 +23,21 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await expect
       .poll(() => video.evaluate((el) => el.currentTime))
       .toBeGreaterThan(0);
+    const orb = page.locator('button[aria-label="Talk to Vox"] .voice-orb');
+    await expect(orb).toHaveAttribute("data-phase", "idle");
+    await expect(orb.locator("video,canvas")).toHaveCount(0);
+    const motion = () =>
+      orb.evaluate((el) =>
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) =>
+            ["voice-columns", "voice-rows"].includes(a.animationName),
+          )
+          .map((a) => a.playState),
+      );
+    await expect.poll(motion).toEqual(["running", "running"]);
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(motion).toEqual([]);
     await expect.poll(() => video.evaluate((el) => el.paused)).toBe(true);
     for (const theme of ["light", "dark"]) {
       await themeButton.focus();
@@ -45,6 +59,10 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         await expect(accentButton).toHaveAccessibleName(
           "Accent color, " + accent,
         );
+        const texture = await orb
+          .locator(".voice-orb-core")
+          .evaluate((el) => getComputedStyle(el, "::before").backgroundImage);
+        expect(texture).toContain("voice-" + accent.toLowerCase() + ".webp");
         const palette = await page.evaluate(() => {
           const style = getComputedStyle(document.documentElement);
           return [
@@ -110,6 +128,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await expect
       .poll(() => video.evaluate((el) => el.currentTime))
       .toBeGreaterThan(0);
+    await expect.poll(motion).toEqual(["running", "running"]);
     const sidebar = page.locator('[data-slot="sidebar-container"]');
     await expect(
       sidebar.getByRole("button", { name: "Settings", exact: true }),

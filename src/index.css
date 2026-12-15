@@ -118,19 +118,6 @@ a,
   outline-offset: -1px;
 }
 
-.vox-logo-sphere {
-  overflow: hidden;
-  border-radius: 50%;
-  background:
-    radial-gradient(ellipse at 60% 84%, color-mix(in srgb, var(--vox-action) 42%, transparent), transparent 55%),
-    radial-gradient(circle at 35% 25%, var(--vox-action), color-mix(in srgb, var(--vox-action) 42%, black) 54%, color-mix(in srgb, var(--vox-action) 16%, black) 94%);
-  box-shadow: inset 0 0 0 1px rgb(174 210 255 / 25%);
-}
-
-.vox-logo-sphere > canvas {
-  mask-image: linear-gradient(#000 50%, rgb(0 0 0 / 68%));
-}
-
 /* Mission-control map chrome */
 .vox-map-host,
 .vox-map-host .maplibregl-map,
