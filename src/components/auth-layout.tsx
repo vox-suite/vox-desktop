@@ -19,14 +19,24 @@ export function AuthLayout({
   return (
     <main
       data-tauri-drag-region
-      className="relative flex h-full w-full flex-col items-center justify-center gap-6 overflow-hidden bg-background px-6"
+      className="relative flex h-full w-full flex-col items-center justify-center-safe gap-5 overflow-auto bg-background p-6"
     >
-      <VoxLogo className="relative" size={96} animated state={error ? "error" : "idle"} />
+      <VoxLogo
+        className="relative"
+        size={96}
+        animated
+        state={error ? "error" : "idle"}
+      />
       <div className="relative flex w-full max-w-md flex-col gap-4 text-center">
         <div className="flex flex-col items-center gap-2">
-          <h1 className="flex items-center gap-2 font-heading text-3xl font-semibold">
+          <h1 className="flex flex-wrap items-center justify-center gap-2 font-heading text-2xl font-semibold tracking-tight">
             {title}
-            <Badge variant="secondary" className="h-auto rounded-full bg-coral/20 px-2 py-[3px] font-mono text-[10px] font-normal uppercase tracking-[1px] text-foreground">{badge}</Badge>
+            <Badge
+              variant="secondary"
+              className="h-auto rounded-full bg-selected px-2 py-1 text-xs font-medium text-action"
+            >
+              {badge}
+            </Badge>
           </h1>
           <p className="text-sm text-muted-foreground">{description}</p>
         </div>

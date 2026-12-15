@@ -35,7 +35,7 @@ export function TimelineHeader({
   onRangeChange: (range: DateRange | null) => void;
 }) {
   return (
-    <PageHeader className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border bg-surface px-3 py-2.5 sm:px-6 sm:py-3">
+    <PageHeader className="flex-wrap gap-x-4 gap-y-2">
       <div className="flex min-w-0 flex-1 items-center gap-3.5">
         <Popover>
           <PopoverTrigger asChild>
@@ -43,12 +43,12 @@ export function TimelineHeader({
               type="button"
               aria-label="Select date range"
               title="Select date range"
-              className="flex size-10 shrink-0 flex-col items-center justify-center rounded-lg border border-border bg-card shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-violet"
+              className="flex size-10 shrink-0 flex-col items-center justify-center rounded-lg border border-border bg-card shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <span className="font-mono text-[8.5px] font-bold uppercase tracking-wider text-destructive leading-none">
+              <span className="text-[10px] font-semibold tracking-wide text-action leading-none">
                 {anchor.toLocaleDateString(undefined, { month: "short" })}
               </span>
-              <span className="font-mono text-[14px] font-bold text-foreground leading-tight">
+              <span className="text-sm font-bold text-foreground leading-tight">
                 {anchor.getDate()}
               </span>
             </button>
@@ -65,19 +65,19 @@ export function TimelineHeader({
         </Popover>
 
         <div className="min-w-0">
-          <h1 className="truncate text-base font-semibold tracking-tight text-foreground leading-tight">
+          <h1 className="vox-page-title truncate">
             {anchor.toLocaleDateString(undefined, {
               month: "long",
               year: "numeric",
             })}
           </h1>
-          <p className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground leading-tight">
+          <p className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground leading-tight">
             {rangeLabel(mode, anchor, days)}
           </p>
         </div>
       </div>
 
-      <div className="no-drag flex w-full flex-wrap items-center justify-between gap-2.5 sm:w-auto sm:justify-end">
+      <div className="no-drag flex w-full flex-wrap items-center justify-between gap-2.5 @min-[36rem]/timeline:w-auto @min-[36rem]/timeline:justify-end">
         <Button
           variant="secondary"
           size="icon"
@@ -111,14 +111,14 @@ export function TimelineHeader({
         </div>
 
         <Tabs value={mode} onValueChange={(v) => onModeChange(v as ViewMode)}>
-          <TabsList className="border border-border bg-card">
-            <TabsTrigger value="day" className="px-3 text-[11.5px]">
+          <TabsList aria-label="Timeline range">
+            <TabsTrigger value="day" className="px-3 text-[13px]">
               Day
             </TabsTrigger>
-            <TabsTrigger value="week" className="px-3 text-[11.5px]">
+            <TabsTrigger value="week" className="px-3 text-[13px]">
               Week
             </TabsTrigger>
-            <TabsTrigger value="month" className="px-3 text-[11.5px]">
+            <TabsTrigger value="month" className="px-3 text-[13px]">
               Month
             </TabsTrigger>
           </TabsList>

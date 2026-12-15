@@ -216,7 +216,7 @@ export function CoreAccountPanel({
             <p
               className={cn(
                 "min-w-0 wrap-anywhere text-sm font-medium",
-                !isImport && account.account_id !== "import" && "text-sky",
+                !isImport && account.account_id !== "import" && "text-action",
               )}
             >
               {account.display_name || account.account_id}

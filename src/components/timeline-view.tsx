@@ -208,7 +208,7 @@ export function TimelineView({
       >
         <section
           aria-label="Timeline"
-          className="vox-canvas-panel relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-surface [grid-area:canvas]"
+          className="vox-canvas-panel @container/timeline relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-surface [grid-area:canvas]"
           onClickCapture={(event) => {
             const button =
               event.target instanceof Element && event.target.closest("button");

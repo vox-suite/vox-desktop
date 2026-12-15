@@ -130,10 +130,10 @@ export function TasksPage({
     }
   }
   return (
-    <PageContainer aria-label="Tasks">
+    <PageContainer aria-label="Tasks" className="@container/tasks">
       <PageHeader>
-        <div className="flex flex-wrap items-center gap-x-3">
-          <h1 className="text-lg font-semibold">Tasks</h1>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h1 className="vox-page-title">Tasks</h1>
           {items && (
             <span className="text-xs text-muted-foreground" aria-live="polite">
               {items.filter((t) => t.state === "confirmed").length} open ·{" "}
@@ -213,7 +213,7 @@ export function TasksPage({
         onValueChange={setActive}
         className="min-h-0 flex-1 gap-0"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-(--vox-page-inset) py-4">
           <TabsList aria-label="Task view">
             <TabsTrigger value="board">
               <Columns3 />
@@ -228,7 +228,7 @@ export function TasksPage({
               Archive
             </TabsTrigger>
           </TabsList>
-          <label className="relative w-full sm:w-56">
+          <label className="relative w-full @min-[36rem]/tasks:w-56">
             <Search
               aria-hidden
               className="absolute left-2.5 top-2 size-4 text-muted-foreground"
@@ -256,12 +256,12 @@ export function TasksPage({
             {failure}
           </p>
         )}
-        <PageBody className="@container px-5 pb-5">
+        <PageBody className="@container px-(--vox-page-inset) pb-5">
           <TabsContent
             value={active}
             key={active}
             className={
-              board ? "grid gap-3 @min-[660px]:grid-cols-3" : "grid gap-5"
+              board ? "grid gap-5 @min-[660px]:grid-cols-3" : "grid gap-5"
             }
           >
             {states
@@ -282,14 +282,12 @@ export function TasksPage({
                     key={state}
                     aria-label={labels[state]}
                     className={
-                      board
-                        ? "min-w-0 rounded-2xl border border-border/60 bg-surface p-2.5"
-                        : "min-w-0"
+                      board ? "min-w-0 border-t border-border pt-1" : "min-w-0"
                     }
                   >
                     <header className="flex items-center gap-2 px-1 py-2">
                       <Icon aria-hidden className={"size-4 " + tones[state]} />
-                      <h2 className="text-sm font-semibold">{labels[state]}</h2>
+                      <h2 className="vox-section-title">{labels[state]}</h2>
                       {rows && (
                         <span className="rounded-md bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
                           {rows.length}
@@ -304,7 +302,7 @@ export function TasksPage({
                       />
                     )}
                     {rows?.length === 0 && (
-                      <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-xs leading-5 text-muted-foreground">
+                      <p className="mt-1 rounded-xl bg-surface px-4 py-7 text-center text-sm leading-5 text-muted-foreground">
                         {query.trim() ? "No matching tasks" : groups[state]}
                       </p>
                     )}
@@ -393,12 +391,12 @@ function TaskCard({
     <li
       className={
         board
-          ? "min-w-0 rounded-xl border border-border bg-surface-raised p-3.5 shadow-sm"
+          ? "min-w-0 rounded-xl border border-border bg-surface p-4"
           : "flex flex-wrap items-center justify-between gap-2 py-3 px-1"
       }
     >
       <div className={board ? "" : "min-w-48 flex-1"}>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex min-h-5 flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {meeting ? (
             <Button
               variant="link"
@@ -422,14 +420,14 @@ function TaskCard({
             "Personal"
           )}
           {unclear && (
-            <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground">
+            <span className="rounded-md bg-warning/10 px-1.5 py-0.5 font-medium text-warning">
               Review ownership
             </span>
           )}
         </div>
         <h3
           className={
-            "my-2 text-sm font-medium leading-5 [overflow-wrap:anywhere] " +
+            "my-2 font-sans text-sm font-semibold leading-5 [overflow-wrap:anywhere] " +
             (state === "done" ? "text-muted-foreground line-through" : "")
           }
         >
@@ -453,7 +451,7 @@ function TaskCard({
         <div
           className={
             "flex flex-wrap items-center justify-end gap-1 " +
-            (board ? "mt-3 border-t border-border pt-2.5" : "")
+            (board ? "mt-4" : "")
           }
         >
           {state === "suggested" && (

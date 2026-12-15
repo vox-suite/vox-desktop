@@ -16,3 +16,17 @@ test("the blue halo retains its hue as it fades into partial transparency", () =
 
   assert.deepEqual([...halo], [51, 102, 255, 52]);
 });
+
+test("warm accents preserve the halo opacity and white reflections", () => {
+  const original = Uint8ClampedArray.of(12, 24, 60, 255, 255, 255, 255, 255);
+  const red = original.slice();
+  const orange = original.slice();
+  applyOrbTransparency(red, "red");
+  applyOrbTransparency(orange, "orange");
+  for (const pixels of [red, orange]) {
+    assert.equal(pixels[3], 52);
+    assert.equal(pixels[0], 255);
+    assert.deepEqual([...pixels.slice(4)], [255, 255, 255, 255]);
+  }
+  assert.ok(orange[1] > red[1]);
+});

@@ -181,7 +181,7 @@ export function HomeShell({
             activeTab === "connections" || activeTab === "timeline"
               ? "vox-canvas-inset"
               : activeTab === "agent"
-                ? "vox-content-frame pointer-events-none"
+                ? "vox-content-frame vox-map-inset pointer-events-none"
                 : "vox-content-frame"
           }
         >
@@ -237,14 +237,14 @@ export function HomeShell({
 function PageLoadingFrame({ title }: { title: string }) {
   return (
     <PageContainer aria-busy="true" aria-label={`Loading ${title}`}>
-      <PageHeader className="h-16 px-6 py-0">
+      <PageHeader className="py-0">
         <div className="flex items-center gap-3.5">
           <span
             aria-hidden="true"
             className="size-10 animate-pulse rounded-lg bg-muted"
           />
           <div className="leading-tight">
-            <h1 className="text-base font-semibold tracking-tight">{title}</h1>
+            <h1 className="vox-page-title">{title}</h1>
             <span
               aria-hidden="true"
               className="mt-0.5 block h-4 w-20 animate-pulse rounded-sm bg-muted"

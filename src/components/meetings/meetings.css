@@ -2,19 +2,16 @@
   container: meetings / inline-size;
 }
 
-.meeting-list {
-  background: var(--vox-surface);
-}
-
 .meeting-library-layout {
   display: grid;
-  grid-template-columns: clamp(13rem, 22.5%, 17rem) minmax(0, 1fr);
+  grid-template-columns: clamp(13.75rem, 24%, 18rem) minmax(0, 1fr);
   block-size: 100%;
 }
 
 .meeting-list {
   min-block-size: 0;
   overflow: auto;
+  background: var(--background);
   padding: 0.75rem;
   padding-inline-end: 0.375rem;
   border-inline-end: 1px solid var(--border);
@@ -28,10 +25,6 @@
   display: grid;
   gap: 0.625rem;
   padding-block: 0.5rem 0.75rem;
-  background: var(--vox-surface);
-}
-
-.meeting-list-search input {
   background: var(--background);
 }
 
@@ -55,12 +48,12 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
   gap: 0.2rem 0.625rem;
-  border-radius: 0.375rem;
+  border-radius: var(--radius-lg);
 }
 
 .meeting-list-item[aria-current="true"] {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  background: var(--vox-selected);
+  color: var(--vox-action);
 }
 
 .meeting-list-time,
@@ -93,7 +86,7 @@
 }
 
 .meeting-document-top {
-  padding-block-start: 1.25rem;
+  padding-block-start: 1.375rem;
 }
 
 .meeting-document-heading {
@@ -104,7 +97,7 @@
 }
 
 .meeting-document-title {
-  font-size: 1.375rem;
+  font-size: var(--vox-title-size);
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.3;
@@ -149,7 +142,7 @@
 .meeting-recap-heading {
   color: var(--foreground);
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: var(--vox-section-size);
   line-height: 1.4;
 }
 
@@ -162,14 +155,10 @@
 }
 
 .meeting-recap-text {
-  color: color-mix(in srgb, var(--foreground) 40%, var(--muted-foreground));
-  font-size: 0.875rem;
-  line-height: 1.6;
-  max-inline-size: 62ch;
-}
-
-.meeting-recap-text.meeting-recap-items {
+  color: var(--vox-reading);
   font-size: 0.9375rem;
+  line-height: 1.65;
+  max-inline-size: 68ch;
 }
 
 .meeting-recap-questions {
@@ -265,7 +254,7 @@
 }
 
 .meeting-transcript-turn[data-cited="true"] {
-  background: var(--accent);
+  background: var(--vox-selected);
 }
 
 .meeting-transcript-time {
@@ -379,6 +368,7 @@
   }
 
   .meeting-detail-context {
+    background: var(--background);
     border-block-start: 0;
     border-inline-start: 1px solid var(--border);
   }

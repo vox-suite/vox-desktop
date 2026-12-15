@@ -23,7 +23,7 @@ export function PageHeader({ className, ...props }: ComponentProps<"header">) {
     <header
       data-page-header
       className={cn(
-        "relative shrink-0 flex items-center justify-between gap-4 border-b border-border bg-background px-6 py-3",
+        "relative shrink-0 flex min-h-(--vox-header-height) items-center justify-between gap-4 border-b border-border bg-surface px-(--vox-page-inset) py-3",
         className,
       )}
       {...props}

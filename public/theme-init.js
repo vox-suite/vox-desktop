@@ -3,6 +3,8 @@
   var query = matchMedia("(prefers-color-scheme: light)");
   var pref = "auto";
   try {
+    var accent = localStorage.getItem("vox-accent");
+    if (accent === "red" || accent === "orange") root.dataset.accent = accent;
     pref = localStorage.getItem("vox-theme") || "auto";
   } catch (e) {}
   root.dataset.themePref = pref;

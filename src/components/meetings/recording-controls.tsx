@@ -415,8 +415,9 @@ function Controls({
               </span>
               <span className="block text-xs text-muted-foreground">
                 Gemini transcribes audio during the call, writes Hindi in Roman
-                Hinglish and translates other languages into English. Vox prepares
-                your recap and suggests a title if you leave it blank.
+                Hinglish and translates other languages into English. Vox highlights
+                decisions, open questions and blockers in the recap, suggests
+                tasks for your commitments and fills in a blank title.
               </span>
             </span>
           </label>

@@ -4,7 +4,7 @@ import { applySceneTheme, createSceneLayer } from "@/lib/map-scene";
 import { subscribeMapScene } from "@/lib/scene-source";
 import { ensure3dBuildings, ensureMissionControlLook } from "@/lib/map-style";
 import { maplibregl, workerReady } from "@/lib/maplibre";
-import { useTheme } from "@/lib/theme";
+import { useTheme, useAccent } from "@/lib/theme";
 
 const FALLBACK = { lng: 80.2707, lat: 13.0827 };
 const STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
@@ -49,6 +49,7 @@ export function useMissionMap({
   );
   const unsubScene = useRef<(() => void) | null>(null);
   const theme = useTheme();
+  const accent = useAccent();
 
   useEffect(() => {
     foregroundRef.current = foreground;
@@ -66,7 +67,7 @@ export function useMissionMap({
     if (!map || !mapReady) return;
     ensureMissionControlLook(map);
     applySceneTheme(map);
-  }, [theme, mapReady]);
+  }, [theme, accent, mapReady]);
 
   useEffect(() => {
     if (!mapNode.current || mapRef.current) return;

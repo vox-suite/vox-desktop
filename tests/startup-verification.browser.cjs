@@ -25,14 +25,22 @@ const {
       },
     );
     await page.goto(
-      "http://127.0.0.1:1421/screenshots.html?screen=verification",
+      `${process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432"}/screenshots.html?screen=verification`,
     );
+    // The development fixture handles both requests locally.
+    const verification = page.getByRole("heading", {
+      name: /Verify your phone number/,
+    });
+    await expect(verification).toBeVisible();
+    await expect(page.locator(".vox-map-host")).toHaveCount(0);
+    await page.getByLabel("Account phone number").fill("+14155550123");
+    await page.getByRole("button", { name: "Send verification code" }).click();
+    await page.getByLabel(/Code sent to/).fill("123456");
+    await page.getByRole("button", { name: "Verify code" }).click();
     await expect(
       page.getByRole("button", { name: "Home", exact: true }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Verify your number" }),
-    ).toHaveCount(0);
+    await expect(verification).toHaveCount(0);
     const map = page.locator(".vox-map-host");
     await expect(map.locator("canvas")).toBeAttached();
     await expect(map).toHaveAttribute("data-ready", "false");
@@ -47,7 +55,7 @@ const {
     await expect(map.locator("canvas")).toHaveCSS("visibility", "visible");
     expect(errors).toEqual([]);
     console.log(
-      "PASS: unverified accounts open Home directly; the map reveals after themed render",
+      "PASS: verified accounts enter Home; the map reveals after themed render",
     );
   } finally {
     await browser.close();

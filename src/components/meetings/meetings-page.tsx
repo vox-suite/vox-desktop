@@ -219,7 +219,16 @@ export function MeetingsPage({
         {!items.length && !state.loaded ? (
           <div className="meeting-library-layout" data-detail-open={false}>
             <div className="meeting-list">
-              {navigationToggle}
+              <div className="meeting-list-toolbar">
+                <div className="flex items-center gap-2">
+                  {navigationToggle}
+                  <span aria-hidden="true" className="vox-page-title mr-auto">
+                    Meetings
+                  </span>
+                  <Skeleton className="h-7 w-20 motion-reduce:animate-none" />
+                </div>
+                <Skeleton className="h-9 w-full motion-reduce:animate-none" />
+              </div>
               <StateRows label="Loading meetings…" />
             </div>
             <div className="meeting-detail">
@@ -268,7 +277,19 @@ export function MeetingsPage({
               aria-label="Saved meetings"
             >
               <div className="meeting-list-toolbar">
-                {navigationToggle}
+                <div className="flex flex-wrap items-center gap-2">
+                  {navigationToggle}
+                  <span aria-hidden="true" className="vox-page-title mr-auto">
+                    Meetings
+                  </span>
+                  <MeetingDiscovery
+                    timezone={timezone}
+                    onOpen={(id, at) => {
+                      setSearch("");
+                      void library.select(id, at);
+                    }}
+                  />
+                </div>
                 <div className="meeting-list-search relative">
                   <Search
                     className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -284,13 +305,6 @@ export function MeetingsPage({
                     onChange={(event) => setSearch(event.target.value)}
                   />
                 </div>
-                <MeetingDiscovery
-                  timezone={timezone}
-                  onOpen={(id, at) => {
-                    setSearch("");
-                    void library.select(id, at);
-                  }}
-                />
               </div>
               {!items.length && !state.error && !state.listLoading && (
                 <p
@@ -319,7 +333,7 @@ export function MeetingsPage({
                           }
                           onClick={() => void library.select(meeting.id)}
                         >
-                          <span className="min-w-0 truncate">
+                          <span className="line-clamp-2 min-w-0 text-[13px] leading-5 whitespace-normal wrap-anywhere">
                             {meeting.title}
                           </span>
                           <time

@@ -6,7 +6,13 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["dist/**", "src-tauri/**", "target/**", "node_modules/**"]),
+  globalIgnores([
+    "dist/**",
+    "src-tauri/**",
+    "target/**",
+    "node_modules/**",
+    "tools/meeting-prototype/.runtime/**",
+  ]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [

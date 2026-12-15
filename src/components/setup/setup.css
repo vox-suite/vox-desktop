@@ -14,8 +14,11 @@
 
 .setup-console-heading {
   position: absolute;
-  inset-block-start: 14px;
-  inset-inline: 16px;
+  inset-block-start: 0;
+  inset-inline: 0;
+  min-block-size: var(--vox-header-height);
+  padding: 0.75rem var(--vox-page-inset);
+  background: linear-gradient(var(--canvas-surface) 55%, transparent);
   z-index: 2;
   display: flex;
   align-items: center;
@@ -24,30 +27,14 @@
   pointer-events: none;
 }
 
-.setup-console-heading h1 {
-  color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-  text-shadow: 0 1px 8px var(--canvas-surface);
-}
-
 .setup-topology-status {
+  margin-block-start: 0.125rem;
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: var(--vox-meta-size);
 }
 
 .setup-console-heading .setup-add-node {
-  min-block-size: 34px;
-  padding-inline: 12px;
-  border-radius: var(--vox-radius-pill);
-  background: color-mix(in oklab, var(--vox-panel) 88%, transparent);
-  backdrop-filter: blur(12px);
   pointer-events: auto;
-}
-
-.setup-console-heading .setup-add-node:is(:hover, [data-state="open"]) {
-  background: var(--vox-surface-accent);
 }
 
 .setup-dither {

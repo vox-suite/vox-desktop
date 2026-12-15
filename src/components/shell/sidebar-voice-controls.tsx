@@ -44,7 +44,7 @@ export type SidebarVoiceProps = {
 
 type ChatMessage = { id: number; text: string; state: "sent" | "failed" };
 const iconButton =
-  "flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-ink/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-violet disabled:opacity-40";
+  "flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-ink/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40";
 
 export function SidebarVoiceControls({
   isActive,
@@ -108,7 +108,7 @@ export function SidebarVoiceControls({
     <Popover open={open} onOpenChange={setOpen}>
       <SidebarMenu>
         <SidebarMenuItem>
-          <div className="overflow-hidden rounded-xl border border-ink/10 bg-ink/[0.04] p-2 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
+          <div className="overflow-hidden rounded-xl border border-action/20 bg-action/10 p-2 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
             <div className="flex items-center gap-2 group-data-[collapsible=icon]:flex-col">
               <button
                 type="button"
@@ -118,7 +118,7 @@ export function SidebarVoiceControls({
                   setMessageError("");
                   onToggleCall();
                 }}
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left disabled:cursor-default focus-visible:outline-2 focus-visible:outline-violet group-data-[collapsible=icon]:flex-none"
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left disabled:cursor-default focus-visible:outline-2 focus-visible:outline-ring group-data-[collapsible=icon]:flex-none"
               >
                 <span className="flex size-7 shrink-0 items-center justify-center text-violet">
                   <VoxStatusLogo fullOrb size={22} state={orbState} />
@@ -319,7 +319,7 @@ export function SidebarVoiceControls({
             </p>
           )}
           <form
-            className="flex items-center gap-2 rounded-xl border border-ink/10 bg-ink/[0.04] px-3 focus-within:border-violet/40"
+            className="flex items-center gap-2 rounded-xl border border-ink/10 bg-ink/[0.04] px-3 focus-within:border-ring"
             onSubmit={async (event) => {
               event.preventDefault();
               if (!message.trim() || sending || !isActive) return;

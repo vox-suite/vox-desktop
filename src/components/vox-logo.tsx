@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef } from "react";
 import { WindowForegroundContext } from "@/hooks/use-window-foreground";
+import { useAccent, type Accent } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import {
   applyOrbTransparency,
@@ -55,12 +56,13 @@ function paintOrb(
   source: OrbFrame,
   resolution: number,
   fullOrb: boolean,
+  accent: Accent,
 ) {
   context.clearRect(0, 0, resolution, resolution);
   if (fullOrb) drawOrbSphere(context, source, resolution);
   else context.drawImage(source, 0, 0, resolution, resolution);
   const frame = context.getImageData(0, 0, resolution, resolution);
-  applyOrbTransparency(frame.data);
+  applyOrbTransparency(frame.data, accent);
   context.putImageData(frame, 0, 0);
 }
 
@@ -83,6 +85,7 @@ export function VoxLogo({
   speed?: number;
   className?: string;
 }) {
+  const accent = useAccent();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const foreground = useContext(WindowForegroundContext);
@@ -111,7 +114,7 @@ export function VoxLogo({
     const poster = new Image();
     let hasFrame = false;
     poster.onload = () => {
-      if (!hasFrame) paintOrb(context, poster, resolution, fullOrb);
+      if (!hasFrame) paintOrb(context, poster, resolution, fullOrb, accent);
     };
     poster.src = orbPoster;
 
@@ -128,7 +131,7 @@ export function VoxLogo({
     const paintFrame = () => {
       frameCallback = undefined;
       if (video.paused || reducedMotion.matches) return;
-      paintOrb(context, video, resolution, fullOrb);
+      paintOrb(context, video, resolution, fullOrb, accent);
       hasFrame = true;
       frameCallback = video.requestVideoFrameCallback(paintFrame);
     };
@@ -145,7 +148,7 @@ export function VoxLogo({
         video.pause();
         stopFrames();
         if (reducedMotion.matches && poster.naturalWidth) {
-          paintOrb(context, poster, resolution, fullOrb);
+          paintOrb(context, poster, resolution, fullOrb, accent);
         }
         return;
       }
@@ -177,7 +180,7 @@ export function VoxLogo({
       video.pause();
       stopFrames();
     };
-  }, [fullOrb, play, size]);
+  }, [accent, fullOrb, play, size]);
 
   return (
     <span

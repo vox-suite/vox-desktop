@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
-import { useSidebar } from "@/components/ui/sidebar";
+import { DEFAULT_SIDEBAR_WIDTH, useSidebar } from "@/components/ui/sidebar";
 
 const WIDTH_KEY = "vox.sidebar.width";
-const DEFAULT_WIDTH = 256;
 const MIN_WIDTH = 176;
 const MAX_WIDTH = 420;
 const COLLAPSE_BELOW = 120;
@@ -12,9 +11,9 @@ function storedWidth() {
     const value = Number(localStorage.getItem(WIDTH_KEY));
     if (value >= MIN_WIDTH && value <= MAX_WIDTH) return value;
   } catch {
-    return DEFAULT_WIDTH;
+    return DEFAULT_SIDEBAR_WIDTH;
   }
-  return DEFAULT_WIDTH;
+  return DEFAULT_SIDEBAR_WIDTH;
 }
 
 export function ResizeHandle() {

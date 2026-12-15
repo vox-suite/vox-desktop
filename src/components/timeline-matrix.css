@@ -4,8 +4,7 @@
   flex-direction: column;
   min-block-size: 0;
   min-inline-size: 0;
-  gap: var(--vox-content-gutter);
-  padding: var(--vox-content-gutter);
+  gap: 0;
   background: var(--canvas-surface);
 }
 
@@ -16,8 +15,6 @@
   min-block-size: 0;
   min-inline-size: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   background: var(--vox-surface);
 }
 
@@ -26,6 +23,7 @@
 }
 
 .timeline-matrix-readout {
+  border-block-start: 1px solid var(--border);
   flex: 1;
 }
 
@@ -36,7 +34,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px 16px;
-  padding: 12px 14px;
+  padding: 12px var(--vox-page-inset);
   border-block-end: 1px solid var(--border);
   background: var(--vox-surface-raised);
 }
@@ -49,15 +47,15 @@
 }
 
 .timeline-matrix-toolbar h2 {
-  font-size: 13px;
+  font-size: var(--vox-section-size);
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
 .timeline-matrix-caption {
   color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--vox-meta-size);
 }
 
 .timeline-matrix-scroll,
@@ -113,9 +111,9 @@
   position: sticky;
   inset-inline-start: 0;
   justify-self: start;
-  padding: 4px 8px;
+  padding: 5px var(--vox-page-inset);
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: var(--vox-meta-size);
 }
 
 .timeline-matrix-tick {
@@ -124,8 +122,7 @@
   padding-inline: 2px;
   border-inline-end: 1px solid var(--border);
   color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -134,7 +131,7 @@ button.timeline-matrix-tick:hover,
 .timeline-matrix-tick[data-active="true"] {
   background: color-mix(
     in oklab,
-    var(--vox-sky) 12%,
+    var(--vox-action) 12%,
     var(--vox-surface-raised)
   );
   color: var(--foreground);
@@ -178,9 +175,9 @@ button.timeline-matrix-tick:hover,
 
 .timeline-matrix-occupied[aria-pressed="true"] {
   z-index: 1;
-  border-color: var(--vox-sky);
-  background: color-mix(in oklab, var(--vox-sky) 20%, var(--vox-surface));
-  box-shadow: inset 0 0 12px color-mix(in srgb, var(--vox-sky) 13%, transparent);
+  border-color: var(--vox-action);
+  background: color-mix(in oklab, var(--vox-action) 20%, var(--vox-surface));
+  box-shadow: inset 0 0 12px color-mix(in srgb, var(--vox-action) 13%, transparent);
 }
 
 .timeline-matrix-occupied:focus-visible,
@@ -233,7 +230,7 @@ button.timeline-matrix-tick:hover,
 }
 
 .timeline-matrix-duration[data-active="true"] {
-  background: var(--vox-sky);
+  background: var(--vox-action);
 }
 
 .timeline-matrix-crosshair {
@@ -242,7 +239,7 @@ button.timeline-matrix-tick:hover,
   inset-block: 34px 0;
   inset-inline-start: calc(100% * var(--timeline-position));
   border-inline-start: 1px dashed
-    color-mix(in srgb, var(--vox-sky) 60%, transparent);
+    color-mix(in srgb, var(--vox-action) 60%, transparent);
   pointer-events: none;
 }
 
@@ -264,22 +261,26 @@ button.timeline-matrix-tick:hover,
   grid-template-columns: max-content 20px minmax(0, 1fr) auto 15px;
   align-items: center;
   gap: 9px;
-  min-block-size: 38px;
-  padding: 5px 14px;
+  min-block-size: 44px;
+  padding: 6px var(--vox-page-inset);
   border-block-end: 1px solid var(--border);
   text-align: start;
-  font-size: 12px;
+  font-size: 0.875rem;
 }
 
-.timeline-matrix-event:is(:hover, [data-active="true"]) {
+.timeline-matrix-event[data-active="true"] {
+  background: var(--vox-selected);
+}
+
+.timeline-matrix-event:hover {
   background: var(--vox-surface-accent);
 }
 
 .timeline-matrix-event-time {
   min-inline-size: 64px;
   color: var(--muted-foreground);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--vox-meta-size);
   white-space: nowrap;
 }
 
@@ -293,7 +294,7 @@ button.timeline-matrix-tick:hover,
 .timeline-matrix-event-source {
   max-inline-size: 19ch;
   color: var(--muted-foreground);
-  font-size: 10px;
+  font-size: var(--vox-meta-size);
 }
 
 @media (max-width: 700px) {

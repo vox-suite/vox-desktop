@@ -3,6 +3,8 @@ import { VOX_COLORS, type VoxBrand, type VoxColor } from "@/styles/vox-tokens";
 
 export type { VoxColor };
 export type ThemePref = "auto" | "light" | "dark";
+export const accents = ["blue", "red", "orange"] as const;
+export type Accent = (typeof accents)[number];
 export type Theme = "light" | "dark";
 export type VoxColors = Record<VoxColor, string>;
 
@@ -25,9 +27,27 @@ export function setThemePref(pref: ThemePref) {
   }
 }
 
+function getAccent(): Accent {
+  const value = root().dataset.accent;
+  return value === "red" || value === "orange" ? value : "blue";
+}
+
+export function setAccent(value: Accent) {
+  root().dataset.accent = value;
+  try {
+    localStorage.setItem("vox-accent", value);
+  } catch {
+    // Keep the current window themed even when storage is unavailable.
+  }
+}
+
+export function useAccent(): Accent {
+  return useSyncExternalStore(subscribe, getAccent);
+}
+
 function subscribe(onChange: () => void) {
   const observer = new MutationObserver(onChange);
-  observer.observe(root(), { attributes: true, attributeFilter: ["data-theme", "data-theme-pref"] });
+  observer.observe(root(), { attributes: true, attributeFilter: ["data-theme", "data-theme-pref", "data-accent"] });
   return () => observer.disconnect();
 }
 
@@ -68,7 +88,7 @@ export function readColors(): VoxColors {
 const colorCache = new Map<string, VoxColors>();
 
 function colorsSnapshot(): VoxColors {
-  const theme = root().dataset.theme ?? "dark";
+  const theme = `${root().dataset.theme ?? "dark"}:${getAccent()}`;
   let colors = colorCache.get(theme);
   if (!colors) {
     colors = readColors();

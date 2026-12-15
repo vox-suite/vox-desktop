@@ -1,4 +1,5 @@
 import { useRef, useState, useSyncExternalStore } from "react";
+import { AccentMenu } from "./accent-picker";
 import { VoxLogo } from "@/components/vox-logo";
 import { meetingRecording } from "@/features/meetings/api";
 import {
@@ -211,7 +212,7 @@ export function AppSidebar({
       }}
       className="z-30 p-0 group-data-[side=left]:border-r-0 [&_[data-sidebar=sidebar]]:relative [&_[data-sidebar=sidebar]]:isolate [&_[data-sidebar=sidebar]]:rounded-none"
     >
-      <SidebarHeader className="vox-sidebar-header gap-3 px-2 pb-2 pt-1">
+      <SidebarHeader className="gap-3 px-2 pb-3 pt-1">
         <div className="flex h-6 items-center justify-between group-data-[collapsible=icon]:justify-center">
           <div
             role="group"
@@ -249,26 +250,23 @@ export function AppSidebar({
           <div className="flex h-10 min-w-0 items-center gap-2">
             <span aria-hidden="true" className="flex shrink-0">
               <VoxLogo
+                animated
+                speed={0.75}
                 size={36}
                 className="group-data-[collapsible=icon]:size-7!"
               />
             </span>
-            <span className="truncate text-xl leading-none font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
+            <span className="truncate font-heading text-[22px] leading-none font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
               Vox
-            </span>
-            <span className="shrink-0 rounded-full border border-ink/10 bg-ink/5 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground group-data-[collapsible=icon]:hidden">
-              v{__APP_VERSION__}
             </span>
           </div>
         </div>
       </SidebarHeader>
 
-      <div className="mx-2 border-t border-ink/8" />
-
       <SidebarContent>
-        <SidebarGroup className="ps-3 pe-(--vox-content-gutter) pt-2 group-data-[collapsible=icon]:ps-2">
+        <SidebarGroup className="px-3 pt-2 group-data-[collapsible=icon]:px-2">
           {showWorkspaceFeatures && (
-            <SidebarGroupLabel className="mb-1 h-5 px-0 text-[10px] font-medium uppercase tracking-widest text-muted-foreground">
+            <SidebarGroupLabel className="mb-2 h-5 px-3 text-xs font-medium text-dim">
               Workspace
             </SidebarGroupLabel>
           )}
@@ -291,7 +289,7 @@ export function AppSidebar({
                       onTabChange(item.id);
                       if (isMobile) setOpenMobile(false);
                     }}
-                    className="vox-sidebar-tab relative h-8 rounded-lg px-3 text-[13px] text-muted-foreground"
+                    className="vox-sidebar-tab relative h-9 gap-3 rounded-lg px-3 text-sm text-muted-foreground"
                   >
                     <item.icon />
                     <span className="truncate group-data-[collapsible=icon]:sr-only">
@@ -347,16 +345,29 @@ export function AppSidebar({
           )}
         {showWorkspaceFeatures && (
           <>
-            <span className="px-2 text-[10px] uppercase tracking-widest text-muted-foreground/60 group-data-[collapsible=icon]:hidden">
-              Assistant
-            </span>
             <SidebarVoiceControls {...voice} />
             <SidebarSeparator className="mx-0 my-1" />
           </>
         )}
-        <SidebarMenu className="gap-2">
+        <SidebarMenu className="gap-1">
           <SidebarMenuItem>
             <SidebarMenuButton
+              tooltip="Settings"
+              className="vox-sidebar-tab h-9 gap-3 px-3 text-muted-foreground"
+              isActive={activeTab === "settings"}
+              aria-current={activeTab === "settings" ? "page" : undefined}
+              onClick={() => {
+                onTabChange("settings");
+                if (isMobile) setOpenMobile(false);
+              }}
+            >
+              <Settings />
+              <span>Settings</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
+            <SidebarMenuButton
+              className="h-9 min-w-0 gap-3 px-3 text-muted-foreground"
               tooltip={`Theme: ${theme.label}`}
               aria-label={`Theme: ${theme.label}. Change theme`}
               onClick={() =>
@@ -372,9 +383,10 @@ export function AppSidebar({
               <theme.icon />
               <span>Theme: {theme.label}</span>
             </SidebarMenuButton>
+            <AccentMenu />
           </SidebarMenuItem>
         </SidebarMenu>
-        <div className="mt-1 flex items-center gap-1 border-t border-ink/5 pt-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-2">
+        <div className="mt-1 flex items-center gap-1 border-t border-border pt-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-2">
           <SidebarMenu className="min-w-0 flex-1 group-data-[collapsible=icon]:flex-none">
             <SidebarMenuItem>
               <DropdownMenu>

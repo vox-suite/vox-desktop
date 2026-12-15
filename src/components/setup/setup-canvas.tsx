@@ -21,6 +21,8 @@ import {
   Link2,
   LockKeyhole,
   Plug,
+  Minus,
+  Maximize,
   Plus,
   Search,
   Trash2,
@@ -207,8 +209,14 @@ function SetupWorkbench({
   const [announcement, setAnnouncement] = useState("");
   const graph = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLElement>(null);
-  const { getNodes, getNodesBounds, setViewport, viewportInitialized } =
-    useReactFlow<SetupNode, SetupEdge>();
+  const {
+    getNodes,
+    getNodesBounds,
+    setViewport,
+    viewportInitialized,
+    zoomIn,
+    zoomOut,
+  } = useReactFlow<SetupNode, SetupEdge>();
   const theme = useTheme();
   const activeNodeId = inspector?.type === "node" ? inspector.id : undefined;
   const layout = useMemo(() => layoutNodes(visibleModules), [visibleModules]);
@@ -721,7 +729,7 @@ function SetupWorkbench({
           )}
           <header className="setup-console-heading" ref={heading}>
             <div>
-              <h1>{connectionsTitle}</h1>
+              <h1 className="vox-page-title">{connectionsTitle}</h1>
               {topology.status === "ready" && (
                 <p className="setup-topology-status" role="status">
                   {topology.snapshot.coverage === "partial"
@@ -738,8 +746,6 @@ function SetupWorkbench({
                 <Button
                   ref={addNodeButton}
                   type="button"
-                  size="sm"
-                  variant="outline"
                   className="setup-add-node"
                   disabled={topology.status !== "ready"}
                 >
@@ -894,6 +900,41 @@ function SetupWorkbench({
               )}
             </ViewportPortal>
           </ReactFlow>
+          {topology.status === "ready" && visibleModules.length > 0 && (
+            <div
+              role="group"
+              aria-label="Canvas zoom"
+              className="no-drag absolute bottom-4 left-4 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-sm"
+            >
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Zoom out"
+                aria-label="Zoom out"
+                onClick={() => void zoomOut()}
+              >
+                <Minus />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Zoom in"
+                aria-label="Zoom in"
+                onClick={() => void zoomIn()}
+              >
+                <Plus />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Fit all nodes"
+                aria-label="Fit all nodes"
+                onClick={fitCanvas}
+              >
+                <Maximize />
+              </Button>
+            </div>
+          )}
           {topology.status === "ready" && hasSpotify && (
             <aside
               className="sr-only"

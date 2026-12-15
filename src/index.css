@@ -108,15 +108,22 @@ a,
 .vox-content-frame,
 .vox-canvas-panel {
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
+}
+
+/* Keep the map canvas pixel-aligned with the inset during live resize. */
+.vox-map-inset {
+  border: 0;
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
 }
 
 .vox-logo-sphere {
   overflow: hidden;
   border-radius: 50%;
   background:
-    radial-gradient(ellipse at 60% 84%, rgb(86 145 238 / 42%), transparent 55%),
-    radial-gradient(circle at 35% 25%, #4674a7, #213659 54%, #0c1526 94%);
+    radial-gradient(ellipse at 60% 84%, color-mix(in srgb, var(--vox-action) 42%, transparent), transparent 55%),
+    radial-gradient(circle at 35% 25%, var(--vox-action), color-mix(in srgb, var(--vox-action) 42%, black) 54%, color-mix(in srgb, var(--vox-action) 16%, black) 94%);
   box-shadow: inset 0 0 0 1px rgb(174 210 255 / 25%);
 }
 
@@ -183,10 +190,10 @@ a,
 .vox-hud-marker__pin {
   width: 10px;
   height: 10px;
-  background: linear-gradient(145deg, #dcbbf5, #b8ddff 70%);
-  border: 1px solid #d7edff;
+  background: linear-gradient(145deg, var(--vox-action), var(--vox-orb-glint) 70%);
+  border: 1px solid var(--vox-orb-glint);
   border-radius: 2px;
-  outline: 1px solid #4d819f;
+  outline: 1px solid var(--vox-action);
 }
 
 .vox-hud-marker.vox-hud-marker--active .vox-hud-marker__pin {
@@ -219,10 +226,10 @@ a,
   inline-size: max-content;
   max-inline-size: 180px;
   padding: 4px 8px;
-  border: 1px solid color-mix(in srgb, var(--vox-orb-blue) 24%, var(--vox-border-strong));
+  border: 1px solid color-mix(in srgb, var(--vox-action) 24%, var(--vox-border-strong));
   border-radius: 6px;
   background:
-    linear-gradient(135deg, color-mix(in srgb, var(--vox-orb-mint) 9%, transparent), color-mix(in srgb, var(--vox-orb-blue) 12%, transparent)),
+    linear-gradient(135deg, color-mix(in srgb, var(--vox-orb-mint) 9%, transparent), color-mix(in srgb, var(--vox-action) 12%, transparent)),
     color-mix(in srgb, var(--vox-panel) 76%, transparent);
   backdrop-filter: blur(10px) saturate(145%);
   box-shadow:

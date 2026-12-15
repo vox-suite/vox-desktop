@@ -13,6 +13,7 @@ import {
   PageHeader,
 } from "@/components/ui/page-container";
 import { PhoneIdentityLink } from "@/components/setup/phone-identity-link";
+import { AccentPicker } from "./shell/accent-picker";
 import { RecordingControls } from "@/components/meetings/recording-controls";
 
 export function UserSettingsPage({
@@ -36,16 +37,13 @@ export function UserSettingsPage({
 
   return (
     <PageContainer aria-label="Settings">
-      <PageHeader className="h-16 px-6">
-        <h1 className="text-lg font-semibold tracking-tight">Settings</h1>
+      <PageHeader>
+        <h1 className="vox-page-title">Settings</h1>
       </PageHeader>
       <PageBody className="@container/settings">
-        <div className="mx-auto flex w-full max-w-2xl flex-col gap-7 px-4 py-6 @sm/settings:px-6 @sm/settings:py-8">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 py-6 @sm/settings:px-6 @sm/settings:py-8">
           <section aria-labelledby="settings-account" className="grid gap-3">
-            <h2
-              id="settings-account"
-              className="font-heading text-sm font-semibold"
-            >
+            <h2 id="settings-account" className="vox-section-title">
               Account
             </h2>
             <Card className="bg-surface px-4 @sm/settings:px-5">
@@ -77,15 +75,28 @@ export function UserSettingsPage({
               </div>
             </Card>
           </section>
+          <section aria-labelledby="settings-appearance" className="grid gap-3">
+            <h2 id="settings-appearance" className="vox-section-title">
+              Appearance
+            </h2>
+            <Card className="bg-surface px-4 @sm/settings:px-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-medium">Accent color</h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Applies to the Vox orb, controls and workspace.
+                  </p>
+                </div>
+                <AccentPicker />
+              </div>
+            </Card>
+          </section>
           {(usesSupabase || showMeetingRecording) && (
             <section
               aria-labelledby="settings-preferences"
               className="grid gap-3"
             >
-              <h2
-                id="settings-preferences"
-                className="font-heading text-sm font-semibold"
-              >
+              <h2 id="settings-preferences" className="vox-section-title">
                 Preferences
               </h2>
               <Card className="divide-y divide-border bg-surface [--card-spacing:--spacing(0)]">
@@ -218,9 +229,10 @@ function AutoMeetingRecordingSetting() {
             className="mt-1 text-sm leading-relaxed text-muted-foreground"
           >
             On by default. Vox detects calls from audio activity in the apps
-            below while Vox is open. During a call, Vox sends 30-second clips
-            of microphone and computer audio to Gemini. Hindi appears in
-            Roman Hinglish. Vox prepares a recap after the call ends.
+            below while Vox is open. During a call, Vox sends 30-second clips of
+            microphone and computer audio to Gemini. Hindi appears in Roman
+            Hinglish. After the call, Vox highlights decisions, open questions
+            and blockers in your recap and suggests tasks for your commitments.
           </p>
         </div>
         <Switch.Root
