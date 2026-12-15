@@ -1,5 +1,4 @@
 import { useRef, useState, useSyncExternalStore } from "react";
-import { AccentMenu } from "./accent-picker";
 import { VoxLogo } from "@/components/vox-logo";
 import { meetingRecording } from "@/features/meetings/api";
 import {
@@ -365,7 +364,7 @@ export function AppSidebar({
               <span>Settings</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
-          <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
+          <SidebarMenuItem>
             <SidebarMenuButton
               className="h-9 min-w-0 gap-3 px-3 text-muted-foreground"
               tooltip={`Theme: ${theme.label}`}
@@ -383,7 +382,6 @@ export function AppSidebar({
               <theme.icon />
               <span>Theme: {theme.label}</span>
             </SidebarMenuButton>
-            <AccentMenu />
           </SidebarMenuItem>
         </SidebarMenu>
         <div className="mt-1 flex items-center gap-1 border-t border-border pt-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-2">

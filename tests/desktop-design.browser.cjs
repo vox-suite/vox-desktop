@@ -16,7 +16,9 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     const selected = page.locator('.meeting-list-item[aria-current="true"]');
     await expect(selected).toBeVisible();
     const themeButton = page.getByRole("button", { name: /Change theme/ });
-    const accentButton = page.getByRole("button", { name: /Accent color,/ });
+    await expect(
+      page.getByRole("button", { name: /Accent color,/ }),
+    ).toHaveCount(0);
     const logo = page.locator('[data-sidebar="header"] [data-vox-logo-state]');
     const video = logo.locator("video");
     await expect(video).toHaveCount(1);
@@ -39,6 +41,9 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await page.emulateMedia({ reducedMotion: "reduce" });
     await expect.poll(motion).toEqual([]);
     await expect.poll(() => video.evaluate((el) => el.paused)).toBe(true);
+    await page.goto(url + "/screenshots.html?screen=settings");
+    const picker = page.getByRole("group", { name: "Accent color" });
+    await expect(picker).toBeVisible();
     for (const theme of ["light", "dark"]) {
       await themeButton.focus();
       await page.keyboard.press("Enter");
@@ -49,16 +54,8 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       let neutralPalette;
       for (const accent of ["Blue", "Red", "Orange"]) {
-        await accentButton.click();
-        const dialog = page.getByRole("dialog", {
-          name: "Choose accent color",
-        });
-        await dialog.getByText(accent, { exact: true }).click();
-        await expect(dialog.getByRole("radio", { name: accent })).toBeChecked();
-        await page.keyboard.press("Escape");
-        await expect(accentButton).toHaveAccessibleName(
-          "Accent color, " + accent,
-        );
+        await picker.getByText(accent, { exact: true }).click();
+        await expect(picker.getByRole("radio", { name: accent })).toBeChecked();
         const texture = await orb
           .locator(".voice-orb-core")
           .evaluate((el) => getComputedStyle(el, "::before").backgroundImage);
@@ -122,7 +119,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       }
     }
     await page.reload();
-    await expect(accentButton).toHaveAccessibleName("Accent color, Orange");
+    await expect(picker.getByRole("radio", { name: "Orange" })).toBeChecked();
     await expect(page.locator("html")).toHaveAttribute("data-accent", "orange");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await expect

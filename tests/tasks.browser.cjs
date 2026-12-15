@@ -20,6 +20,16 @@ const {
         .click({ timeout: 4000 });
     await expect(page.getByText(/Estimated/)).toBeVisible();
     await expect(page.getByText("Review ownership")).toBeVisible();
+    const reads = await page.evaluate(() => {
+      let count = 0;
+      const record = () => count++;
+      window.addEventListener("task-read", record);
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.removeEventListener("task-read", record);
+      return count;
+    });
+    expect(reads).toBe(1);
     const search = page.getByRole("searchbox");
     await search.fill("nothing");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);

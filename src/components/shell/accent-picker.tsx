@@ -1,11 +1,5 @@
 import { useId } from "react";
 import { Check } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { accents, setAccent, useAccent } from "@/lib/theme";
 
 const names = { blue: "Blue", red: "Red", orange: "Orange" };
@@ -44,36 +38,5 @@ export function AccentPicker() {
         </label>
       ))}
     </fieldset>
-  );
-}
-
-export function AccentMenu() {
-  const accent = useAccent();
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={`Accent color, ${names[accent]}`}
-          title="Change accent color"
-        >
-          <span
-            aria-hidden
-            className="size-3.5 rounded-full ring-1 ring-border ring-offset-2 ring-offset-sidebar"
-            style={{ background: `var(--swatch-${accent})` }}
-          />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent
-        aria-label="Choose accent color"
-        side="top"
-        align="start"
-        className="w-fit max-w-[calc(100vw-2rem)] p-3"
-      >
-        <h2 className="px-1 text-sm font-semibold">Accent color</h2>
-        <AccentPicker />
-      </PopoverContent>
-    </Popover>
   );
 }

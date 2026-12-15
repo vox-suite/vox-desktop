@@ -38,7 +38,10 @@ installPlatform({
   http: {
     request: async <T,>(request: HttpRequest) => {
       if (request.path === "/v1/connector-accounts/tasks") {
-        if (request.method === "GET") return structuredClone(tasks) as T;
+        if (request.method === "GET") {
+          window.dispatchEvent(new Event("task-read"));
+          return structuredClone(tasks) as T;
+        }
         tasks.push({
           ...tasks[0],
           id: "two",

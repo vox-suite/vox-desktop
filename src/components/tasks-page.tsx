@@ -38,22 +38,26 @@ export function TasksPage({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const [stale, setStale] = useState(false);
-  const ticket = useRef(0);
+  const pendingRead = useRef<symbol | null>(null);
   const requestId = useRef("");
-  const refresh = useCallback(async () => {
-    const current = ++ticket.current;
+  const refresh = useCallback(async (afterWrite = false) => {
+    if (pendingRead.current && !afterWrite) return;
+    const current = Symbol();
+    pendingRead.current = current;
     try {
       const data = await platform().http.request<Task[]>({
         method: "GET",
         path,
       });
-      if (current === ticket.current) {
+      if (current === pendingRead.current) {
         setAsOf(Date.now());
         setItems(data);
         setStale(false);
       }
     } catch {
-      if (current === ticket.current) setStale(true);
+      if (current === pendingRead.current) setStale(true);
+    } finally {
+      if (current === pendingRead.current) pendingRead.current = null;
     }
   }, []);
   useEffect(() => {
@@ -87,7 +91,7 @@ export function TasksPage({
     } catch {
       setFailure("Couldn’t save this task. Check the deadline and try again.");
     } finally {
-      await refresh();
+      await refresh(true);
       setBusy(false);
     }
   }
