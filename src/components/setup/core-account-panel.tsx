@@ -11,6 +11,7 @@ import { WorkspaceState, StateRows } from "@/components/ui/workspace-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { ActivityImport } from "./activity-import";
 import { PlayStationImport } from "./playstation-import";
 import { parsePlayStationCredential } from "./playstation-credential";
@@ -212,7 +213,12 @@ export function CoreAccountPanel({
           className="grid min-w-0 gap-3 rounded-lg border border-border bg-surface-raised p-3"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="min-w-0 wrap-anywhere text-sm font-medium">
+            <p
+              className={cn(
+                "min-w-0 wrap-anywhere text-sm font-medium",
+                !isImport && account.account_id !== "import" && "text-sky",
+              )}
+            >
               {account.display_name || account.account_id}
             </p>
             <span role="status">
