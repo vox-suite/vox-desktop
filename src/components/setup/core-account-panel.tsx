@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ActivityImport } from "./activity-import";
 import { PlayStationImport } from "./playstation-import";
+import { parsePlayStationCredential } from "./playstation-credential";
 import { GithubRepositories } from "./github-repositories";
 import { connectorSyncFailure } from "./connector-sync-failure";
 import { platform } from "@/platform";
@@ -38,6 +39,8 @@ export function CoreAccountPanel({
   service: ReturnType<typeof useCoreConnectorAccounts>;
 }) {
   const [credential, setCredential] = useState("");
+  const [invalidPlayStationCredential, setInvalidPlayStationCredential] =
+    useState(false);
   const {
     data,
     busy,
@@ -51,6 +54,8 @@ export function CoreAccountPanel({
     sync,
   } = service;
   const { id: provider, label: title, setup } = module;
+  const isPlayStationCredential =
+    provider === "playstation" && setup?.field === "npsso";
   const syncFunction = module.capabilities?.find(
     ({ operation }) => operation === "sync",
   );
@@ -62,7 +67,8 @@ export function CoreAccountPanel({
     provider === "playstation"
       ? module.capabilities?.find(({ operation }) => operation === "import")
       : undefined;
-  const hasAccountSetup = setup?.kind === "credential" || setup?.kind === "oauth";
+  const hasAccountSetup =
+    setup?.kind === "credential" || setup?.kind === "oauth";
   const helpUrl = externalHelpUrl(setup?.help_url);
   const needsLink = accounts.some(
     (account) => account.sync_error === "reconnect_required",
@@ -70,8 +76,12 @@ export function CoreAccountPanel({
 
   const setupHelp = available && (
     <>
-      {setup?.help && (
-        <p className="text-xs text-muted-foreground">{setup.help}</p>
+      {(isPlayStationCredential || setup?.help) && (
+        <p className="text-xs text-muted-foreground">
+          {isPlayStationCredential
+            ? "Sign in to PlayStation, then paste the response from the token page or its NPSSO value."
+            : setup?.help}
+        </p>
       )}
       {helpUrl && (
         <Button
@@ -93,12 +103,14 @@ export function CoreAccountPanel({
         className="grid gap-2"
         onSubmit={(event) => {
           event.preventDefault();
-          if (setup.field && credential.trim())
-            void linkCredential(provider, setup.field, credential.trim()).then(
-              (linked) => {
-                if (linked) setCredential("");
-              },
-            );
+          const value = isPlayStationCredential
+            ? parsePlayStationCredential(credential)
+            : credential.trim();
+          setInvalidPlayStationCredential(isPlayStationCredential && !value);
+          if (setup.field && value)
+            void linkCredential(provider, setup.field, value).then((linked) => {
+              if (linked) setCredential("");
+            });
         }}
       >
         <label className="grid gap-1.5 text-xs">
@@ -106,12 +118,31 @@ export function CoreAccountPanel({
           <Input
             type="password"
             value={credential}
-            onChange={(event) => setCredential(event.target.value)}
+            onChange={(event) => {
+              setCredential(event.target.value);
+              setInvalidPlayStationCredential(false);
+            }}
+            aria-invalid={invalidPlayStationCredential || undefined}
+            aria-describedby={
+              invalidPlayStationCredential
+                ? "playstation-credential-error"
+                : undefined
+            }
             autoComplete="off"
             maxLength={8192}
             required
           />
         </label>
+        {invalidPlayStationCredential && (
+          <p
+            id="playstation-credential-error"
+            role="alert"
+            className="text-xs text-destructive"
+          >
+            Paste the JSON from the PlayStation token page or the 64-character
+            NPSSO value.
+          </p>
+        )}
         <Button type="submit" disabled={busy || !credential.trim()}>
           {needsLink
             ? `Reconnect ${title}`
@@ -193,7 +224,8 @@ export function CoreAccountPanel({
                 {account.sync_state === "running" && (
                   <Loader2 className="motion-safe:animate-spin" />
                 )}
-                {account.account_id === "import" && account.sync_state === "succeeded"
+                {account.account_id === "import" &&
+                account.sync_state === "succeeded"
                   ? "Imported"
                   : syncState[account.sync_state]}
               </Badge>
@@ -276,7 +308,9 @@ export function CoreAccountPanel({
           service={service}
           functionId={playstationImport.id}
           running={accounts.some(
-            (account) => account.account_id === "import" && account.sync_state === "running",
+            (account) =>
+              account.account_id === "import" &&
+              account.sync_state === "running",
           )}
         />
       )}
