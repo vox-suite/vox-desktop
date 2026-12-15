@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Check,
@@ -42,6 +42,46 @@ import {
 } from "@/components/ui/sheet";
 import { TranscribeRecording } from "./recording-controls";
 import { MeetingTranscript } from "./meeting-transcript";
+import type {
+  Meeting,
+  MeetingSummary as MeetingListItem,
+} from "@/features/meetings/types";
+
+function meetingProgress(
+  meeting: Meeting,
+  processing: MeetingListItem["processing"],
+  hasTranscript: boolean,
+) {
+  if (processing === "transcribing")
+    return {
+      label: hasTranscript ? "Updating transcript…" : "Transcribing recording…",
+      active: true,
+    };
+  if (processing === "queued_transcription")
+    return { label: "Transcript queued", active: false };
+  if (
+    (!meeting.analysis || meeting.analysis.stale) &&
+    meeting.auto_summary === "retrying"
+  ) {
+    return { label: "Recap delayed. Vox will retry.", active: false };
+  }
+  if (
+    processing === "preparing_recap" ||
+    ((!meeting.analysis || meeting.analysis.stale) &&
+      hasTranscript &&
+      meeting.auto_summary === "pending")
+  ) {
+    return { label: "Preparing recap…", active: true };
+  }
+  if (processing === "saving")
+    return {
+      label: hasTranscript
+        ? "Transcript ready. Saving meeting…"
+        : "Saving meeting…",
+      active: true,
+    };
+  return null;
+}
 
 export function MeetingDetail({
   library,
@@ -60,9 +100,8 @@ export function MeetingDetail({
   const [title, setTitle] = useState("");
   const [renaming, setRenaming] = useState(false);
   const [renameError, setRenameError] = useState("");
-  const processing = state.pending.find(
-    (item) => item.id === meeting.id,
-  )?.processing;
+  const pending = state.pending.find((item) => item.id === meeting.id);
+  const processing = pending?.processing;
   const [activeTab, setActiveTab] = useState(() =>
     !meeting.analysis &&
     !meeting.auto_summary &&
@@ -80,6 +119,17 @@ export function MeetingDetail({
     (track) => track.segments.length > 0,
   );
   const recapReady = !!meeting.analysis && !meeting.analysis.stale;
+  const progress = meetingProgress(meeting, processing, hasTranscript);
+  const progressLabel = progress?.label;
+  useEffect(() => {
+    if (!progressLabel) return;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      void library.refresh();
+      void library.reloadSelected();
+    }, 12_000);
+    return () => window.clearInterval(timer);
+  }, [library, progressLabel]);
   const hasWarning = ["interrupted", "partial", "failed"].includes(
     meeting.state,
   );
@@ -259,25 +309,20 @@ export function MeetingDetail({
                   </AlertDescription>
                 </Alert>
               )}
-              {processing === "transcribing" && (
-                <Alert className="mt-4" role="status">
-                  <Loader2 aria-hidden className="motion-safe:animate-spin" />
-                  <AlertDescription>
-                    Transcribing the recording. The transcript will appear here
-                    when it’s ready.
-                  </AlertDescription>
-                </Alert>
-              )}
-              {processing === "queued_transcription" && (
-                <p role="status" className="mt-3 text-sm text-muted-foreground">
-                  Recording saved on this computer. Waiting to transcribe.
-                </p>
-              )}
-              {processing === "saving" && !recapReady && (
-                <p role="status" className="mt-3 text-sm text-muted-foreground">
-                  {hasTranscript
-                    ? "Transcript ready. Saving this meeting…"
-                    : "Saving this meeting…"}
+              {progress && (
+                <p
+                  role="status"
+                  className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"
+                >
+                  {progress.active ? (
+                    <Loader2
+                      aria-hidden
+                      className="size-3.5 shrink-0 motion-safe:animate-spin"
+                    />
+                  ) : (
+                    <Info aria-hidden className="size-3.5 shrink-0" />
+                  )}
+                  {progress.label}
                 </p>
               )}
               {processing === "failed" && (
@@ -299,10 +344,7 @@ export function MeetingDetail({
                     accountId={accountId}
                     id={meeting.id}
                     available
-                    cloud={
-                      state.pending.find((item) => item.id === meeting.id)
-                        ?.cloud_transcription
-                    }
+                    cloud={pending?.cloud_transcription}
                   />
                 )}
               {hasWarning && (

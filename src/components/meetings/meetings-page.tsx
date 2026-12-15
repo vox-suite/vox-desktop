@@ -79,7 +79,9 @@ export function MeetingsPage({
       const saved = merged.get(pending.id);
       if (
         !saved ||
-        (pending.revision >= saved.revision && !saved.has_transcript)
+        (pending.revision >= saved.revision &&
+          pending.processing &&
+          !saved.has_recap)
       ) {
         merged.set(pending.id, pending);
       }
@@ -158,7 +160,14 @@ export function MeetingsPage({
     return () => observer.disconnect();
   }, [library, state.listLoading, state.hasMore, state.error]);
   useEffect(() => {
-    void library.refresh();
+    const refresh = () => {
+      if (document.hidden) return;
+      void library.refresh();
+      void library.reloadSelected();
+    };
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
     let disposed = false;
     let unlisten: (() => void) | undefined;
     void platform()
@@ -175,6 +184,8 @@ export function MeetingsPage({
     return () => {
       disposed = true;
       unlisten?.();
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
     };
   }, [library]);
 

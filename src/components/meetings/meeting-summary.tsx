@@ -35,11 +35,12 @@ function summaryState(meeting: Meeting) {
         ? "Vox prepares your recap after transcription."
         : "Open the transcript after transcribing the recording.",
     ];
-  if (
-    !meeting.auto_summary ||
-    meeting.analysis?.stale ||
-    meeting.auto_summary === "unavailable"
-  )
+  if (meeting.auto_summary === "unavailable")
+    return [
+      "Recap couldn’t be generated",
+      "Any saved speech is in the Transcript tab.",
+    ];
+  if (!meeting.auto_summary || meeting.analysis?.stale)
     return ["No recap available", "Any saved speech is in the Transcript tab."];
   if (meeting.auto_summary === "retrying")
     return ["Recap delayed", "Vox will try again automatically."];

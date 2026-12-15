@@ -13,7 +13,7 @@ const assert = require("node:assert/strict");
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(
-      "http://127.0.0.1:1432/tests/meetings-preview.html?background=1",
+      `${process.env.VOX_MEETINGS_TEST_URL || "http://127.0.0.1:1432"}/tests/meetings-preview.html?background=1`,
     );
     const open = (title) =>
       page.getByRole("button", { name: new RegExp(title) });
@@ -121,8 +121,10 @@ const assert = require("node:assert/strict");
     await expect(huddle).toContainText("Transcribing");
     await huddle.click();
     await expect(
-      detail.getByText("Transcribing the recording.", { exact: false }),
+      detail.getByText("Transcribing recording…", { exact: true }),
     ).toBeVisible();
+    await detail.getByRole("tab", { name: "Transcript", exact: true }).click();
+    await expect(detail.getByText("Transcribing recording…", { exact: true })).toBeVisible();
     await detail.getByRole("button", { name: "Back to meetings" }).click();
     await page.evaluate((id) => window.meetingFixture.finishCapture(id), id);
     await page.getByRole("button", { name: "Open recap", exact: true }).click();

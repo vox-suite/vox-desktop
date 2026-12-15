@@ -138,6 +138,17 @@ export function MeetingTranscript({
   }
   return (
     <div className="space-y-6">
+      {meeting.state !== "recording" &&
+        !meeting.audio_available &&
+        !hasBothSources &&
+        meeting.mic_frames > 0 &&
+        meeting.system_frames > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {turns[0].source === "mic"
+              ? "No speech was saved from computer audio."
+              : "No speech was saved from the microphone."}
+          </p>
+        )}
       {meeting.audio_cleanup_pending && (
         <p className="text-xs text-muted-foreground" role="status">
           Transcript saved. Temporary audio cleanup is pending.

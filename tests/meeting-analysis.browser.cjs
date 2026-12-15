@@ -13,7 +13,7 @@ const assert = require("node:assert/strict");
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(
-      "http://127.0.0.1:1432/tests/meetings-preview.html?background=1",
+      `${process.env.VOX_MEETINGS_TEST_URL || "http://127.0.0.1:1432"}/tests/meetings-preview.html?background=1`,
     );
     const id = "00000000-0000-4000-8000-000000000001";
     await page.evaluate((id) => {
@@ -25,6 +25,10 @@ const assert = require("node:assert/strict");
         .getByRole("status", { name: "" })
         .filter({ hasText: "Preparing your recap" }),
     ).toBeVisible();
+    await expect(page.getByText("Preparing recap…", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Transcript", exact: true }).click();
+    await expect(page.getByText("Preparing recap…", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Recap", exact: true }).click();
     await page.evaluate(
       (id) =>
         window.meetingFixture.finishSummary(id, {
@@ -60,6 +64,7 @@ const assert = require("node:assert/strict");
         }),
       id,
     );
+    await expect(page.getByText("Preparing recap…", { exact: true })).toHaveCount(0);
     for (const heading of [
       "Brief summary",
       "How people responded",

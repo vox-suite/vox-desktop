@@ -25,6 +25,7 @@ export class MeetingLibrary {
   private listEpoch = 0;
   private offset = 0;
   private pendingEpoch = 0;
+  private localPendingIds = new Set<string>();
   private refreshQueued = false;
   constructor(port: MeetingsPort) {
     this.port = port;
@@ -67,6 +68,7 @@ export class MeetingLibrary {
     const pending = await this.port.pending?.().catch(() => undefined);
     if (!pending || epoch !== this.pendingEpoch) return;
     const current = new Map(pending.map((meeting) => [meeting.id, meeting]));
+    this.localPendingIds = new Set(current.keys());
     const saved = new Map(
       this.state.items.map((meeting) => [meeting.id, meeting]),
     );
@@ -111,7 +113,9 @@ export class MeetingLibrary {
         pending: this.state.pending.filter((meeting) => {
           const saved = merged.get(meeting.id);
           return (
-            !saved || !saved.has_transcript || saved.revision < meeting.revision
+            this.localPendingIds.has(meeting.id) ||
+            !saved ||
+            saved.revision < meeting.revision
           );
         }),
         loaded: true,

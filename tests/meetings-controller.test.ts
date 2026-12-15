@@ -105,3 +105,18 @@ test("a finished capture appears while the cloud list is loading and stays until
   assert.equal(lib.snapshot().pending.length, 0);
   assert.equal(lib.snapshot().items[0]?.has_transcript, true);
 });
+
+test("a saved transcript retains locally reported recap progress", async () => {
+  const saved = { ...meeting("long meeting", 2), has_transcript: true };
+  let local = [{ ...saved, processing: "preparing_recap" as const }];
+  const lib = new MeetingLibrary(
+    port({ pending: async () => local, list: async () => [saved] }),
+  );
+
+  await lib.refresh();
+  assert.equal(lib.snapshot().pending[0]?.processing, "preparing_recap");
+
+  local = [];
+  await lib.refresh();
+  assert.equal(lib.snapshot().pending.length, 0);
+});
