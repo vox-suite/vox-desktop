@@ -1,38 +1,14 @@
 # Vox Desktop
 
-Your agent command center on the desktop — voice, tasks, knowledge, personal data, and live reports in one native app.
+Vox Desktop is the macOS app for working with the Vox assistant. Talk to the assistant, capture meetings and review their transcripts and recaps, and link services in Connections to bring activity into Timeline. Meeting capture runs on the Mac. [Vox Core](https://github.com/vox-suite/vox-core) handles sign-in, connector sync, and saved records.
 
-## Purpose
+## Get started on macOS
 
-Vox Desktop is the native shell for working with your Vox agent and the data it accumulates for you.
+1. Download the Apple Silicon `.dmg` from the [latest Desktop release](https://github.com/vox-suite/vox-desktop/releases/latest).
+2. Open the disk image, drag **Vox** to **Applications**, then open it and sign in with Google.
+3. Open **Meetings** to record or review a meeting, or **Connections** to link a service and send its activity to **Timeline**. Grant microphone or system audio access when macOS asks for it during recording.
 
-1. **Voice agent** — Access your Vox agent and talk to it live over the desktop channel.
-2. **Task management** — Manage your own tasks alongside work the agent runs for you.
-3. **LMS & knowledge** — Whiteboards, rich text, notes, collections, and articles.
-4. **Phone control** — Drive the desktop app from a phone call.
-5. **Personal process data** — Finance records, travel history, expenditure, and related history.
-6. **Agent schedules** — See the scheduled tasks your agent creates for you.
-7. **Chat with your data** — Ask questions across the records Vox holds for you.
-8. **Reports & live dashboards** — Expenditure by category, distance travelled, device usage, and other live graphs.
-
-Sign in with your Vox account (Google) to use the app.
-
-## Install from GitHub Release
-
-Download the Apple Silicon `.dmg` from the draft release, open it, and drag **Vox** to Applications.
-
-Unsigned CI builds are quarantined by Gatekeeper and macOS may show _“Vox.app is damaged”_. Clear quarantine, then open:
-
-```sh
-xattr -cr /Applications/Vox.app
-# if the old build was named vox-desktop.app:
-xattr -cr /Applications/vox-desktop.app
-open /Applications/Vox.app
-```
-
-Signed/notarized builds (Apple Developer cert secrets in the release workflow) will not need this.
-
----
+For a source checkout, follow [Local development](#local-development) below. It requires Node.js and npm, Rust, and the macOS build tools. For details on developer-distributed macOS builds, see the installation notes on the release page.
 
 ## Technical details
 
@@ -70,7 +46,7 @@ vox://auth/callback
 
 ### Local development
 
-1. Copy `.env.example` to `.env` and fill public values.
+1. Run `cp .env.example .env` and fill in the public settings for your development project. If Core serves Connectors at a separate origin, set `VOX_CONNECTOR_API_URL` too.
 2. In Supabase Auth → URL configuration, allow **both**:
    ```text
    vox://auth/callback
@@ -79,13 +55,14 @@ vox://auth/callback
 3. Run from repo root:
 
 ```sh
-cp .env.example .env
-# edit .env
-npm install
+npm ci
+set -a
+source .env
+set +a
 npm run tauri dev
 ```
 
-Frontend is **React + Vite + Tailwind + shadcn**, themed with the Raycast midnight/coral system. Rust backend stays in `src-tauri/`.
+Frontend is **React + Vite + Tailwind + shadcn**, using the shared Vox theme. Rust backend stays in `src-tauri/`.
 
 Debug builds (`cargo tauri dev` / `npm run tauri dev`) use the loopback URL automatically. macOS routes `vox://` to `/Applications/Vox.app`, so deep-link login does not reach the debug binary — the localhost callback fixes that. Release builds keep `vox://auth/callback`.
 
@@ -108,16 +85,16 @@ The isolated [meeting prototype](tools/meeting-prototype/README.md) evaluates se
 
 ### Release pipeline
 
-GitHub Actions workflow `.github/workflows/release.yml` builds installers when you push a `v*` tag or run the workflow manually.
+The [Desktop release workflow](.github/workflows/release.yml) is triggered manually and builds an Apple Silicon installer.
 
-Configure these **environment variables** on the `production` environment in `vox-desktop`:
+The release uses public application settings and the `production` GitHub environment:
 
 | Name                     | Purpose                                     |
 | ------------------------ | ------------------------------------------- |
 | `VOX_SUPABASE_URL`       | Public Supabase project URL                 |
 | `VOX_SUPABASE_ANON_KEY`  | Public Supabase anon / publishable key      |
-| `VOX_API_URL`            | Core API origin (`https://api.callvox.in`)  |
-| `VOX_BRIDGE_URL`         | Bridge origin (usually same as API)         |
+| `VOX_API_URL`            | Core API origin set by the release workflow (`https://api.callvox.in`)  |
+| `VOX_BRIDGE_URL`         | Bridge origin set by the release workflow         |
 | `VOX_OAUTH_REDIRECT_URI` | Optional; defaults to `vox://auth/callback` |
 
 Keep Apple/Tauri signing material in **secrets**, not variables.
@@ -130,6 +107,6 @@ Public config is injected at **build time** via `src-tauri/build.rs`. End users 
 - Core: `SUPABASE_URL` points at the same Supabase project (JWKS ES256 verify). Optional `SUPABASE_JWT_SECRET` only for legacy HS256 tokens.
 - Remote control of the Mac is off by default. The user turns it on from the Desktop Link tile; every command still needs a spoken confirmation and is logged to `~/.config/vox/remote-commands.log`.
 
-### Meeting summaries and reviewed tasks
+### Meeting recaps
 
-Saved meetings include a Summary tab with an explicit cloud **text-only** option. Cited summaries stay attached locally; suggested tasks enter Timeline only after review. Recording and speech recognition stay on the computer. See [meeting analysis](docs/meeting-analysis.md) for privacy boundaries, retry behavior, and verification limits.
+The **Summary** tab shows the meeting recap, responses supported by transcript evidence, and improvement tips when those sections are available. **Transcript** shows the timed speaker turns. Capture and recovery jobs are local to the Mac. When cloud transcription is enabled, audio goes through the configured Core transcription service, and saved meetings belong to Core’s Database module.
