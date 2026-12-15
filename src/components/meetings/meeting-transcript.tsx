@@ -128,7 +128,9 @@ export function MeetingTranscript({
           }
           title={pending ? "Transcript pending" : "No transcript available"}
           description={
-            pending
+            meeting.state === "recording" && meeting.auto_summary
+              ? "Speech appears here as Vox processes each 30-second clip."
+              : pending
               ? "Vox transcribes the recording after the call ends."
               : "This meeting has no saved speech."
           }
@@ -138,6 +140,11 @@ export function MeetingTranscript({
   }
   return (
     <div className="space-y-6">
+      {meeting.state === "recording" && (
+        <p role="status" className="text-xs text-muted-foreground">
+          Live draft · Updates as each clip finishes
+        </p>
+      )}
       {meeting.state !== "recording" &&
         !meeting.audio_available &&
         !hasBothSources &&

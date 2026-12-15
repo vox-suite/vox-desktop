@@ -59,6 +59,12 @@ struct Pending {
     lease: Option<Uuid>,
     #[serde(default)]
     recovery_checked: bool,
+    #[serde(default)]
+    transcription_attempts: u32,
+    #[serde(default)]
+    transcription_retry_ms: i64,
+    #[serde(default)]
+    preview: Vec<Track>,
     summary_retry_ms: i64,
     published_revision: Option<i64>,
     #[serde(default)]
@@ -203,6 +209,9 @@ impl Store {
             generate_title,
             lease: None,
             recovery_checked: false,
+            transcription_attempts: 0,
+            transcription_retry_ms: 0,
+            preview: vec![],
             summary_retry_ms: 0,
             published_revision: None,
             publish_retry_ms: 0,
@@ -250,7 +259,61 @@ impl Store {
         Ok(self.load(id)?.cloud_transcription)
     }
 
+    // Drafts never advance the recording lease/revision or enter recap generation.
+    pub fn with_preview(&self, id: Uuid) -> Result<Meeting> {
+        let mut job = self.load(id)?;
+        if !job.meeting.audio_cleanup_pending {
+            for track in job.preview {
+                if !job.meeting.tracks.iter().any(|t| t.source == track.source) {
+                    job.meeting.tracks.push(track);
+                }
+            }
+        }
+        Ok(job.meeting)
+    }
+
+    pub fn preview_track(&self, id: Uuid, source: Source, segments: &[Segment]) -> Result<()> {
+        let segments = validate_segments(segments)?;
+        self.update(id, |job| {
+            ensure!(
+                job.cloud_transcription && job.meeting.state == MeetingState::Recording,
+                "recording ended"
+            );
+            job.preview.retain(|t| t.source != source);
+            job.preview.push(Track {
+                source,
+                segments: segments
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, s)| SavedSegment {
+                        id: format!("{id}:{}:draft:{i}", source.as_str()),
+                        start_ms: s.start_ms,
+                        end_ms: s.end_ms,
+                        text: s.text,
+                    })
+                    .collect(),
+            });
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    pub fn defer_transcription(&self, id: Uuid, now: i64) -> Result<()> {
+        self.update(id, |job| {
+            job.transcription_retry_ms =
+                now + (30_000i64 << job.transcription_attempts.min(5)).min(900_000);
+            job.transcription_attempts = job.transcription_attempts.saturating_add(1);
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    pub fn transcription_deferred(&self, id: Uuid) -> Result<bool> {
+        Ok(self.load(id)?.transcription_retry_ms > now_ms()?)
+    }
+
     pub fn pending_auto_transcriptions(&self) -> Result<Vec<Uuid>> {
+        let now = now_ms()?;
         Ok(self
             .ids()?
             .into_iter()
@@ -259,6 +322,7 @@ impl Store {
                     (job.automatic
                         || job.cloud_transcription
                         || job.meeting.state == MeetingState::Interrupted)
+                        && job.transcription_retry_ms <= now
                         && job.meeting.audio_available
                         && !job.meeting.audio_cleanup_pending
                         && matches!(
@@ -550,6 +614,8 @@ impl Store {
                     "save both captured tracks before cleanup"
                 );
             }
+            job.preview.clear();
+            job.transcription_retry_ms = 0;
             meeting.audio_cleanup_pending = true;
             meeting.touch(now);
             Ok(())
@@ -559,9 +625,14 @@ impl Store {
 
     pub fn cleanup_audio(&mut self, id: Uuid, now: i64) -> Result<Meeting> {
         let _lock = self.lock_recording_files(id)?;
-        if !self.get(id)?.audio_cleanup_pending {
-            return self.get(id);
+        let job = self.load(id)?;
+        if !job.meeting.audio_cleanup_pending {
+            return Ok(job.meeting);
         }
+        ensure!(
+            !job.cloud_transcription || job.published_revision == Some(job.meeting.revision),
+            "Waiting for Core to acknowledge the transcript"
+        );
         match fs::remove_dir_all(self.recording_path(id)) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -699,6 +770,49 @@ mod tests {
             .remove("cloud_transcription");
         fs::write(path, serde_json::to_vec(&existing).unwrap()).unwrap();
         assert!(!store.uses_cloud_transcription(id).unwrap());
+    }
+
+    #[test]
+    fn drafts_and_backoff_survive_restart_without_becoming_final() {
+        let temp = tempfile::tempdir().unwrap();
+        let owner = Uuid::new_v4();
+        let mut store = Store::open(temp.path(), owner).unwrap();
+        let id = Uuid::new_v4();
+        let lease = Uuid::new_v4();
+        store
+            .create_with_capture_mode(id, "Planning", 1, true, true)
+            .unwrap();
+        store.begin_recording(id, lease, 2).unwrap();
+        store.checkpoint(id, lease, 480000, 480000, 3).unwrap();
+        let before = store.get(id).unwrap();
+        store
+            .preview_track(
+                id,
+                Source::System,
+                &[Segment {
+                    start_ms: 100,
+                    end_ms: 500,
+                    text: "kal deploy".into(),
+                }],
+            )
+            .unwrap();
+        assert_eq!(before.revision, store.get(id).unwrap().revision);
+        assert!(store.next_publish().unwrap().is_none());
+        store
+            .finish_recording(id, lease, MeetingState::Captured, 4)
+            .unwrap();
+        store.defer_transcription(id, now_ms().unwrap()).unwrap();
+        drop(store);
+        let reopened = Store::open(temp.path(), owner).unwrap();
+        assert!(reopened.pending_auto_transcriptions().unwrap().is_empty());
+        assert!(reopened.get(id).unwrap().tracks.is_empty());
+        assert_eq!(
+            reopened.with_preview(id).unwrap().tracks[0].segments[0].text,
+            "kal deploy"
+        );
+        reopened.defer_transcription(id, 1).unwrap();
+        assert_eq!(reopened.load(id).unwrap().transcription_retry_ms, 60001);
+        assert_eq!(reopened.pending_auto_transcriptions().unwrap(), vec![id]);
     }
 
     #[test]

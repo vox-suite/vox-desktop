@@ -2,7 +2,6 @@
 use crate::auth::AuthManager;
 use serde::Serialize;
 use std::{
-    cell::RefCell,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -34,36 +33,48 @@ struct Job {
     status: Status,
 }
 #[derive(Default)]
-pub struct RecordingState(Mutex<Option<Job>>, AtomicBool, AtomicBool);
+pub struct RecordingState {
+    capture: Mutex<Option<Job>>,
+    transcription: Mutex<Option<Job>>,
+    shutting_down: AtomicBool,
+    allow_exit: AtomicBool,
+}
+
+fn job_has_phase(slot: &Mutex<Option<Job>>, phases: &[&str]) -> bool {
+    slot.lock()
+        .map(|job| {
+            job.as_ref()
+                .is_some_and(|job| phases.contains(&job.status.phase.as_str()))
+        })
+        .unwrap_or(true)
+}
 impl RecordingState {
     pub fn must_wait_for_shutdown(&self) -> bool {
-        self.busy() && !self.2.load(Ordering::SeqCst)
+        self.busy() && !self.allow_exit.load(Ordering::SeqCst)
     }
     pub fn allow_exit(&self) {
-        self.2.store(true, Ordering::SeqCst);
+        self.allow_exit.store(true, Ordering::SeqCst);
     }
     pub fn begin_shutdown(&self) -> bool {
-        self.busy() && !self.1.swap(true, Ordering::SeqCst)
+        self.busy() && !self.shutting_down.swap(true, Ordering::SeqCst)
     }
     pub fn stop(&self) {
-        if let Ok(job) = self.0.lock() {
-            if let Some(job) = job.as_ref() {
-                job.stop.store(true, Ordering::SeqCst);
+        for slot in [&self.capture, &self.transcription] {
+            if let Ok(job) = slot.lock() {
+                if let Some(job) = job.as_ref() {
+                    job.stop.store(true, Ordering::SeqCst);
+                }
             }
         }
     }
+    pub fn transcribing(&self) -> bool {
+        job_has_phase(&self.transcription, &["transcribing"])
+    }
+    pub fn capture_busy(&self) -> bool {
+        job_has_phase(&self.capture, &["recording", "stopping"])
+    }
     pub fn busy(&self) -> bool {
-        self.0
-            .lock()
-            .map(|j| {
-                j.as_ref().is_some_and(|j| {
-                    matches!(
-                        j.status.phase.as_str(),
-                        "recording" | "stopping" | "transcribing"
-                    )
-                })
-            })
-            .unwrap_or(true)
+        self.capture_busy() || job_has_phase(&self.transcription, &["transcribing"])
     }
 }
 fn owner(auth: &AuthManager) -> Result<String, String> {
@@ -78,8 +89,14 @@ pub(crate) fn root(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())?
         .join("meeting-capture"))
 }
-fn finish(app: &AppHandle, id: Uuid, phase: &str, error: Option<String>) {
-    if let Ok(mut job) = app.state::<RecordingState>().0.lock() {
+fn finish(
+    app: &AppHandle,
+    slot: &Mutex<Option<Job>>,
+    id: Uuid,
+    phase: &str,
+    error: Option<String>,
+) {
+    if let Ok(mut job) = slot.lock() {
         if let Some(job) = job.as_mut().filter(|j| j.status.id == Some(id)) {
             job.status.phase = phase.into();
             job.status.error = error;
@@ -94,13 +111,20 @@ pub async fn meeting_recording_status(
     state: State<'_, RecordingState>,
 ) -> Result<Status, String> {
     let owner = owner(&auth)?;
-    let mut status = {
-        let job = state.0.lock().map_err(|_| "Recording unavailable")?;
-        let Some(job) = job.as_ref().filter(|j| j.owner == owner) else {
-            return Ok(Status::default());
-        };
-        job.status.clone()
+    let mut statuses = state.statuses_for_owner(&owner);
+    let Some((index, _)) = statuses.iter().enumerate().min_by_key(|(_, status)| {
+        (
+            match status.phase.as_str() {
+                "recording" | "stopping" => 0,
+                "transcribing" => 1,
+                _ => 2,
+            },
+            std::cmp::Reverse(status.started_ms),
+        )
+    }) else {
+        return Ok(Status::default());
     };
+    let mut status = statuses.swap_remove(index);
     // Status reads checkpointed counts; audio never passes through the renderer.
     if let Some(id) = status.id {
         if let Ok(store) = Store::open(
@@ -151,15 +175,13 @@ pub(crate) fn start_recording(
     let root = root(app)?;
     let recording_state = app.state::<RecordingState>();
     let mut job = recording_state
-        .0
+        .capture
         .lock()
         .map_err(|_| "Recording unavailable")?;
-    if job.as_ref().is_some_and(|j| {
-        matches!(
-            j.status.phase.as_str(),
-            "recording" | "stopping" | "transcribing"
-        )
-    }) {
+    if job
+        .as_ref()
+        .is_some_and(|j| matches!(j.status.phase.as_str(), "recording" | "stopping"))
+    {
         return Err("Finish the current local audio operation first".into());
     }
     let mut store = Store::open(&root, account).map_err(|e| e.to_string())?;
@@ -182,6 +204,17 @@ pub(crate) fn start_recording(
         },
     });
     drop(job);
+    let _ = app.emit("meeting-changed", id.to_string());
+    if cloud_transcription {
+        crate::meeting_transcription::preview(
+            app.clone(),
+            owner.clone(),
+            root.clone(),
+            account,
+            id,
+            stop.clone(),
+        );
+    }
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         // Recheck auth independently of renderer lifecycle and polling.
@@ -244,6 +277,7 @@ pub(crate) fn start_recording(
         let _ = began;
         finish(
             &handle,
+            &handle.state::<RecordingState>().capture,
             id,
             if error.is_some() {
                 "failed"
@@ -256,14 +290,29 @@ pub(crate) fn start_recording(
     Ok(meeting)
 }
 impl RecordingState {
-    pub(crate) fn status_for_owner(&self, owner: &str) -> Option<Status> {
-        let job = self.0.lock().ok()?;
-        let job = job.as_ref().filter(|job| job.owner == owner)?;
-        Some(job.status.clone())
+    pub(crate) fn statuses_for_owner(&self, owner: &str) -> Vec<Status> {
+        [&self.capture, &self.transcription]
+            .into_iter()
+            .filter_map(|slot| {
+                let job = slot.lock().ok()?;
+                let job = job.as_ref().filter(|job| job.owner == owner)?;
+                Some(job.status.clone())
+            })
+            .collect()
     }
 
+    pub(crate) fn automatic_capture_failed(&self, id: Uuid) -> bool {
+        self.capture.lock().is_ok_and(|job| {
+            job.as_ref().is_some_and(|j| {
+                j.automatic
+                    && j.status.id == Some(id)
+                    && j.status.phase == "failed"
+                    && !j.stop.load(Ordering::SeqCst)
+            })
+        })
+    }
     pub(crate) fn stop_automatic_recording(&self, owner: &str) {
-        if let Ok(mut job) = self.0.lock() {
+        if let Ok(mut job) = self.capture.lock() {
             if let Some(job) = job.as_mut().filter(|job| {
                 job.automatic && job.owner == owner && job.status.phase == "recording"
             }) {
@@ -273,7 +322,7 @@ impl RecordingState {
         }
     }
     pub(crate) fn shutting_down(&self) -> bool {
-        self.1.load(Ordering::SeqCst)
+        self.shutting_down.load(Ordering::SeqCst)
     }
 }
 #[tauri::command]
@@ -282,11 +331,20 @@ pub fn meeting_recording_stop(
     state: State<'_, RecordingState>,
 ) -> Result<(), String> {
     let owner = owner(&auth)?;
-    let mut job = state.0.lock().map_err(|_| "Recording unavailable")?;
-    if let Some(job) = job.as_mut().filter(|j| j.owner == owner) {
-        job.stop.store(true, Ordering::SeqCst);
-        if job.status.phase == "recording" {
-            job.status.phase = "stopping".into();
+    for (slot, phases) in [
+        (&state.capture, &["recording", "stopping"][..]),
+        (&state.transcription, &["transcribing"][..]),
+    ] {
+        let mut job = slot.lock().map_err(|_| "Recording unavailable")?;
+        if let Some(job) = job
+            .as_mut()
+            .filter(|job| job.owner == owner && phases.contains(&job.status.phase.as_str()))
+        {
+            job.stop.store(true, Ordering::SeqCst);
+            if job.status.phase == "recording" {
+                job.status.phase = "stopping".into();
+            }
+            break;
         }
     }
     Ok(())
@@ -408,13 +466,12 @@ pub async fn meeting_transcribe(
     id: Uuid,
 ) -> Result<(), String> {
     let owner = owner(&auth)?;
-    start_transcription(app, owner, id, true).await
+    start_transcription(app, owner, id).await
 }
 pub(crate) async fn start_transcription(
     app: AppHandle,
     owner: String,
     id: Uuid,
-    retry_provider: bool,
 ) -> Result<(), String> {
     let auth = app.state::<AuthManager>();
     let account = Uuid::parse_str(&owner).map_err(|e| e.to_string())?;
@@ -440,14 +497,15 @@ pub(crate) async fn start_transcription(
     let stop = Arc::new(AtomicBool::new(false));
     {
         let state = app.state::<RecordingState>();
-        let mut job = state.0.lock().map_err(|_| "Recording unavailable")?;
-        if job.as_ref().is_some_and(|j| {
-            matches!(
-                j.status.phase.as_str(),
-                "recording" | "stopping" | "transcribing"
-            )
-        }) {
-            return Err("Finish the current local audio operation first".into());
+        let mut job = state
+            .transcription
+            .lock()
+            .map_err(|_| "Transcription unavailable")?;
+        if job
+            .as_ref()
+            .is_some_and(|job| job.status.phase == "transcribing")
+        {
+            return Err("Vox is already transcribing another meeting".into());
         }
         *job = Some(Job {
             owner: owner.clone(),
@@ -467,26 +525,22 @@ pub(crate) async fn start_transcription(
         let worker_stop = stop.clone();
         let worker_app = handle.clone();
         let worker_owner = owner.clone();
-        let runtime = tokio::runtime::Handle::current();
-        let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<Vec<String>> {
-            let tickets = RefCell::new(Vec::new());
-            vox_meeting_recorder::processing::transcribe_meeting_with_translation(
+        let retry_root = root.clone();
+        let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<()> {
+            vox_meeting_recorder::processing::transcribe_meeting(
                 &root,
                 account,
                 id,
                 &worker_stop,
                 |source, audio, prefix| {
                     let Some(c) = &c else {
-                        let (segments, ticket) =
-                            runtime.block_on(crate::meeting_transcription::infer(
-                                &worker_app,
-                                &worker_owner,
-                                audio,
-                                &worker_stop,
-                                retry_provider,
-                            ))?;
-                        tickets.borrow_mut().push((source, ticket));
-                        return Ok(segments);
+                        return crate::meeting_transcription::infer(
+                            &worker_app,
+                            &worker_owner,
+                            source,
+                            audio,
+                            &worker_stop,
+                        );
                     };
                     let name = source.as_str();
                     let segments = if let Some(binary) = &c.binary {
@@ -519,20 +573,7 @@ pub(crate) async fn start_transcription(
                         })
                         .collect())
                 },
-                || {
-                    let tickets = tickets.borrow();
-                    if tickets.is_empty() {
-                        return None;
-                    }
-                    runtime.block_on(crate::meeting_transcription::translate(
-                        &worker_app,
-                        &worker_owner,
-                        &tickets,
-                        &worker_stop,
-                    ))
-                },
-            )?;
-            Ok(tickets.into_inner().into_iter().map(|(_, ticket)| ticket).collect())
+            )
         });
         tokio::pin!(task);
         let result = loop {
@@ -544,36 +585,19 @@ pub(crate) async fn start_transcription(
             }
         };
         let error = match result {
-            Ok(Ok(tickets)) => {
-                if !tickets.is_empty() {
-                    let cleanup = handle.clone();
-                    let cleanup_owner = owner.clone();
-                    tauri::async_runtime::spawn(async move {
-                        for ticket in tickets {
-                            for attempt in 0..3 {
-                                if crate::meeting_transcription::remove(
-                                    &cleanup,
-                                    &cleanup_owner,
-                                    &ticket,
-                                )
-                                .await
-                                {
-                                    break;
-                                }
-                                if attempt < 2 {
-                                    tokio::time::sleep(Duration::from_secs(5)).await;
-                                }
-                            }
-                        }
-                    });
-                }
-                None
-            }
+            Ok(Ok(())) => None,
             Ok(Err(e)) => Some(e.to_string()),
             Err(e) => Some(e.to_string()),
         };
+        if error.is_some() && !stop.load(Ordering::SeqCst) {
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                Store::open(&retry_root, account)?.defer_transcription(id, now_ms()?)
+            })
+            .await;
+        }
         finish(
             &handle,
+            &handle.state::<RecordingState>().transcription,
             id,
             if error.is_some() { "failed" } else { "ready" },
             error,
@@ -588,7 +612,7 @@ mod tests {
     #[test]
     fn repeated_quit_requests_wait_for_the_same_cleanup() {
         let state = RecordingState::default();
-        *state.0.lock().unwrap() = Some(Job {
+        *state.transcription.lock().unwrap() = Some(Job {
             owner: Uuid::new_v4().to_string(),
             automatic: false,
             stop: Arc::new(AtomicBool::new(false)),
@@ -597,13 +621,14 @@ mod tests {
                 ..Default::default()
             },
         });
+        assert!(!state.capture_busy());
         assert!(state.must_wait_for_shutdown());
         assert!(state.begin_shutdown());
         state.stop();
         assert!(!state.begin_shutdown());
         assert!(state.must_wait_for_shutdown());
         assert!(state
-            .0
+            .transcription
             .lock()
             .unwrap()
             .as_ref()
@@ -620,17 +645,21 @@ pub(crate) fn audio_cleanup_completed(app: &AppHandle, id: Uuid) {
         .state::<AuthManager>()
         .current_session()
         .map(|s| s.user_id);
-    if let Ok(mut job) = app.state::<RecordingState>().0.lock() {
-        if let Some(job) = job.as_mut().filter(|j| {
-            j.status.id == Some(id)
-                && Some(&j.owner) == owner.as_ref()
-                && !matches!(
-                    j.status.phase.as_str(),
-                    "recording" | "stopping" | "transcribing"
-                )
-        }) {
-            job.status.phase = "ready".into();
-            job.status.error = None;
+    let state = app.state::<RecordingState>();
+    for slot in [&state.capture, &state.transcription] {
+        if let Ok(mut job) = slot.lock() {
+            if let Some(job) = job.as_mut().filter(|j| {
+                j.status.id == Some(id)
+                    && Some(&j.owner) == owner.as_ref()
+                    && !matches!(
+                        j.status.phase.as_str(),
+                        "recording" | "stopping" | "transcribing"
+                    )
+            }) {
+                job.status.phase = "ready".into();
+                job.status.error = None;
+                break;
+            }
         }
     }
 }

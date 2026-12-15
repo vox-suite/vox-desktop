@@ -76,6 +76,14 @@ const readyListeners = new Set<(recap: RecapReady) => void>();
 const pendingCaptures = new Map<string, Meeting>();
 
 export const meetingFixture = {
+  draft: (id: string, text: string) => {
+    const meeting = get(id);
+    meeting.tracks = [{
+      source: "system",
+      segments: [{ id: id + ":system:draft:0", start_ms: 0, end_ms: 1200, text }],
+    }];
+    for (const listener of summaryListeners) listener(id);
+  },
   captureEnded: () => {
     const id = crypto.randomUUID();
     const m = base(id, "Slack huddle", -1);
@@ -321,6 +329,7 @@ meetingFixturePort.recording = {
     const m = await createFixtureMeeting(title || "Untitled meeting");
     const saved = records.get(m.id)!;
     saved.state = "recording";
+    saved.auto_summary = cloudTranscription ? "pending" : null;
     saved.audio_available = true;
     saved.mic_frames = saved.system_frames = 16000;
     recordingStatus = {
@@ -334,6 +343,7 @@ meetingFixturePort.recording = {
       mic_frames: 16000,
       system_frames: 16000,
     };
+    for (const listener of summaryListeners) listener(m.id);
     return m;
   },
   stop: async () => {

@@ -1,34 +1,26 @@
-//! Authenticated upload and polling for temporary AssemblyAI meeting jobs.
-use crate::{auth::AuthManager, meetings, sync_client::connector_endpoint};
+//! Resume Gemini recognition from immutable, checkpointed spans of the local WAV journal.
+use crate::{auth::AuthManager, sync_client::connector_endpoint};
 use anyhow::{anyhow, bail, ensure, Result};
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::{
     future::Future,
-    path::Path,
+    io::{Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
-        OnceLock,
+        Arc, OnceLock,
     },
     time::Duration,
 };
-use tauri::{AppHandle, Manager};
-use tokio::io::AsyncReadExt;
-use vox_meeting_store::{Segment, Source};
-
-const TRANSCRIPTIONS: &str = "/v1/connector-accounts/meetings/transcriptions";
-
+use tauri::{AppHandle, Emitter, Manager};
+use uuid::Uuid;
+use vox_meeting_store::{MeetingState, Segment, Source, Store};
+const TRANSCRIPTIONS: &str = "/v1/connector-accounts/meetings/transcriptions/chunk";
+const FRAMES: u64 = 30 * 16000;
 #[derive(Deserialize)]
-struct Submitted {
-    ticket: String,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-enum Progress {
-    Pending,
-    Complete { segments: Vec<Segment> },
-    Failed,
-    Expired,
+struct Response {
+    segments: Vec<Segment>,
 }
 
 async fn cancelable<F: Future>(stop: &AtomicBool, work: F) -> Result<F::Output> {
@@ -43,7 +35,7 @@ async fn cancelable<F: Future>(stop: &AtomicBool, work: F) -> Result<F::Output> 
     }
 }
 
-async fn upload(auth: &AuthManager, owner: &str, audio: &Path) -> Result<String> {
+async fn upload(auth: &AuthManager, owner: &str, audio: Vec<u8>) -> Result<Vec<Segment>> {
     static CLIENT: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
     let client = CLIENT
         .get_or_init(|| {
@@ -60,190 +52,295 @@ async fn upload(auth: &AuthManager, owner: &str, audio: &Path) -> Result<String>
         .map_err(anyhow::Error::msg)?;
     let url = connector_endpoint(&auth.config().connector_api_url, TRANSCRIPTIONS)
         .map_err(anyhow::Error::msg)?;
-    let file = tokio::fs::File::open(audio).await?;
-    let length = file.metadata().await?.len();
-    let chunks = futures_util::stream::try_unfold(file, |mut file| async move {
-        let mut bytes = vec![0; 64 * 1024];
-        let read = file.read(&mut bytes).await?;
-        bytes.truncate(read);
-        Ok::<_, std::io::Error>((read != 0).then_some((bytes, file)))
-    });
+
     let response = client
         .post(url)
         .bearer_auth(jwt)
-        .header(reqwest::header::CONTENT_LENGTH, length)
         .header(reqwest::header::CONTENT_TYPE, "audio/wav")
-        .timeout(Duration::from_secs(330))
-        .body(reqwest::Body::wrap_stream(chunks))
+        .timeout(Duration::from_secs(100))
+        .body(audio)
         .send()
         .await
-        .map_err(|_| anyhow!("Could not upload meeting audio to Vox"))?;
+        .map_err(|_| anyhow!("Could not reach Vox transcription"))?;
     ensure!(
         response.status().is_success(),
-        "Meeting audio upload failed ({})",
+        "Transcription failed ({})",
         response.status()
     );
-    let result: Submitted = response
-        .json()
+    Ok(response
+        .json::<Response>()
         .await
-        .map_err(|_| anyhow!("Invalid transcription receipt"))?;
-    Ok(result.ticket)
+        .map_err(|_| anyhow!("Invalid transcript"))?
+        .segments)
 }
 
-async fn remember(path: &Path, ticket: &str) -> Result<()> {
-    let temporary = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
-    tokio::fs::write(&temporary, ticket).await?;
-    if let Err(error) = tokio::fs::rename(&temporary, path).await {
-        let _ = tokio::fs::remove_file(&temporary).await;
-        return Err(error.into());
-    }
-    Ok(())
+// Only read PCM up to the durable checkpoint. The writer can be updating the header.
+fn clip(path: &Path, offset: u64, frames: u64) -> Result<Vec<u8>> {
+    ensure!(frames > 0 && frames <= FRAMES, "Invalid clip length");
+    let mut file = std::fs::File::open(path)?;
+    let bytes = (frames * 2) as u32;
+    let mut wav = vec![0; 44 + bytes as usize];
+    file.read_exact(&mut wav[..44])?;
+    wav[4..8].copy_from_slice(&(bytes + 36).to_le_bytes());
+    wav[40..44].copy_from_slice(&bytes.to_le_bytes());
+    file.seek(SeekFrom::Start(44 + offset * 2))?;
+    file.read_exact(&mut wav[44..])?;
+    Ok(wav)
 }
 
-const PROVIDER_FAILED: &str = "provider_failed";
-
-pub(crate) fn provider_failed(path: &Path) -> bool {
-    [
-        "mic.assemblyai-ticket",
-        "mic-clean.assemblyai-ticket",
-        "system.assemblyai-ticket",
-    ]
-    .iter()
-    .any(|name| {
-        std::fs::read_to_string(path.join(name)).is_ok_and(|state| state == PROVIDER_FAILED)
+fn recognize(
+    app: &AppHandle,
+    owner: &str,
+    source: Source,
+    path: &Path,
+    offset: u64,
+    frames: u64,
+    stop: &AtomicBool,
+) -> Result<Vec<Segment>> {
+    cached_clip(source, path, offset, frames, stop, |wav| {
+        let auth = app.state::<AuthManager>();
+        tokio::runtime::Handle::current().block_on(cancelable(stop, upload(&auth, owner, wav)))?
     })
 }
 
-async fn infer_inner(
-    app: &AppHandle,
-    owner: &str,
-    audio: &Path,
-    retry_provider: bool,
-) -> Result<(Vec<Segment>, String)> {
-    let auth = app.state::<AuthManager>();
-    let receipt = audio.with_extension("assemblyai-ticket");
-    let ticket = match tokio::fs::read_to_string(&receipt).await {
-        Ok(ticket) if ticket == PROVIDER_FAILED => {
-            ensure!(
-                retry_provider,
-                "AssemblyAI could not transcribe the track; Vox kept the original audio"
-            );
-            let ticket = upload(&auth, owner, audio).await?;
-            remember(&receipt, &ticket).await?;
-            ticket
+fn cached_clip(
+    source: Source,
+    path: &Path,
+    offset: u64,
+    frames: u64,
+    stop: &AtomicBool,
+    send: impl FnOnce(Vec<u8>) -> Result<Vec<Segment>>,
+) -> Result<Vec<Segment>> {
+    ensure!(!stop.load(Ordering::SeqCst), "Transcription cancelled");
+    let dir = path
+        .parent()
+        .ok_or_else(|| anyhow!("Missing capture folder"))?;
+    let mut wav = clip(path, offset, frames)?;
+    let mut hash = Sha256::new();
+    hash.update(&wav);
+    let mut reference = None;
+    if source == Source::Mic {
+        let system = dir.join("system.wav");
+        if let Ok(metadata) = system.metadata() {
+            let available = (metadata.len().saturating_sub(44) / 2)
+                .saturating_sub(offset)
+                .min(frames);
+            if available > 0 {
+                let playback = clip(&system, offset, available)?;
+                hash.update(&playback);
+                reference = Some(playback);
+            }
         }
-        Ok(ticket) => ticket,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let ticket = upload(&auth, owner, audio).await?;
-            remember(&receipt, &ticket).await?;
-            ticket
-        }
-        Err(error) => return Err(error.into()),
+    }
+    let cache = dir.join(format!(
+        "gemini-v1-{}-{offset}-{:x}.json",
+        source.as_str(),
+        hash.finalize()
+    ));
+    let valid = |turns: &Vec<Segment>| {
+        turns.iter().all(|s| {
+            s.end_ms <= frames.div_ceil(16) && s.start_ms < s.end_ms && !s.text.trim().is_empty()
+        }) && turns
+            .windows(2)
+            .all(|pair| pair[0].start_ms <= pair[1].start_ms)
     };
-    let input = serde_json::json!({ "ticket": &ticket });
-    let until = tokio::time::Instant::now() + Duration::from_secs(30 * 60);
-    loop {
-        ensure!(
-            tokio::time::Instant::now() < until,
-            "Transcription is still processing; Vox will resume checking"
-        );
-        let progress = meetings::request(
-            &auth,
-            owner,
-            reqwest::Method::POST,
-            "/transcriptions/status",
-            &[],
-            Some(input.clone()),
-        )
-        .await
-        .map_err(anyhow::Error::msg)?;
-        match serde_json::from_value(progress)
-            .map_err(|_| anyhow!("Unexpected transcription status"))?
-        {
-            Progress::Complete { segments } => return Ok((segments, ticket)),
-            Progress::Pending => tokio::time::sleep(Duration::from_secs(3)).await,
-            Progress::Expired => {
-                tokio::fs::remove_file(&receipt).await?;
-                bail!("The transcription job expired; Vox will submit the retained audio again");
-            }
-            Progress::Failed => {
-                if remove(app, owner, &ticket).await {
-                    remember(&receipt, PROVIDER_FAILED).await?;
-                }
-                bail!("AssemblyAI could not transcribe the track; Vox kept the original audio");
+    let mut segments: Vec<Segment> = if let Some(saved) = std::fs::read(&cache)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .filter(valid)
+    {
+        saved
+    } else {
+        if let Some(playback) = reference {
+            if let Some(clean) =
+                vox_meeting_recorder::processing::clean_chunk(dir, &wav, &playback, stop)?
+            {
+                wav = clean;
             }
         }
+        let result = if wav[44..].iter().all(|b| *b == 0) {
+            vec![]
+        } else {
+            send(wav)?
+        };
+        ensure!(valid(&result), "Invalid clip transcript");
+        let tmp = cache.with_extension(Uuid::new_v4().to_string());
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&tmp)?;
+        file.write_all(&serde_json::to_vec(&result)?)?;
+        file.sync_all()?;
+        std::fs::rename(tmp, cache)?;
+        result
+    };
+    for segment in &mut segments {
+        segment.start_ms += offset / 16;
+        segment.end_ms += offset / 16;
     }
+    Ok(segments)
 }
 
-pub(crate) async fn infer(
+pub(crate) fn infer(
     app: &AppHandle,
     owner: &str,
-    audio: &Path,
+    source: Source,
+    path: &Path,
     stop: &AtomicBool,
-    retry_provider: bool,
-) -> Result<(Vec<Segment>, String)> {
-    cancelable(stop, infer_inner(app, owner, audio, retry_provider)).await?
+) -> Result<Vec<Segment>> {
+    let frames = std::fs::metadata(path)?.len().saturating_sub(44) / 2;
+    ensure!(
+        frames > 0 && frames <= 7200 * 16000,
+        "Invalid capture length"
+    );
+    let mut turns = vec![];
+    for offset in (0..frames).step_by(FRAMES as usize) {
+        turns.extend(recognize(
+            app,
+            owner,
+            source,
+            path,
+            offset,
+            FRAMES.min(frames - offset),
+            stop,
+        )?);
+    }
+    Ok(turns)
 }
 
-pub(crate) async fn translate(
-    app: &AppHandle,
-    owner: &str,
-    tickets: &[(Source, String)],
-    stop: &AtomicBool,
-) -> Option<Vec<(Source, Vec<Segment>)>> {
-    #[derive(Deserialize)]
-    struct Translation {
-        tracks: Option<Vec<Vec<Segment>>>,
-    }
-    let auth = app.state::<AuthManager>();
-    let token = auth.connector_access_token_for(Some(owner)).await.ok()?;
-    let receipts: Vec<_> = tickets.iter().map(|(_, ticket)| ticket).collect();
-    let value = cancelable(
-        stop,
-        crate::sync_client::connector_request_with_token(
-            &auth,
-            &token,
-            reqwest::Method::POST,
-            &format!("{TRANSCRIPTIONS}/translate"),
-            &[],
-            Some(serde_json::json!({ "tickets": receipts })),
-            Duration::from_secs(135),
-        ),
-    )
-    .await
-    .ok()?
-    .ok()?;
-    if auth
-        .current_session()
-        .as_ref()
-        .map(|session| session.user_id.as_str())
-        != Some(owner)
-    {
-        return None;
-    }
-    let tracks = serde_json::from_value::<Translation>(value).ok()?.tracks?;
-    if tracks.len() != tickets.len() {
-        return None;
-    }
-    Some(
-        tickets
-            .iter()
-            .zip(tracks)
-            .map(|((source, _), segments)| (*source, segments))
-            .collect(),
-    )
+pub(crate) fn preview(
+    app: AppHandle,
+    owner: String,
+    root: PathBuf,
+    account: Uuid,
+    id: Uuid,
+    stop: Arc<AtomicBool>,
+) {
+    tauri::async_runtime::spawn(async move {
+        let mut offsets = [0u64; 2];
+        let mut drafts = [vec![], vec![]];
+        let mut delay = 2;
+        loop {
+            tokio::time::sleep(Duration::from_secs(delay)).await;
+            if stop.load(Ordering::SeqCst) {
+                return;
+            }
+            let Ok(store) = Store::open(&root, account) else {
+                return;
+            };
+            let Ok(meeting) = store.get(id) else { return };
+            if !matches!(
+                meeting.state,
+                MeetingState::Prepared | MeetingState::Recording
+            ) {
+                return;
+            }
+            let mut failed = false;
+            for (index, (source, available)) in [
+                (Source::System, meeting.system_frames),
+                (Source::Mic, meeting.mic_frames),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let offset = offsets[index];
+                if available < offset + FRAMES {
+                    continue;
+                }
+                // Wait for the other lane's checkpoint before echo cancellation if present.
+                if source == Source::Mic
+                    && meeting.system_frames > 0
+                    && meeting.system_frames < offset + FRAMES
+                    && available < offset + 2 * FRAMES
+                {
+                    continue;
+                }
+                let path = store
+                    .recording_path(id)
+                    .join(format!("{}.wav", source.as_str()));
+                let handle = app.clone();
+                let user = owner.clone();
+                let cancel = stop.clone();
+                let result = tauri::async_runtime::spawn_blocking(move || {
+                    recognize(&handle, &user, source, &path, offset, FRAMES, &cancel)
+                })
+                .await;
+                let Ok(Ok(turns)) = result else {
+                    failed = true;
+                    continue;
+                };
+                offsets[index] += FRAMES;
+                if turns.is_empty() {
+                    continue;
+                }
+                drafts[index].extend(turns);
+                if store.preview_track(id, source, &drafts[index]).is_err() {
+                    return;
+                }
+                let _ = app.emit("meeting-changed", id.to_string());
+            }
+            if !failed {
+                delay = 2;
+            } else {
+                delay = (delay * 2).min(60);
+            }
+        }
+    });
 }
 
-pub(crate) async fn remove(app: &AppHandle, owner: &str, ticket: &str) -> bool {
-    meetings::request(
-        &app.state::<AuthManager>(),
-        owner,
-        reqwest::Method::DELETE,
-        "/transcriptions",
-        &[],
-        Some(serde_json::json!({ "ticket": ticket })),
-    )
-    .await
-    .is_ok()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn failed_clip_resumes_without_resending_completed_audio_or_shifting_times_twice() {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("system.wav");
+        std::fs::write(&path, vec![1; 44 + 2 * (FRAMES as usize + 16000)]).unwrap();
+        let stop = AtomicBool::new(false);
+        let send = |_: Vec<u8>| {
+            Ok(vec![Segment {
+                start_ms: 100,
+                end_ms: 500,
+                text: "kal deploy".into(),
+            }])
+        };
+        cached_clip(Source::System, &path, 0, FRAMES, &stop, send).unwrap();
+        assert!(
+            cached_clip(Source::System, &path, FRAMES, 16000, &stop, |_| bail!(
+                "offline"
+            ))
+            .is_err()
+        );
+        cached_clip(Source::System, &path, 0, FRAMES, &stop, |_| {
+            panic!("duplicate request")
+        })
+        .unwrap();
+        let tail = cached_clip(Source::System, &path, FRAMES, 16000, &stop, send).unwrap();
+        assert_eq!(tail[0].start_ms, 30100);
+        let resumed = cached_clip(Source::System, &path, FRAMES, 16000, &stop, |_| {
+            panic!("duplicate tail")
+        })
+        .unwrap();
+        assert_eq!(resumed, tail);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn clip_rebuilds_lengths_and_ignores_newer_samples() {
+        let path = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        let mut data = vec![0; 44];
+        data.extend([1, 2, 3, 4, 5, 6, 7, 8]);
+        std::fs::write(&path, data).unwrap();
+        let wav = clip(&path, 1, 2).unwrap();
+        assert_eq!(&wav[44..], &[3, 4, 5, 6]);
+        assert_eq!(&wav[4..8], &40u32.to_le_bytes());
+        assert_eq!(&wav[40..44], &4u32.to_le_bytes());
+        assert!(clip(&path, 3, 2).is_err());
+        std::fs::remove_file(path).unwrap();
+    }
 }

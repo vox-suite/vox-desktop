@@ -218,10 +218,9 @@ function AutoMeetingRecordingSetting() {
             className="mt-1 text-sm leading-relaxed text-muted-foreground"
           >
             On by default. Vox detects calls from audio activity in the apps
-            below while Vox is open. Vox sends microphone and computer audio to
-            AssemblyAI for transcription, then prepares a recap in your account.
-            Gemini can put Hindi in Latin letters and translate other languages
-            into English.
+            below while Vox is open. During a call, Vox sends 30-second clips
+            of microphone and computer audio to Gemini. Hindi appears in
+            Roman Hinglish. Vox prepares a recap after the call ends.
           </p>
         </div>
         <Switch.Root

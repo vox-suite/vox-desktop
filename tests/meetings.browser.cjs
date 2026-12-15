@@ -22,6 +22,21 @@ const assert = require("node:assert/strict");
       page.getByRole("heading", { name: "Product planning" }),
     ).toBeVisible();
     const detail = page.getByRole("region", { name: "Meeting detail" });
+    await page.evaluate(() => {
+      const id = "00000000-0000-4000-8000-000000000001";
+      const meeting = window.meetingFixture.records.get(id);
+      meeting.revision++;
+      meeting.title = "Product planning follow-up";
+      window.dispatchEvent(
+        new CustomEvent("meeting-fixture-live", {
+          detail: { type: "meeting_changed", id },
+        }),
+      );
+    });
+    await expect(
+      detail.getByRole("heading", { name: "Product planning follow-up" }),
+    ).toBeVisible();
+    await expect(open("Product planning follow-up")).toBeVisible();
     await expect(
       detail.getByRole("button", { name: "Export", exact: true }),
     ).toBeVisible();
@@ -165,15 +180,20 @@ const assert = require("node:assert/strict");
     await expect(
       library.getByRole("button", { name: "Record meeting", exact: true }),
     ).toHaveCount(0);
-    await page.evaluate(async () => {
-      const { meetingFixturePort } =
-        await import("/src/screenshots/meetings.ts");
-      await meetingFixturePort.recording.start(undefined, true);
+    const recordingId = await page.evaluate(async () => {
+      const { meetingFixturePort } = window;
+      return (await meetingFixturePort.recording.start(undefined, true)).id;
     });
     await expect(
       page.getByRole("region", { name: "Active meeting recording" }),
     ).toHaveCount(0);
     await expect(open("Untitled meeting")).toContainText("Recording");
+    await open("Untitled meeting").click();
+    await page.getByRole("tab", { name: "Transcript" }).click();
+    await expect(page.getByText(/30-second clip/)).toBeVisible();
+    await page.evaluate((id) => window.meetingFixture.draft(id, "Kal payment API deploy karenge."), recordingId);
+    await expect(page.getByText(/Live draft/)).toBeVisible();
+    await expect(page.getByText("Kal payment API deploy karenge.")).toBeVisible();
     assert.deepEqual(errors, []);
     console.log(
       "PASS recap evidence, transcript sources, search, export, paging, and narrow navigation",

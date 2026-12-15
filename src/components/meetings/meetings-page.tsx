@@ -21,6 +21,7 @@ import "./meetings.css";
 
 const processingLabel = {
   transcribing: "Transcribing",
+  retrying_transcription: "Retry scheduled",
   queued_transcription: "Queued",
   saving: "Saving",
   failed: "Needs attention",
@@ -160,21 +161,27 @@ export function MeetingsPage({
     return () => observer.disconnect();
   }, [library, state.listLoading, state.hasMore, state.error]);
   useEffect(() => {
-    const refresh = () => {
+    const refresh = (id?: string) => {
       if (document.hidden) return;
       void library.refresh();
-      void library.reloadSelected();
+      if (!id || library.snapshot().selectedId === id)
+        void library.reloadSelected();
     };
+    const onFocus = () => refresh();
     refresh();
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
     let disposed = false;
     let unlisten: (() => void) | undefined;
+    const stopLive = platform().live.subscribe((event) => {
+      if (event.type === "meeting_changed" && typeof event.id === "string")
+        refresh(event.id);
+      if (event.type === "canvas_stream" && event.connected === true)
+        refresh();
+    });
     void platform()
       .meetings?.onChanged?.((id) => {
-        if (disposed) return;
-        void library.refresh();
-        if (library.snapshot().selectedId === id) void library.reloadSelected();
+        if (!disposed) refresh(id);
       })
       .then((remove) => {
         if (disposed) remove();
@@ -184,8 +191,9 @@ export function MeetingsPage({
     return () => {
       disposed = true;
       unlisten?.();
-      window.removeEventListener("focus", refresh);
-      document.removeEventListener("visibilitychange", refresh);
+      stopLive();
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
     };
   }, [library]);
 

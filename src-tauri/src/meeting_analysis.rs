@@ -71,19 +71,25 @@ async fn summarize_next(app: &AppHandle) -> Result<bool, String> {
         let Some(id) = store.next_auto_summary(now)? else {
             return Ok(None);
         };
-        Ok(Some((id, store.analysis_request(id, names, timezone).ok())))
+        Ok(Some((id, store.analysis_request(id, names, timezone))))
     })
     .await?;
     let Some((id, input)) = pending else {
         return Ok(false);
     };
     let retry_at = match input {
-        Some(input) => match request_summary(app.clone(), &auth, owner.clone(), id, input).await {
+        Ok(input) => match request_summary(app.clone(), &auth, owner.clone(), id, input).await {
             Ok(_) => None,
             // Allow other calls to finish while a transient error backs off.
-            Err(_) => Some(now_ms().map_err(|error| error.to_string())? + 120_000),
+            Err(error) => {
+                eprintln!("Meeting recap request failed for {id}: {error}");
+                Some(now_ms().map_err(|error| error.to_string())? + 120_000)
+            }
         },
-        None => Some(i64::MAX),
+        Err(error) => {
+            eprintln!("Meeting recap input was rejected for {id}: {error}");
+            Some(i64::MAX)
+        }
     };
     if let Some(retry_at) = retry_at {
         access_for_owner(app.clone(), &auth, owner.clone(), move |store| {

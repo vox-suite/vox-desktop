@@ -46,33 +46,47 @@ impl CallApp {
 
 const START_AFTER: Duration = Duration::from_secs(2);
 const END_AFTER: Duration = Duration::from_secs(20);
+const REJOIN_AFTER: Duration = Duration::from_secs(4);
 
 #[derive(Default)]
 struct CallWindow {
     app: Option<CallApp>,
     first_seen: Option<Instant>,
     last_seen: Option<Instant>,
+    absent_since: Option<Instant>,
     handled: bool,
+    retry_at: Option<Instant>,
+    started_id: Option<Uuid>,
 }
 impl CallWindow {
     fn observe(&mut self, active: &[CallApp], now: Instant) -> bool {
         let present = self.app.is_some_and(|app| active.contains(&app));
-        let expired = !present
+        let rejoined = present
             && self
-                .last_seen
-                .is_some_and(|seen| now.duration_since(seen) >= END_AFTER);
+                .absent_since
+                .is_some_and(|left| now.duration_since(left) >= REJOIN_AFTER);
+        let switched = !present && self.app.is_some() && !active.is_empty();
+        let expired = rejoined
+            || switched
+            || (!present
+                && self
+                    .last_seen
+                    .is_some_and(|seen| now.duration_since(seen) >= END_AFTER));
         let ended = expired && self.handled;
         if expired || (!present && !self.handled) {
             *self = Self::default();
         }
         if present && !expired {
             self.last_seen = Some(now);
+            self.absent_since = None;
         } else if self.app.is_none() {
             self.app = active.first().copied();
             if self.app.is_some() {
                 self.first_seen = Some(now);
                 self.last_seen = Some(now);
             }
+        } else {
+            self.absent_since.get_or_insert(now);
         }
         ended
     }
@@ -80,6 +94,7 @@ impl CallWindow {
     fn ready(&self, now: Instant) -> Option<CallApp> {
         self.app.filter(|_| {
             !self.handled
+                && self.retry_at.is_none_or(|at| now >= at)
                 && self.last_seen == Some(now)
                 && self
                     .first_seen
@@ -340,7 +355,15 @@ pub(crate) async fn supervise(app: AppHandle) {
                 if ended {
                     recording.stop_automatic_recording(&owner.to_string());
                 }
-                if is_enabled && !recording.busy() {
+                if call
+                    .started_id
+                    .is_some_and(|id| recording.automatic_capture_failed(id))
+                {
+                    call.started_id = None;
+                    call.handled = false;
+                    call.retry_at = Some(now + Duration::from_secs(10));
+                }
+                if is_enabled && !recording.capture_busy() {
                     if let Some(source) = call.ready(now) {
                         if *skip == Some(owner) {
                             *skip = None;
@@ -354,13 +377,11 @@ pub(crate) async fn supervise(app: AppHandle) {
                                 true,
                                 true,
                             );
-                            // An audio lease held by Talk to Vox may free up while this call is active.
-                            if result.is_ok()
-                                || !app
-                                    .state::<vox_meeting_recorder::ownership::AudioOwnership>()
-                                    .in_use()
-                            {
+                            if let Ok(meeting) = result {
+                                call.started_id = Some(meeting.id);
                                 call.handled = true;
+                            } else {
+                                call.retry_at = Some(now + Duration::from_secs(3));
                             }
                         }
                     }
@@ -373,7 +394,7 @@ pub(crate) async fn supervise(app: AppHandle) {
             was_enabled = is_enabled;
         }
 
-        if recording.busy() {
+        if recording.transcribing() {
             next_queue_check = now;
             continue;
         }
@@ -396,11 +417,7 @@ pub(crate) async fn supervise(app: AppHandle) {
                 .into_iter()
                 .filter_map(|id| {
                     let cloud = store.uses_cloud_transcription(id).ok()?;
-                    (!cloud
-                        || !crate::meeting_transcription::provider_failed(
-                            &store.recording_path(id),
-                        ))
-                    .then_some((id, cloud))
+                    Some((id, cloud))
                 })
                 .collect::<Vec<_>>();
             Ok((recovered, candidates))
@@ -447,10 +464,9 @@ pub(crate) async fn supervise(app: AppHandle) {
             }
         }
         if account(&app).ok() == Some(owner) {
-            retry_after.insert(id, now + Duration::from_secs(60));
+            retry_after.insert(id, now + Duration::from_secs(10));
             let _ =
-                meeting_recording::start_transcription(app.clone(), owner.to_string(), id, false)
-                    .await;
+                meeting_recording::start_transcription(app.clone(), owner.to_string(), id).await;
         }
     }
 }
@@ -503,5 +519,38 @@ mod tests {
         assert_eq!(call.ready(after + Duration::from_secs(3)), None);
         assert!(call.observe(&[], after + END_AFTER + Duration::from_secs(3)));
         assert!(!call.handled);
+    }
+
+    #[test]
+    fn switching_apps_rearms_and_retries_without_another_disconnect() {
+        let now = Instant::now();
+        let mut call = CallWindow::default();
+        call.observe(&[CallApp::Chrome], now);
+        call.handled = true;
+        let next = now + Duration::from_secs(5);
+        assert!(call.observe(&[CallApp::Slack], next));
+        call.retry_at = Some(next + Duration::from_secs(3));
+        call.observe(&[CallApp::Slack], next + START_AFTER);
+        assert_eq!(call.ready(next + START_AFTER), None);
+        let retry = next + Duration::from_secs(3);
+        call.observe(&[CallApp::Slack], retry);
+        assert_eq!(call.ready(retry), Some(CallApp::Slack));
+    }
+
+    #[test]
+    fn rearms_when_the_same_app_rejoins_after_a_short_break() {
+        let now = Instant::now();
+        let active = [CallApp::Chrome];
+        let mut call = CallWindow::default();
+        call.observe(&active, now);
+        call.handled = true;
+        let left = now + START_AFTER;
+        assert!(!call.observe(&[], left));
+        let joined = left + REJOIN_AFTER;
+        assert!(call.observe(&active, joined));
+        assert_eq!(call.ready(joined), None);
+        let started = joined + START_AFTER;
+        call.observe(&active, started);
+        assert_eq!(call.ready(started), Some(CallApp::Chrome));
     }
 }

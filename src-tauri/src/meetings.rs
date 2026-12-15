@@ -85,8 +85,10 @@ async fn get_meeting(
     owner: String,
     id: Uuid,
 ) -> Result<Meeting, String> {
-    if let Ok(pending) =
-        access_for_owner(app, auth, owner.clone(), move |store| store.get(id)).await
+    if let Ok(pending) = access_for_owner(app, auth, owner.clone(), move |store| {
+        store.with_preview(id)
+    })
+    .await
     {
         return Ok(pending);
     }
@@ -118,27 +120,25 @@ pub async fn meeting_pending(
     let owner = auth.current_session().ok_or("Sign in first")?.user_id;
     let status = app
         .state::<crate::meeting_recording::RecordingState>()
-        .status_for_owner(&owner);
+        .statuses_for_owner(&owner);
     access_for_owner(app, &auth, owner, move |store| {
         Ok(store
             .pending_meetings()?
             .into_iter()
             .map(|(m, cloud_transcription)| {
                 let phase = status
-                    .as_ref()
-                    .filter(|status| status.id == Some(m.id))
+                    .iter()
+                    .rev()
+                    .find(|status| status.id == Some(m.id))
                     .map(|status| status.phase.as_str());
                 let processing = if matches!(phase, Some("recording" | "stopping")) {
                     None
                 } else if phase == Some("transcribing") {
                     Some("transcribing")
-                } else if phase == Some("failed")
-                    || (cloud_transcription
-                        && m.audio_available
-                        && crate::meeting_transcription::provider_failed(
-                            &store.recording_path(m.id),
-                        ))
+                } else if cloud_transcription && store.transcription_deferred(m.id).unwrap_or(false)
                 {
+                    Some("retrying_transcription")
+                } else if phase == Some("failed") {
                     Some("failed")
                 } else if m.audio_available && !m.audio_cleanup_pending {
                     Some(if cloud_transcription {

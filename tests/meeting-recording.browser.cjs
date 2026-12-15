@@ -11,7 +11,7 @@ const assert = require("node:assert/strict");
     });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto("http://127.0.0.1:1432/tests/meetings-preview.html");
+    await page.goto(`${process.env.VOX_MEETINGS_TEST_URL ?? "http://127.0.0.1:1432"}/tests/meetings-preview.html`);
     const bar = page.getByRole("region", {
       name: "Meeting recording",
       exact: true,
@@ -46,7 +46,7 @@ const assert = require("node:assert/strict");
       "Offline planning",
     );
     await expect(
-      capture.getByText(/AssemblyAI transcribes the audio/),
+      capture.getByText(/Gemini transcribes audio during the call/),
     ).toBeVisible();
     await page.evaluate(() => (window.recordingFixture.failStart = false));
     await page.getByRole("button", { name: "Start local recording" }).click();

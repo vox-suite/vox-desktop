@@ -19,6 +19,7 @@ export type MeetingSummary = {
   has_recap?: boolean;
   processing?:
     | "transcribing"
+    | "retrying_transcription"
     | "queued_transcription"
     | "saving"
     | "failed"

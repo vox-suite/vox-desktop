@@ -52,6 +52,9 @@ function meetingProgress(
   processing: MeetingListItem["processing"],
   hasTranscript: boolean,
 ) {
+  if (meeting.state === "recording") return null;
+  if (processing === "retrying_transcription")
+    return { label: "Audio saved on this Mac. Vox will retry transcription automatically.", active: false };
   if (processing === "transcribing")
     return {
       label: hasTranscript ? "Updating transcript…" : "Transcribing recording…",
@@ -339,6 +342,7 @@ export function MeetingDetail({
                 !meeting.audio_cleanup_pending &&
                 meeting.state !== "recording" &&
                 (processing === "failed" ||
+                  processing === "retrying_transcription" ||
                   processing === "awaiting_transcription") && (
                   <TranscribeRecording
                     accountId={accountId}

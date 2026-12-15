@@ -47,10 +47,10 @@ pub fn transcribe_meeting_with_translation(
     );
     let output = store.recording_path(id);
     let mut expected = meeting.revision;
-    // A job submitted by an older Vox build must keep polling its original microphone upload.
+    // The cloud chunk worker uses the same echo filter on each checkpointed pair.
     let clean_mic = if meeting.mic_frames > 0
         && meeting.system_frames > 0
-        && !output.join("mic.assemblyai-ticket").is_file()
+        && !store.uses_cloud_transcription(id)?
     {
         match crate::echo::prepare_microphone(&output, stopped) {
             Ok(path) => path,
@@ -109,7 +109,9 @@ pub fn transcribe_meeting_with_translation(
     }
     store.queue_audio_cleanup(id, expected, &audio_lock, now_ms()?)?;
     drop(audio_lock);
-    store.cleanup_audio(id, now_ms()?)?;
+    if !store.uses_cloud_transcription(id)? {
+        store.cleanup_audio(id, now_ms()?)?;
+    }
     Ok(())
 }
 
@@ -301,6 +303,14 @@ mod power_loss_tests {
         )
         .unwrap();
         let now = now_ms().unwrap();
+        let mut store = store;
+        let saved = store.next_publish().unwrap().unwrap();
+        assert!(saved.audio_cleanup_pending);
+        assert!(store.cleanup_pending_audio(now).unwrap().is_empty());
+        assert!(store.recording_path(id).exists());
+        store.finish_publish(id, saved.revision).unwrap();
+        assert_eq!(store.cleanup_pending_audio(now).unwrap(), vec![id]);
+        assert!(!store.recording_path(id).exists());
         assert_eq!(store.next_auto_summary(now).unwrap(), Some(id));
         let input = store.analysis_request(id, vec![], "UTC".into()).unwrap();
         assert_eq!(input.segments.len(), 1);
@@ -323,4 +333,21 @@ mod power_loss_tests {
         assert_eq!(publication.tracks[0].segments[0].end_ms, 1500);
         assert!(store.next_auto_summary(now).unwrap().is_none());
     }
+}
+
+/// Run the same acoustic echo cancellation for live and recovered chunks.
+/// Scratch files share the private capture directory and its cleanup lifetime.
+pub fn clean_chunk(
+    directory: &Path,
+    mic: &[u8],
+    system: &[u8],
+    stop: &AtomicBool,
+) -> Result<Option<Vec<u8>>> {
+    let dir = tempfile::tempdir_in(directory)?;
+    std::fs::write(dir.path().join("mic.wav"), mic)?;
+    std::fs::write(dir.path().join("system.wav"), system)?;
+    crate::echo::prepare_microphone(dir.path(), stop)?
+        .map(std::fs::read)
+        .transpose()
+        .map_err(Into::into)
 }

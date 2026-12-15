@@ -273,7 +273,7 @@ function Controls({
               <Button
                 size="sm"
                 disabled={
-                  busy || processing || statusUnavailable || !observedMs
+                  busy || statusUnavailable || !observedMs
                 }
                 onClick={openRecording}
               >
@@ -316,7 +316,7 @@ function Controls({
                 ? `${status.phase === "stopping" ? "Stopping…" : status.mic_frames && status.system_frames ? "Recording locally" : "Starting local recording…"} · ${clock}`
                 : processing
                   ? status.cloud_transcription
-                    ? "Transcribing with AssemblyAI…"
+                    ? "Transcribing with Gemini…"
                     : "Transcribing on this computer…"
                   : status.phase === "ready"
                     ? "Transcript saved locally"
@@ -350,7 +350,7 @@ function Controls({
                   : "Set up local speech"}
             </Button>
           )}
-          {active ? (
+          {active && (
             <Button
               size="sm"
               variant="destructive"
@@ -360,7 +360,8 @@ function Controls({
               <Square className="size-3" aria-hidden="true" />
               {processing ? "Cancel transcription" : "Stop recording"}
             </Button>
-          ) : (
+          )}
+          {!recording && (
             <Button size="sm" disabled={busy} onClick={openRecording}>
               <Mic className="size-3.5" aria-hidden="true" />
               Record meeting
@@ -413,8 +414,8 @@ function Controls({
                 Prepare a recap after the call
               </span>
               <span className="block text-xs text-muted-foreground">
-                AssemblyAI transcribes the audio. Gemini can put Hindi in Latin
-                letters and translate other languages into English. Vox prepares
+                Gemini transcribes audio during the call, writes Hindi in Roman
+                Hinglish and translates other languages into English. Vox prepares
                 your recap and suggests a title if you leave it blank.
               </span>
             </span>
@@ -480,7 +481,7 @@ function Transcribe({
     <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-xs">
       <span className="flex-1 text-muted-foreground">
         {cloud
-          ? "Retry sends the captured tracks to AssemblyAI through Vox."
+          ? "Retry sends unfinished audio segments to Gemini through Vox."
           : "Speech recognition runs on this computer."}
       </span>
       <Button
