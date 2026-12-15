@@ -58,13 +58,24 @@ const assert = require("node:assert/strict");
       ),
     );
     await page.getByRole("tab", { name: "Recap" }).click();
-    const citation = detail
-      .getByRole("button", { name: "Transcript evidence at 0:00", exact: true })
-      .first();
+    const recap = page.getByRole("tabpanel", { name: "Recap" });
+    await expect(recap.getByRole("button", { name: /Transcript evidence/ })).toHaveCount(0);
+    const questions = recap.locator('[data-section="questions"]');
+    await expect(questions.getByRole("list")).toHaveCSS("list-style-type", "disc");
+    await expect(questions.getByRole("listitem")).toHaveCount(2);
+    const headingColor = await questions.getByRole("heading").evaluate(
+      (heading) => getComputedStyle(heading).color,
+    );
+    await expect(questions.getByText("Who will run the recording tests?"))
+      .not.toHaveCSS("color", headingColor);
+    const citation = detail.getByRole("button", {
+      name: "Transcript evidence at 0:12",
+      exact: true,
+    });
     await citation.click();
     const evidence = page.getByRole("dialog", { name: "Transcript evidence" });
     await expect(evidence).toContainText(
-      "Let’s keep the first release focused.",
+      "I’ll bring a short proposal",
     );
     await evidence
       .getByRole("button", { name: "Open transcript", exact: true })
@@ -73,7 +84,7 @@ const assert = require("node:assert/strict");
       "aria-selected",
       "true",
     );
-    await expect(turns.first()).toBeFocused();
+    await expect(turns.last()).toBeFocused();
     const search = page.getByRole("searchbox", { name: "Search meetings" });
     await search.fill("planning notes 22");
     await expect(open("Planning notes 22")).toBeVisible();

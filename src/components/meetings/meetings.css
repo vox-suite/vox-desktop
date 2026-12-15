@@ -147,6 +147,7 @@
 }
 
 .meeting-recap-heading {
+  color: var(--foreground);
   font-weight: 600;
   font-size: 0.875rem;
   line-height: 1.4;
@@ -161,15 +162,27 @@
 }
 
 .meeting-recap-text {
-  margin-block-end: 0.375rem;
+  color: color-mix(in srgb, var(--foreground) 40%, var(--muted-foreground));
   font-size: 0.875rem;
   line-height: 1.6;
   max-inline-size: 62ch;
 }
 
-[data-section="takeaway"] .meeting-recap-text {
+.meeting-recap-text.meeting-recap-items {
   font-size: 0.9375rem;
-  font-weight: 500;
+}
+
+.meeting-recap-questions {
+  list-style: disc;
+  padding-inline-start: 1.125rem;
+}
+
+.meeting-recap-questions li + li {
+  margin-block-start: 0.625rem;
+}
+
+.meeting-recap-questions li::marker {
+  color: var(--muted-foreground);
 }
 
 .meeting-recap-note {
@@ -185,6 +198,7 @@
 }
 
 .meeting-debrief-item h4 {
+  color: var(--foreground);
   margin-block-end: 0.375rem;
   font-size: 0.8125rem;
   font-weight: 600;
@@ -209,6 +223,7 @@
 }
 
 .meeting-tip-example {
+  margin-block-start: 0.375rem;
   border-inline-start: 1px solid var(--border);
   padding-inline-start: 0.625rem;
 }

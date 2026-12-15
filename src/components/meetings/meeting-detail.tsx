@@ -373,11 +373,7 @@ export function MeetingDetail({
           </header>
           <TabsContent value="summary">
             <div className="meeting-reading-column py-5">
-              <MeetingSummary
-                meeting={meeting}
-                evidence={evidenceIndex}
-                onEvidence={openEvidence}
-              />
+              <MeetingSummary meeting={meeting} />
             </div>
           </TabsContent>
           <TabsContent value="transcript">

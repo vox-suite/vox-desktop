@@ -9,10 +9,6 @@ import type {
 import { formatTranscriptTime } from "@/features/meetings/transcript-time";
 
 import type { EvidenceTurn } from "@/features/meetings/recap";
-type EvidenceProps = {
-  evidence: ReadonlyMap<string, EvidenceTurn>;
-  onEvidence: (turn: EvidenceTurn, opener: HTMLButtonElement) => void;
-};
 
 const reactionLabels: Record<ReactionType, string> = {
   agreed: "Agreed",
@@ -57,13 +53,7 @@ function summaryState(meeting: Meeting) {
   ];
 }
 
-export function MeetingSummary({
-  meeting,
-  evidence,
-  onEvidence,
-}: {
-  meeting: Meeting;
-} & EvidenceProps) {
+export function MeetingSummary({ meeting }: { meeting: Meeting }) {
   const analysis = meeting.analysis?.stale ? null : meeting.analysis;
   if (!analysis) {
     const [title, description] = summaryState(meeting);
@@ -84,7 +74,6 @@ export function MeetingSummary({
   const content = analysis.response.analysis;
   const debrief =
     analysis.debrief?.schema_version === 2 ? analysis.debrief : null;
-  const evidenceProps = { evidence, onEvidence };
   const legacySection = (prefix: string) =>
     content.overview
       .filter((item) => item.text.startsWith(prefix))
@@ -124,21 +113,22 @@ export function MeetingSummary({
   ].filter(({ items }) => items.length > 0);
   return (
     <div className="meeting-recap">
-      {debrief && <StructuredDebrief debrief={debrief} {...evidenceProps} />}
+      {debrief && <StructuredDebrief debrief={debrief} />}
       {blocks.map(({ key, title, items }) => (
         <section key={key} className="meeting-recap-section" data-section={key}>
           <h3 className="meeting-recap-heading">{title}</h3>
-          <ul className="meeting-recap-items">
+          <ul
+            className={
+              key === "questions"
+                ? "meeting-recap-items meeting-recap-questions"
+                : "meeting-recap-items"
+            }
+          >
             {items.map((item, index) => (
               <li key={index}>
                 <p className="meeting-recap-text select-text whitespace-pre-wrap wrap-anywhere">
                   {item.text}
                 </p>
-                <MeetingEvidence
-                  evidence={evidence}
-                  ids={item.evidence_ids}
-                  onEvidence={onEvidence}
-                />
               </li>
             ))}
           </ul>
@@ -154,22 +144,16 @@ export function MeetingSummary({
   );
 }
 
-function StructuredDebrief({
-  debrief,
-  ...evidenceProps
-}: { debrief: MeetingDebrief } & EvidenceProps) {
+function StructuredDebrief({ debrief }: { debrief: MeetingDebrief }) {
   const summary = debrief.brief_summary;
   return (
     <>
       <section className="meeting-recap-section" data-section="takeaway">
         <h3 className="meeting-recap-heading">Brief summary</h3>
         {summary ? (
-          <div className="meeting-recap-items">
-            <p className="meeting-recap-text select-text wrap-anywhere">
-              {summary.text}
-            </p>
-            <MeetingEvidence ids={summary.evidence_ids} {...evidenceProps} />
-          </div>
+          <p className="meeting-recap-items meeting-recap-text select-text wrap-anywhere">
+            {summary.text}
+          </p>
         ) : (
           <p className="meeting-recap-note">
             The transcript has too little detail for a summary.
@@ -195,20 +179,12 @@ function StructuredDebrief({
                   <p className="meeting-recap-text select-text wrap-anywhere">
                     {reaction.your_contribution}
                   </p>
-                  <MeetingEvidence
-                    ids={[reaction.your_turn_id]}
-                    {...evidenceProps}
-                  />
                 </dd>
                 <dt>Reply</dt>
                 <dd>
                   <p className="meeting-recap-text select-text wrap-anywhere">
                     {reaction.participant_response}
                   </p>
-                  <MeetingEvidence
-                    ids={reaction.response_turn_ids}
-                    {...evidenceProps}
-                  />
                 </dd>
                 {reaction.observed_outcome && (
                   <>
@@ -217,10 +193,6 @@ function StructuredDebrief({
                       <p className="meeting-recap-text select-text wrap-anywhere">
                         {reaction.observed_outcome.text}
                       </p>
-                      <MeetingEvidence
-                        ids={reaction.observed_outcome.evidence_ids}
-                        {...evidenceProps}
-                      />
                     </dd>
                   </>
                 )}
@@ -249,10 +221,6 @@ function StructuredDebrief({
                   <q>{tip.example_wording}</q>
                 </p>
               )}
-              <MeetingEvidence
-                ids={[tip.your_turn_id, ...tip.related_turn_ids]}
-                {...evidenceProps}
-              />
             </li>
           ))}
         </ul>

@@ -180,7 +180,16 @@ const fixtureAnalysis = async (id: string, names: string[]) => {
           },
         ],
         decisions: [],
-        open_questions: [],
+        open_questions: [
+          {
+            text: "Who will run the recording tests?",
+            evidence_ids: [first.id],
+          },
+          {
+            text: "When will the group review the proposal?",
+            evidence_ids: [action.id],
+          },
+        ],
         actions: [
           {
             title: "Bring a short proposal",

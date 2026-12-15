@@ -79,12 +79,14 @@ const assert = require("node:assert/strict");
     await expect(
       reactions.getByRole("heading", { name: "Agreed", exact: true }),
     ).toBeVisible();
-    await reactions
-      .getByRole("button", { name: "Transcript evidence at 0:03" })
-      .click();
+    await expect(reactions).toContainText(
+      "A participant agreed and proposed testing three audio scenarios.",
+    );
+    await expect(
+      page.getByRole("tabpanel", { name: "Recap" })
+        .getByRole("button", { name: /Transcript evidence/ }),
+    ).toHaveCount(0);
     const evidence = page.getByRole("dialog", { name: "Transcript evidence" });
-    await expect(evidence).toContainText("Agreed. We should test a quiet room");
-    await evidence.getByRole("button", { name: "Close", exact: true }).click();
     await expect(
       page.getByText("Who can run these three scenarios?", { exact: true }),
     ).toBeVisible();
