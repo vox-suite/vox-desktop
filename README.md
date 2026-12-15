@@ -10,6 +10,28 @@ Vox Desktop is the macOS app for working with the Vox assistant. Talk to the ass
 
 For a source checkout, follow [Local development](#local-development) below. It requires Node.js and npm, Rust, and the macOS build tools. For details on developer-distributed macOS builds, see the installation notes on the release page.
 
+## App screenshots
+
+Vox Desktop 0.1.21 with sample data.
+
+### Meetings
+
+Review a meeting recap, see how participants responded, and jump to supporting transcript excerpts.
+
+![Vox Meetings showing a product planning recap, transcript references, and meeting details](docs/screenshots/meetings.webp)
+
+### Timeline
+
+See activity from connected services together and open individual events for details.
+
+![Vox Timeline showing a day of meetings, listening, gaming, and other activity](docs/screenshots/timeline.webp)
+
+### Connections
+
+See how linked services connect to Vox and check each account’s sync status.
+
+![Vox Connections showing the connector graph and a synced PlayStation account](docs/screenshots/connections.webp)
+
 ## Technical details
 
 ### Map home
