@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { resolveDeviceLocation } from "@/lib/location";
 import { applySceneTheme, createSceneLayer } from "@/lib/map-scene";
-import { highlightOpacity, HIGHLIGHT_LAYER } from "@/lib/map-highlight";
 import { subscribeMapScene } from "@/lib/scene-source";
 import { ensure3dBuildings, ensureMissionControlLook } from "@/lib/map-style";
 import { maplibregl, workerReady } from "@/lib/maplibre";
@@ -9,7 +8,6 @@ import { useTheme } from "@/lib/theme";
 
 const FALLBACK = { lng: 80.2707, lat: 13.0827 };
 const STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
-const ORBIT_DEG_PER_SEC = 4; // ~90s per revolution
 const VIEW_PAD_DEG = 0.01; // ~1.1km box — keeps pan near home
 const POS_CACHE_KEY = "vox-map-pos";
 const MAP_ZOOM = 16;
@@ -24,33 +22,44 @@ function setHomeBounds(map: maplibregl.Map, lng: number, lat: number) {
   map.setMaxZoom(18);
 }
 
-export function useMissionMap(reaction: {
+export function useMissionMap({
+  callActive,
+  voxSpeaking,
+  foreground,
+}: {
   callActive: boolean;
   voxSpeaking: boolean;
+  foreground: boolean;
 }): {
   mapNode: RefObject<HTMLDivElement | null>;
   mapReady: boolean;
   mapError: string;
 } {
-  const reactionRef = useRef(reaction);
-  useEffect(() => {
-    reactionRef.current = reaction;
-  }, [reaction]);
+  const foregroundRef = useRef(foreground);
+  const markerState = useRef({ callActive, voxSpeaking });
   const mapNode = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const userLngLat = useRef<[number, number] | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState("");
-  const orbitRaf = useRef<number | null>(null);
-  const orbitPausedUntil = useRef(0);
-  const orbitLastTs = useRef(0);
   const sceneActive = useRef(false);
   const sceneLayerRef = useRef<ReturnType<typeof createSceneLayer> | null>(
     null,
   );
   const unsubScene = useRef<(() => void) | null>(null);
   const theme = useTheme();
+
+  useEffect(() => {
+    foregroundRef.current = foreground;
+    markerState.current = { callActive, voxSpeaking };
+    const element = markerRef.current?.getElement();
+    element?.classList.toggle("vox-hud-marker--active", callActive);
+    element?.classList.toggle(
+      "vox-hud-marker--speaking",
+      foreground && voxSpeaking,
+    );
+  }, [callActive, foreground, voxSpeaking]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -118,6 +127,14 @@ export function useMissionMap(reaction: {
 
       const el = document.createElement("div");
       el.className = "vox-hud-marker";
+      el.classList.toggle(
+        "vox-hud-marker--active",
+        markerState.current.callActive,
+      );
+      el.classList.toggle(
+        "vox-hud-marker--speaking",
+        foregroundRef.current && markerState.current.voxSpeaking,
+      );
       el.style.visibility = "hidden";
       const pin = document.createElement("span");
       pin.className = "vox-hud-marker__pin";
@@ -167,6 +184,7 @@ export function useMissionMap(reaction: {
       };
 
       const resize = () => {
+        if (disposed) return;
         try {
           map.resize(undefined, false);
           map.redraw();
@@ -189,75 +207,7 @@ export function useMissionMap(reaction: {
         resize();
       });
       resizeObserver.observe(container);
-
-      const pauseOrbit = (ms = 4500) => {
-        orbitPausedUntil.current = performance.now() + ms;
-      };
-
-      // Our own setBearing fires rotatestart too; only pause for real input.
-      const onUserGesture = (e: { originalEvent?: Event }) => {
-        if (e.originalEvent) pauseOrbit();
-      };
-      map.on("dragstart", onUserGesture);
-      map.on("zoomstart", onUserGesture);
-      map.on("pitchstart", onUserGesture);
-      map.on("rotatestart", onUserGesture);
-
-      const stopOrbit = () => {
-        if (orbitRaf.current != null) {
-          cancelAnimationFrame(orbitRaf.current);
-          orbitRaf.current = null;
-        }
-      };
-
-      const startOrbit = () => {
-        stopOrbit();
-        orbitLastTs.current = performance.now();
-        let orbitSpeed = 0;
-        let lastOpacity: number | undefined;
-        const frame = (now: number) => {
-          const last = orbitLastTs.current || now;
-          const dt = Math.min(0.05, (now - last) / 1000);
-          orbitLastTs.current = now;
-          const { callActive, voxSpeaking } = reactionRef.current;
-          el.classList.toggle("vox-hud-marker--active", callActive);
-          el.classList.toggle("vox-hud-marker--speaking", voxSpeaking);
-          const opacity =
-            highlightOpacity() *
-            (voxSpeaking ? 0.85 + 0.15 * Math.sin(now / 220) : 1);
-          if (opacity !== lastOpacity && map.getLayer(HIGHLIGHT_LAYER)) {
-            map.setPaintProperty(
-              HIGHLIGHT_LAYER,
-              "fill-extrusion-opacity",
-              opacity,
-            );
-            lastOpacity = opacity;
-          }
-          const running =
-            now >= orbitPausedUntil.current &&
-            !map.isMoving() &&
-            !sceneActive.current;
-          // Ease speed in/out so resuming after a gesture feels like a camera dolly.
-          orbitSpeed +=
-            ((running ? (reactionRef.current.callActive ? 0.35 : 1) : 0) -
-              orbitSpeed) *
-            Math.min(1, dt * 0.8);
-          const center = userLngLat.current;
-          if (center && orbitSpeed > 0.001 && !map.isMoving()) {
-            try {
-              // Keep locked on home while circling it.
-              map.jumpTo({
-                center,
-                bearing: map.getBearing() + ORBIT_DEG_PER_SEC * orbitSpeed * dt,
-              });
-            } catch {
-              /* ignore */
-            }
-          }
-          orbitRaf.current = requestAnimationFrame(frame);
-        };
-        orbitRaf.current = requestAnimationFrame(frame);
-      };
+      let resizeTimers: number[] = [];
 
       const applyPosition = (lng: number, lat: number) => {
         userLngLat.current = [lng, lat];
@@ -272,13 +222,12 @@ export function useMissionMap(reaction: {
         if (!sceneActive.current) setHomeBounds(map, lng, lat);
         resize();
 
-        pauseOrbit(2200);
         map.easeTo({
           center: [lng, lat],
           zoom: MAP_ZOOM,
           pitch: MAP_PITCH,
           bearing: map.getBearing(),
-          duration: 1800,
+          duration: foregroundRef.current ? 1800 : 0,
         });
 
         sceneLayerRef.current?.setHome([lng, lat]);
@@ -306,7 +255,7 @@ export function useMissionMap(reaction: {
             placeOnRoof(parameters.defaultProjectionData.mainMatrix),
         });
         const layer = createSceneLayer(map, {
-          onCamera: () => pauseOrbit(3_600_000),
+          shouldAnimate: () => foregroundRef.current,
           onHomeAnchor: (anchor, height) => {
             roofHeight = height;
             marker.setLngLat(anchor);
@@ -325,7 +274,7 @@ export function useMissionMap(reaction: {
                 center: home,
                 zoom: MAP_ZOOM,
                 pitch: MAP_PITCH,
-                duration: 1800,
+                duration: foregroundRef.current ? 1800 : 0,
               });
             }
           },
@@ -334,8 +283,10 @@ export function useMissionMap(reaction: {
         if (userLngLat.current) layer.setHome(userLngLat.current);
         unsubScene.current = subscribeMapScene(layer.apply);
         resize();
-        window.setTimeout(resize, 100);
-        window.setTimeout(resize, 500);
+        resizeTimers = [
+          window.setTimeout(resize, 100),
+          window.setTimeout(resize, 500),
+        ];
         map.once("render", () => {
           if (!disposed) {
             container.dataset.ready = "true";
@@ -343,7 +294,6 @@ export function useMissionMap(reaction: {
           }
         });
         map.triggerRepaint();
-        startOrbit();
         void runLocate();
       });
 
@@ -356,11 +306,7 @@ export function useMissionMap(reaction: {
 
       return () => {
         resizeObserver.disconnect();
-        stopOrbit();
-        map.off("dragstart", onUserGesture);
-        map.off("zoomstart", onUserGesture);
-        map.off("pitchstart", onUserGesture);
-        map.off("rotatestart", onUserGesture);
+        resizeTimers.forEach((timer) => window.clearTimeout(timer));
         unsubScene.current?.();
         unsubScene.current = null;
         sceneLayerRef.current?.destroy();

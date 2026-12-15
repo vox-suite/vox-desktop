@@ -18,7 +18,6 @@ import {
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { AgentPane } from "@/components/shell/agent-pane";
 import { ActivityLogs } from "@/components/activity-logs";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import {
   connectionsTitle,
@@ -27,7 +26,10 @@ import {
 } from "@/components/shell/shell-tabs";
 import { UserSettingsPage } from "@/components/user-settings-page";
 import { TimelineView } from "@/components/timeline-view";
-import { useMissionMap } from "@/hooks/use-mission-map";
+import {
+  useWindowForeground,
+  WindowForegroundContext,
+} from "@/hooks/use-window-foreground";
 import type { Collection } from "@/lib/tauri";
 import { PageLoading } from "@/components/ui/page-loading";
 
@@ -37,6 +39,9 @@ const MeetingsPage = lazy(() =>
 );
 const loadConnections = () => import("@/components/setup/setup-canvas");
 const SetupCanvas = lazy(loadConnections);
+const HomeMissionMap = lazy(
+  () => import("@/components/shell/home-mission-map"),
+);
 export function HomeShell({
   activeTab: requestedTab,
   showWorkspaceFeatures = false,
@@ -87,10 +92,7 @@ export function HomeShell({
   useEffect(() => {
     if (showWorkspaceFeatures) void loadConnections().catch(() => {});
   }, [showWorkspaceFeatures]);
-  const { mapNode, mapReady, mapError } = useMissionMap({
-    callActive: isActive,
-    voxSpeaking,
-  });
+  const foreground = useWindowForeground();
   const openMeeting = (id: string) => {
     void meetingLibrary(connectionAccount).select(id);
     onTabChange("meetings");
@@ -133,7 +135,7 @@ export function HomeShell({
     );
   }
 
-  return (
+  const shell = (
     <div className="flex h-full min-h-0 flex-col">
       {showWorkspaceFeatures && (
         <MeetingRecordingUpdates
@@ -180,11 +182,15 @@ export function HomeShell({
                 : "vox-content-frame"
           }
         >
-          <div
-            className={`pointer-events-auto absolute inset-0 ${activeTab === "agent" ? "vox-map-frame" : ""}`}
-          >
-            <div ref={mapNode} className="vox-map-host size-full" />
-          </div>
+          {activeTab === "agent" && (
+            <Suspense fallback={null}>
+              <HomeMissionMap
+                callActive={isActive}
+                voxSpeaking={voxSpeaking}
+                foreground={foreground}
+              />
+            </Suspense>
+          )}
           {showWorkspaceFeatures && activeTab === "agent" && <ActivityLogs />}
           {body}
           {openedConnections && (
@@ -212,22 +218,15 @@ export function HomeShell({
             </div>
           )}
           {showWorkspaceFeatures && <DesktopActionOverlay />}
-          {activeTab === "agent" && mapError ? (
-            <Alert
-              variant="destructive"
-              className="absolute bottom-20 left-1/2 z-40 w-auto max-w-md -translate-x-1/2"
-            >
-              <AlertDescription>{mapError}</AlertDescription>
-            </Alert>
-          ) : null}
-          {activeTab === "agent" && !mapReady && !mapError ? (
-            <p className="pointer-events-none absolute bottom-20 left-1/2 z-40 -translate-x-1/2 text-xs text-muted-foreground">
-              Loading map…
-            </p>
-          ) : null}
         </SidebarInset>
       </SidebarProvider>
     </div>
+  );
+
+  return (
+    <WindowForegroundContext.Provider value={foreground}>
+      {shell}
+    </WindowForegroundContext.Provider>
   );
 }
 

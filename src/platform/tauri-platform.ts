@@ -1,12 +1,31 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { LiveEvent, Platform } from "@/platform";
 import type { RecapReady } from "@/features/meetings/types";
 
 import { isAllowedExternalUrl } from "./external-url-policy";
 
 export const tauriPlatform: Platform = {
+  window: {
+    subscribeFocus: async (handler) => {
+      const window = getCurrentWindow();
+      let focusChanged = false;
+      const unlisten = await window.onFocusChanged(({ payload }) => {
+        focusChanged = true;
+        handler(payload);
+      });
+      try {
+        const focused = await window.isFocused();
+        if (!focusChanged) handler(focused);
+        return unlisten;
+      } catch (error) {
+        unlisten();
+        throw error;
+      }
+    },
+  },
   notifications: {
     connectorSyncFailed: (instanceId, provider) =>
       invoke("notify_connector_sync_failure", { instanceId, provider }),

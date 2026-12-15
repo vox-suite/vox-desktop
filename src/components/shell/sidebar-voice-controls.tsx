@@ -121,12 +121,7 @@ export function SidebarVoiceControls({
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left disabled:cursor-default focus-visible:outline-2 focus-visible:outline-violet group-data-[collapsible=icon]:flex-none"
               >
                 <span className="flex size-7 shrink-0 items-center justify-center text-violet">
-                  <VoxStatusLogo
-                    animateIdle
-                    fullOrb
-                    size={22}
-                    state={orbState}
-                  />
+                  <VoxStatusLogo fullOrb size={22} state={orbState} />
                 </span>
                 <span
                   role="status"
@@ -269,7 +264,7 @@ export function SidebarVoiceControls({
         className="w-[360px] max-w-[calc(100vw-32px)] gap-0 overflow-hidden rounded-2xl border border-line bg-panel/90 p-0 text-foreground shadow-float ring-0 backdrop-blur-[30px]"
       >
         <div className="flex items-center gap-2 border-b border-ink/10 px-4 py-3">
-          <VoxStatusLogo animateIdle size={24} state={orbState} />
+          <VoxStatusLogo size={24} state={orbState} />
           <div className="flex-1">
             <h2 className="text-sm font-medium">Chat with Vox</h2>
           </div>

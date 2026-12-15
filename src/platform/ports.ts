@@ -31,6 +31,9 @@ export interface CachePort {
 }
 
 export interface Platform {
+  window?: {
+    subscribeFocus(handler: (focused: boolean) => void): Promise<() => void>;
+  };
   notifications?: {
     connectorSyncFailed(instanceId: string, provider: string): Promise<void>;
   };

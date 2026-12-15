@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
+import { WindowForegroundContext } from "@/hooks/use-window-foreground";
 import { cn } from "@/lib/utils";
 import {
   applyOrbTransparency,
@@ -84,7 +85,10 @@ export function VoxLogo({
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const play = state === "idle" ? animated && animateIdle : state !== "error";
+  const foreground = useContext(WindowForegroundContext);
+  const play =
+    foreground &&
+    (state === "idle" ? animated && animateIdle : state !== "error");
 
   useEffect(() => {
     if (videoRef.current)

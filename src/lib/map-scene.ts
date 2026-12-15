@@ -218,7 +218,7 @@ export function createSceneLayer(
   map: maplibregl.Map,
   opts: {
     onActiveChange: (active: boolean) => void;
-    onCamera: () => void;
+    shouldAnimate: () => boolean;
     onHomeAnchor?: (anchor: [number, number], height: number) => void;
   },
 ) {
@@ -249,9 +249,12 @@ export function createSceneLayer(
 
   const frame = (now: number) => {
     const elapsed = now - startedAt;
+    const animate = opts.shouldAnimate();
     let running = false;
     const features: GeoJSON.Feature[] = arcs.map(({ points, delayMs }) => {
-      const progress = Math.min(1, Math.max(0, (elapsed - delayMs) / ARC_MS));
+      const progress = animate
+        ? Math.min(1, Math.max(0, (elapsed - delayMs) / ARC_MS))
+        : 1;
       if (progress < 1) running = true;
       const count = Math.max(2, Math.ceil(progress * ARC_STEPS) + 1);
       return {
@@ -332,13 +335,12 @@ export function createSceneLayer(
         valid(scene.camera.lng, scene.camera.lat)
       ) {
         const c = scene.camera;
-        opts.onCamera();
         map.flyTo({
           center: [c.lng, c.lat],
           zoom: c.zoom ?? 16,
           pitch: c.pitch ?? 60,
           bearing: c.bearing ?? map.getBearing(),
-          duration: c.durationMs ?? 2500,
+          duration: opts.shouldAnimate() ? (c.durationMs ?? 2500) : 0,
           essential: true,
         });
       }

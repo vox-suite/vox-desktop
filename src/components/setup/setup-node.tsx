@@ -194,7 +194,7 @@ export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
     >
       {module.setup?.kind === "chat" ? (
         <>
-          <VoxLogo animated size={70} speed={0.6} />
+          <VoxLogo size={70} />
           <div className="setup-agent-label">{module.label}</div>
         </>
       ) : (

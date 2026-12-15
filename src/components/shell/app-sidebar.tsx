@@ -247,9 +247,7 @@ export function AppSidebar({
           <div className="flex h-10 min-w-0 items-center gap-2">
             <span aria-hidden="true" className="flex shrink-0">
               <VoxLogo
-                animated
                 size={36}
-                speed={0.8}
                 className="group-data-[collapsible=icon]:size-7!"
               />
             </span>
