@@ -187,6 +187,18 @@ export function TimelineEntryPanel({
       icon={<BrandMark brand={brand} className="size-9 shrink-0" />}
       onClose={onClose}
       focusOnOpen
+      footer={
+        meetingId &&
+        onOpenMeeting && (
+          <Button
+            type="button"
+            className="w-full"
+            onClick={() => onOpenMeeting(meetingId)}
+          >
+            Open meeting
+          </Button>
+        )
+      }
     >
       {manual && editing ? (
         <form
@@ -258,15 +270,6 @@ export function TimelineEntryPanel({
         </form>
       ) : (
         <>
-          {meetingId && onOpenMeeting && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onOpenMeeting(meetingId)}
-            >
-              Open meeting
-            </Button>
-          )}
           <section aria-labelledby="entry-attributes" className="space-y-3">
             <h3
               id="entry-attributes"

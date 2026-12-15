@@ -102,6 +102,7 @@ export function CanvasPanel({
   icon,
   description,
   actions,
+  footer,
   onClose,
   children,
   focusOnOpen,
@@ -112,6 +113,7 @@ export function CanvasPanel({
   icon?: ReactNode;
   description?: string | null;
   actions?: ReactNode;
+  footer?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   focusOnOpen?: boolean;
@@ -166,6 +168,11 @@ export function CanvasPanel({
         </div>
       </PageHeader>
       <div className="canvas-panel-content">{children}</div>
+      {footer && (
+        <footer className="shrink-0 border-t border-border px-4 py-3">
+          {footer}
+        </footer>
+      )}
     </aside>
   );
 }
