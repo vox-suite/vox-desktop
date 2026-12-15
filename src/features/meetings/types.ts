@@ -124,6 +124,46 @@ export type SpeechModelStatus = {
 };
 
 export type CitedText = { text: string; evidence_ids: string[] };
+export type ReactionType =
+  | "agreed"
+  | "agreed_with_conditions"
+  | "disagreed"
+  | "raised_concern"
+  | "asked_for_clarification"
+  | "defended"
+  | "built_on"
+  | "acknowledged"
+  | "deferred"
+  | "redirected";
+export type MeetingDebrief = {
+  schema_version: 2;
+  brief_summary: CitedText | null;
+  reaction_coverage: "supported" | "partial" | "insufficient_evidence";
+  participant_reactions: {
+    your_contribution: string;
+    your_turn_id: string;
+    participant_response: string;
+    response_turn_ids: string[];
+    reaction_type: ReactionType;
+    observed_outcome: CitedText | null;
+  }[];
+  improvement_tips: {
+    focus:
+      | "clarity"
+      | "conciseness"
+      | "framing"
+      | "evidence"
+      | "listening"
+      | "handling_pushback"
+      | "decision_alignment"
+      | "follow_through";
+    your_turn_id: string;
+    related_turn_ids: string[];
+    suggestion: string;
+    example_wording: string | null;
+    why_it_may_help: string;
+  }[];
+};
 export type ActionCandidate = {
   title: string;
   notes: string;
@@ -139,6 +179,7 @@ export type AttachedAnalysis = {
   stale: boolean;
   action_keys: string[];
   my_names: string[];
+  debrief?: MeetingDebrief;
   response: {
     model: string;
     prompt_revision: number;

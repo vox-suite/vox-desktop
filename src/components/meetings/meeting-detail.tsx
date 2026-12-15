@@ -28,11 +28,10 @@ import type {
 } from "@/features/meetings/controller";
 import {
   indexMeetingEvidence,
-  MeetingEvidence,
-  MeetingSummary,
   meetingCommitments,
   type EvidenceTurn,
-} from "./meeting-summary";
+} from "@/features/meetings/recap";
+import { MeetingEvidence, MeetingSummary } from "./meeting-summary";
 import { formatTranscriptTime } from "@/features/meetings/transcript-time";
 import {
   Sheet,

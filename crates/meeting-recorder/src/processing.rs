@@ -314,7 +314,7 @@ mod power_loss_tests {
             }
         })).unwrap();
         store
-            .save_analysis(id, &input, response, None, now)
+            .save_analysis(id, &input, response, None, None, now)
             .unwrap();
         let publication = store.next_publish().unwrap().unwrap();
         assert_eq!(publication.state, MeetingState::Interrupted);

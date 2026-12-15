@@ -3,12 +3,29 @@ import { IconTile } from "@/components/ui/icon-tile";
 import { WorkspaceState } from "@/components/ui/workspace-state";
 import type {
   Meeting,
-  MeetingSource,
-  TranscriptSegment,
+  MeetingDebrief,
+  ReactionType,
 } from "@/features/meetings/types";
 import { formatTranscriptTime } from "@/features/meetings/transcript-time";
 
-export type EvidenceTurn = TranscriptSegment & { source: MeetingSource };
+import type { EvidenceTurn } from "@/features/meetings/recap";
+type EvidenceProps = {
+  evidence: ReadonlyMap<string, EvidenceTurn>;
+  onEvidence: (turn: EvidenceTurn, opener: HTMLButtonElement) => void;
+};
+
+const reactionLabels: Record<ReactionType, string> = {
+  agreed: "Agreed",
+  agreed_with_conditions: "Agreed with conditions",
+  disagreed: "Disagreed",
+  raised_concern: "Raised a concern",
+  asked_for_clarification: "Asked for clarification",
+  defended: "Defended your point",
+  built_on: "Built on your point",
+  acknowledged: "Acknowledged",
+  deferred: "Deferred",
+  redirected: "Redirected the discussion",
+};
 
 function summaryState(meeting: Meeting) {
   if (meeting.state === "recording")
@@ -39,25 +56,13 @@ function summaryState(meeting: Meeting) {
   ];
 }
 
-export function indexMeetingEvidence(tracks: Meeting["tracks"]) {
-  return new Map(
-    tracks.flatMap((track) =>
-      track.segments.map(
-        (segment) =>
-          [segment.id, { ...segment, source: track.source }] as const,
-      ),
-    ),
-  );
-}
 export function MeetingSummary({
   meeting,
   evidence,
   onEvidence,
 }: {
   meeting: Meeting;
-  evidence: ReadonlyMap<string, EvidenceTurn>;
-  onEvidence: (turn: EvidenceTurn, opener: HTMLButtonElement) => void;
-}) {
+} & EvidenceProps) {
   const analysis = meeting.analysis?.stale ? null : meeting.analysis;
   if (!analysis) {
     const [title, description] = summaryState(meeting);
@@ -76,6 +81,13 @@ export function MeetingSummary({
     );
   }
   const content = analysis.response.analysis;
+  const debrief =
+    analysis.debrief?.schema_version === 2 ? analysis.debrief : null;
+  const evidenceProps = { evidence, onEvidence };
+  const legacySection = (prefix: string) =>
+    content.overview
+      .filter((item) => item.text.startsWith(prefix))
+      .map((item) => ({ ...item, text: item.text.slice(prefix.length) }));
   const takeaways = content.overview.filter(
     (item) =>
       !/^\[(What you own|How you contributed|How people responded|Try next time)\] /.test(
@@ -83,11 +95,21 @@ export function MeetingSummary({
       ),
   );
   const blocks = [
-    {
-      key: "takeaway",
-      title: "What changed",
-      items: takeaways,
-    },
+    ...(debrief
+      ? []
+      : [
+          { key: "takeaway", title: "What changed", items: takeaways },
+          {
+            key: "reactions",
+            title: "How people responded",
+            items: legacySection("[How people responded] "),
+          },
+          {
+            key: "tips",
+            title: "Tips for next time",
+            items: legacySection("[Try next time] "),
+          },
+        ]),
     {
       key: "decisions",
       title: "Decisions",
@@ -101,6 +123,7 @@ export function MeetingSummary({
   ].filter(({ items }) => items.length > 0);
   return (
     <div className="meeting-recap">
+      {debrief && <StructuredDebrief debrief={debrief} {...evidenceProps} />}
       {blocks.map(({ key, title, items }) => (
         <section key={key} className="meeting-recap-section" data-section={key}>
           <h3 className="meeting-recap-heading">{title}</h3>
@@ -120,13 +143,120 @@ export function MeetingSummary({
           </ul>
         </section>
       ))}
-      {!blocks.length && (
+      {!debrief && !blocks.length && (
         <WorkspaceState
           title="No takeaways found"
           description="Open the transcript to review the discussion."
         />
       )}
     </div>
+  );
+}
+
+function StructuredDebrief({
+  debrief,
+  ...evidenceProps
+}: { debrief: MeetingDebrief } & EvidenceProps) {
+  const summary = debrief.brief_summary;
+  return (
+    <>
+      <section className="meeting-recap-section" data-section="takeaway">
+        <h3 className="meeting-recap-heading">Brief summary</h3>
+        {summary ? (
+          <div className="meeting-recap-items">
+            <p className="meeting-recap-text select-text wrap-anywhere">
+              {summary.text}
+            </p>
+            <MeetingEvidence ids={summary.evidence_ids} {...evidenceProps} />
+          </div>
+        ) : (
+          <p className="meeting-recap-note">
+            The transcript has too little detail for a summary.
+          </p>
+        )}
+      </section>
+      <section className="meeting-recap-section" data-section="reactions">
+        <h3 className="meeting-recap-heading">How people responded</h3>
+        {debrief.reaction_coverage !== "supported" && (
+          <p className="meeting-recap-note">
+            {debrief.reaction_coverage === "partial"
+              ? "Some replies could be linked to your comments."
+              : "The transcript doesn’t provide enough evidence to link replies to your comments."}
+          </p>
+        )}
+        <ul className="meeting-recap-items">
+          {debrief.participant_reactions.map((reaction, index) => (
+            <li key={index} className="meeting-debrief-item">
+              <h4>{reactionLabels[reaction.reaction_type]}</h4>
+              <dl className="meeting-reaction-turns">
+                <dt>You</dt>
+                <dd>
+                  <p className="meeting-recap-text select-text wrap-anywhere">
+                    {reaction.your_contribution}
+                  </p>
+                  <MeetingEvidence
+                    ids={[reaction.your_turn_id]}
+                    {...evidenceProps}
+                  />
+                </dd>
+                <dt>Reply</dt>
+                <dd>
+                  <p className="meeting-recap-text select-text wrap-anywhere">
+                    {reaction.participant_response}
+                  </p>
+                  <MeetingEvidence
+                    ids={reaction.response_turn_ids}
+                    {...evidenceProps}
+                  />
+                </dd>
+                {reaction.observed_outcome && (
+                  <>
+                    <dt>Outcome</dt>
+                    <dd>
+                      <p className="meeting-recap-text select-text wrap-anywhere">
+                        {reaction.observed_outcome.text}
+                      </p>
+                      <MeetingEvidence
+                        ids={reaction.observed_outcome.evidence_ids}
+                        {...evidenceProps}
+                      />
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <section className="meeting-recap-section" data-section="tips">
+        <h3 className="meeting-recap-heading">Tips for next time</h3>
+        {!debrief.improvement_tips.length && (
+          <p className="meeting-recap-note">
+            No specific tips were supported by the transcript.
+          </p>
+        )}
+        <ul className="meeting-recap-items">
+          {debrief.improvement_tips.map((tip, index) => (
+            <li key={index} className="meeting-debrief-item">
+              <h4 className="select-text wrap-anywhere">{tip.suggestion}</h4>
+              <p className="meeting-recap-text select-text wrap-anywhere">
+                {tip.why_it_may_help}
+              </p>
+              {tip.example_wording && (
+                <p className="meeting-tip-example meeting-recap-text select-text wrap-anywhere">
+                  <span>Try saying </span>
+                  <q>{tip.example_wording}</q>
+                </p>
+              )}
+              <MeetingEvidence
+                ids={[tip.your_turn_id, ...tip.related_turn_ids]}
+                {...evidenceProps}
+              />
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
   );
 }
 
@@ -160,33 +290,4 @@ export function MeetingEvidence({
       })}
     </span>
   );
-}
-
-export function meetingCommitments(meeting: Meeting, timezone: string) {
-  const content = meeting.analysis?.stale
-    ? null
-    : meeting.analysis?.response.analysis;
-  if (!content) return [];
-  const commitments = content.actions
-    .filter((action) => action.owner === "me")
-    .map((action) => ({
-      text: [
-        action.title,
-        action.notes,
-        action.due_at && Number.isFinite(Date.parse(action.due_at))
-          ? `Due ${new Date(action.due_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: timezone })}`
-          : "",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-      evidence_ids: action.evidence_ids,
-    }));
-  return commitments.length
-    ? commitments
-    : content.overview
-        .filter((item) => item.text.startsWith("[What you own] "))
-        .map((item) => ({
-          ...item,
-          text: item.text.slice("[What you own] ".length),
-        }));
 }

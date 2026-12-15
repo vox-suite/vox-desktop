@@ -16,6 +16,7 @@
   min-block-size: 0;
   overflow: auto;
   padding: 0.75rem;
+  padding-inline-end: 0.375rem;
   border-inline-end: 1px solid var(--border);
   scrollbar-gutter: stable;
 }
@@ -169,6 +170,47 @@
 [data-section="takeaway"] .meeting-recap-text {
   font-size: 0.9375rem;
   font-weight: 500;
+}
+
+.meeting-recap-note {
+  margin-block-start: 0.5rem;
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.meeting-debrief-item + .meeting-debrief-item {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: 0.875rem;
+}
+
+.meeting-debrief-item h4 {
+  margin-block-end: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.meeting-reaction-turns {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  column-gap: 0.625rem;
+  row-gap: 0.5rem;
+}
+
+.meeting-reaction-turns dt,
+.meeting-tip-example span {
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+
+.meeting-reaction-turns dt {
+  padding-block-start: 0.25rem;
+}
+
+.meeting-tip-example {
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: 0.625rem;
 }
 
 .meeting-citation {

@@ -9,6 +9,8 @@ pub struct AttachedAnalysis {
     pub transcript_hash: String,
     pub created_ms: i64,
     pub response: AnalysisResponse,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debrief: Option<serde_json::Value>,
     pub stale: bool,
     pub action_keys: Vec<String>,
     pub my_names: Vec<String>,
@@ -109,12 +111,18 @@ impl Store {
         input: &AnalysisRequest,
         mut response: AnalysisResponse,
         suggested_title: Option<&str>,
+        debrief: Option<serde_json::Value>,
         now: i64,
     ) -> Result<Meeting> {
         ensure!(input.meeting_id == id.to_string(), "meeting ID mismatch");
         meetings::validate_analysis(input, &mut response.analysis).map_err(anyhow::Error::msg)?;
         ensure!(
-            response.prompt_revision == 1
+            ((response.prompt_revision == 1 && debrief.is_none())
+                || (response.prompt_revision == 2
+                    && debrief
+                        .as_ref()
+                        .and_then(|contents| contents["schema_version"].as_u64())
+                        == Some(2)))
                 && !response.model.is_empty()
                 && response.model.len() <= 256,
             "unsupported analysis response"
@@ -156,6 +164,7 @@ impl Store {
                 transcript_hash: input.transcript_hash.clone(),
                 created_ms: now,
                 response,
+                debrief,
                 stale: false,
                 action_keys: keys,
                 my_names: input.my_names.clone(),
@@ -215,19 +224,34 @@ mod tests {
                 )
                 .unwrap();
             let input = store.analysis_request(id, vec![], "UTC".into()).unwrap();
+            let debrief = (title == "Slack huddle").then(|| serde_json::json!({
+                "schema_version": 2,
+                "brief_summary": {"text": "The topic was the rollout.", "evidence_ids": [&input.segments[0].id]},
+                "reaction_coverage": "insufficient_evidence",
+                "participant_reactions": [],
+                "improvement_tips": []
+            }));
             let response = serde_json::from_value(serde_json::json!({
                 "model": "fixture",
-                "prompt_revision": 1,
+                "prompt_revision": if debrief.is_some() { 2 } else { 1 },
                 "analysis": {
                     "overview": [{"text": "The topic was the rollout.", "evidence_ids": [&input.segments[0].id]}],
                     "decisions": [], "open_questions": [], "actions": [],
                 }
             })).unwrap();
             let meeting = store
-                .save_analysis(id, &input, response, suggested, 1_800_000_000_200)
+                .save_analysis(
+                    id,
+                    &input,
+                    response,
+                    suggested,
+                    debrief.clone(),
+                    1_800_000_000_200,
+                )
                 .unwrap();
             assert_eq!(meeting.title, expected);
             assert_eq!(store.get(id).unwrap().title, expected);
+            assert_eq!(store.get(id).unwrap().analysis.unwrap().debrief, debrief);
         }
     }
 }

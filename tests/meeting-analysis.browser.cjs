@@ -25,16 +25,67 @@ const assert = require("node:assert/strict");
         .getByRole("status", { name: "" })
         .filter({ hasText: "Preparing your recap" }),
     ).toBeVisible();
-    await page.evaluate((id) => window.meetingFixture.finishSummary(id), id);
-    for (const heading of ["What changed", "Your commitments"]) {
+    await page.evaluate(
+      (id) =>
+        window.meetingFixture.finishSummary(id, {
+          schema_version: 2,
+          brief_summary: {
+            text: "The group agreed to focus on reliable recordings.",
+            evidence_ids: [`${id}:mic:0`, `${id}:system:0`],
+          },
+          reaction_coverage: "supported",
+          participant_reactions: [
+            {
+              your_contribution:
+                "You proposed focusing the release on local recording.",
+              your_turn_id: `${id}:mic:0`,
+              participant_response:
+                "A participant agreed and proposed testing three audio scenarios.",
+              response_turn_ids: [`${id}:system:0`],
+              reaction_type: "agreed",
+              observed_outcome: null,
+            },
+          ],
+          improvement_tips: [
+            {
+              focus: "follow_through",
+              your_turn_id: `${id}:mic:0`,
+              related_turn_ids: [`${id}:system:0`],
+              suggestion: "Ask who can own the audio tests.",
+              example_wording: "Who can run these three scenarios?",
+              why_it_may_help:
+                "An owner can turn the suggested scenarios into a test plan.",
+            },
+          ],
+        }),
+      id,
+    );
+    for (const heading of [
+      "Brief summary",
+      "How people responded",
+      "Tips for next time",
+      "Your commitments",
+    ]) {
       await expect(
         page.getByRole("heading", { name: heading, exact: true }),
       ).toBeVisible();
     }
+    const reactions = page.locator('[data-section="reactions"]');
+    await expect(
+      reactions.getByRole("heading", { name: "Agreed", exact: true }),
+    ).toBeVisible();
+    await reactions
+      .getByRole("button", { name: "Transcript evidence at 0:03" })
+      .click();
+    const evidence = page.getByRole("dialog", { name: "Transcript evidence" });
+    await expect(evidence).toContainText("Agreed. We should test a quiet room");
+    await evidence.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(
+      page.getByText("Who can run these three scenarios?", { exact: true }),
+    ).toBeVisible();
     await page
       .getByRole("button", { name: "Transcript evidence at 0:12", exact: true })
       .click();
-    const evidence = page.getByRole("dialog", { name: "Transcript evidence" });
     await expect(evidence).toContainText("Your microphone · 0:12");
     await expect(evidence).toContainText("I’ll bring a short proposal");
     await evidence.getByRole("button", { name: "Close", exact: true }).click();

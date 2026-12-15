@@ -1,5 +1,6 @@
 import type {
   Meeting,
+  MeetingDebrief,
   MeetingSummary,
   MeetingsPort,
   RecapReady,
@@ -95,8 +96,13 @@ export const meetingFixture = {
     for (const listener of readyListeners)
       listener({ accountId: "fixture-user", id, title: m.title });
   },
-  finishSummary: async (id: string) => {
+  finishSummary: async (id: string, debrief?: MeetingDebrief) => {
     await fixtureAnalysis(id, ["Alex Morgan"]);
+    const analysis = records.get(id)?.analysis;
+    if (analysis && debrief) {
+      analysis.debrief = debrief;
+      analysis.response.prompt_revision = 2;
+    }
     for (const listener of summaryListeners) listener(id);
   },
   records,

@@ -73,6 +73,7 @@ export const timelineApi = {
       summary?: string | null;
       occurred_at?: string;
       ended_at?: string | null;
+      content_fields?: Record<string, string | number | boolean | null>;
     },
   ) =>
     platform().http.request<void>({

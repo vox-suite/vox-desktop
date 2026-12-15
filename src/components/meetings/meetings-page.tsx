@@ -287,7 +287,7 @@ export function MeetingsPage({
                         <Button
                           variant="ghost"
                           title={`${meeting.title} · ${dates.day.format(meeting.created_ms)}, ${dates.time.format(meeting.created_ms)}`}
-                          className="meeting-list-item h-auto w-full px-2.5 py-2.5 text-left"
+                          className="meeting-list-item h-auto w-full py-2.5 ps-2.5 pe-1.5 text-left"
                           aria-current={
                             meeting.id === state.selectedId ? "true" : undefined
                           }
