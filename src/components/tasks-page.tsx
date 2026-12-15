@@ -5,7 +5,10 @@ import {
   Check,
   Circle,
   CircleCheck,
-  ListChecks,
+  List,
+  Archive,
+  Columns3,
+  Search,
   Plus,
   RefreshCw,
   Sparkles,
@@ -30,11 +33,11 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 const path = "/v1/connector-accounts/tasks";
 const groups = {
-  suggested: "Confirm suggestions to keep them after their deadline.",
-  confirmed: "Confirmed tasks stay open until you mark them done.",
-  done: "Completed tasks can be reopened.",
-  expired: "These suggestions passed their deadline without confirmation.",
-  dismissed: "Suggestions you chose to skip.",
+  suggested: "Meeting follow-ups and Vox suggestions will appear here.",
+  confirmed: "Confirm a suggestion or add a task to get started.",
+  done: "Completed tasks will appear here.",
+  expired: "No expired suggestions.",
+  dismissed: "No dismissed suggestions.",
 };
 type Status = keyof typeof groups;
 type Task = {
@@ -43,7 +46,7 @@ type Task = {
   state: Status;
   due: string;
   estimated: boolean;
-  origin: "agent" | "manual" | "meeting";
+  origin: "agent" | "manual" | "meeting" | "meeting_unassigned";
   meeting_id: string | null;
 };
 const states = Object.keys(groups) as Status[];
@@ -57,8 +60,11 @@ export function TasksPage({
 }: {
   onOpenMeeting: (id: string) => void;
 }) {
+  const [asOf, setAsOf] = useState(Date.now);
   const [items, setItems] = useState<Task[]>();
-  const [active, setActive] = useState("suggested");
+  const [active, setActive] = useState("board");
+  const board = active === "board";
+  const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -73,6 +79,7 @@ export function TasksPage({
         path,
       });
       if (current === ticket.current) {
+        setAsOf(Date.now());
         setItems(data);
         setStale(false);
       }
@@ -105,7 +112,8 @@ export function TasksPage({
       });
       if (!id) {
         setOpen(false);
-        setActive("confirmed");
+        setQuery("");
+        if (active === "archive") setActive("board");
       }
     } catch {
       setFailure("Couldn’t save this task. Check the deadline and try again.");
@@ -117,7 +125,15 @@ export function TasksPage({
   return (
     <PageContainer aria-label="Tasks">
       <PageHeader>
-        <h1 className="text-lg font-semibold">Tasks</h1>
+        <div className="flex flex-wrap items-center gap-x-3">
+          <h1 className="text-lg font-semibold">Tasks</h1>
+          {items && (
+            <span className="text-xs text-muted-foreground" aria-live="polite">
+              {items.filter((t) => t.state === "confirmed").length} open ·{" "}
+              {items.filter((t) => t.state === "suggested").length} to review
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-2">
           <Button
             size="icon-sm"
@@ -185,173 +201,270 @@ export function TasksPage({
           </Dialog>
         </div>
       </PageHeader>
-      <PageBody>
-        <Tabs
-          value={active}
-          onValueChange={setActive}
-          className="mx-auto max-w-4xl gap-0 px-6 py-5"
-        >
-          <div className="overflow-x-auto border-b border-border pb-0.5">
-            <TabsList variant="line" aria-label="Task status">
-              {states.map((state) => (
-                <TabsTrigger key={state} value={state} className="capitalize">
-                  {state}
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {items?.filter((t) => t.state === state).length}
-                  </span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-          {stale && (
-            <p role="alert" className="pt-4 text-sm">
-              Couldn’t refresh tasks.{" "}
-              <Button variant="link" onClick={() => void refresh()}>
-                Retry
-              </Button>
-            </p>
-          )}
-          {!open && failure && (
-            <p role="alert" className="pt-4 text-sm">
-              {failure}
-            </p>
-          )}
-          {states.map((state) => {
-            const rows = items?.filter((t) => t.state === state);
-            const Icon =
-              state === "suggested"
-                ? Sparkles
-                : state === "done"
-                  ? CircleCheck
-                  : Circle;
-            return (
-              <TabsContent value={state} key={state}>
-                <p className="py-4 text-sm text-muted-foreground">
-                  {groups[state]}
-                </p>
-                {!rows && !stale && (
-                  <div
-                    aria-label="Loading tasks"
-                    role="status"
-                    className="grid gap-4"
+      <Tabs
+        value={active}
+        onValueChange={setActive}
+        className="min-h-0 flex-1 gap-0"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4 pb-3">
+          <TabsList aria-label="Task view">
+            <TabsTrigger value="board">
+              <Columns3 />
+              Board
+            </TabsTrigger>
+            <TabsTrigger value="list">
+              <List />
+              List
+            </TabsTrigger>
+            <TabsTrigger value="archive">
+              <Archive />
+              Archive
+            </TabsTrigger>
+          </TabsList>
+          <label className="relative w-full sm:w-56">
+            <Search
+              aria-hidden
+              className="absolute left-2.5 top-2 size-4 text-muted-foreground"
+            />
+            <Input
+              type="search"
+              className="pl-8"
+              placeholder="Search tasks"
+              aria-label="Search tasks"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        </div>
+        {stale && (
+          <p role="alert" className="px-5 text-sm">
+            Couldn’t refresh tasks.{" "}
+            <Button variant="link" onClick={() => void refresh()}>
+              Retry
+            </Button>
+          </p>
+        )}
+        {!open && failure && (
+          <p role="alert" className="px-5 text-sm">
+            {failure}
+          </p>
+        )}
+        <PageBody className="@container px-5 pb-5">
+          <TabsContent
+            value={active}
+            key={active}
+            className={
+              board ? "grid gap-3 @min-[660px]:grid-cols-3" : "grid gap-5"
+            }
+          >
+            {states
+              .filter(
+                (state) =>
+                  (active === "archive") ===
+                  (state === "expired" || state === "dismissed"),
+              )
+              .map((state) => {
+                const rows = items?.filter(
+                  (t) =>
+                    t.state === state &&
+                    t.title.toLowerCase().includes(query.trim().toLowerCase()),
+                );
+                const Icon = icons[state];
+                return (
+                  <section
+                    key={state}
+                    aria-label={labels[state]}
+                    className={
+                      board
+                        ? "min-w-0 rounded-2xl border border-border/60 bg-surface p-2.5"
+                        : "min-w-0"
+                    }
                   >
-                    {[1, 2, 3].map((i) => (
+                    <header className="flex items-center gap-2 px-1 py-2">
+                      <Icon aria-hidden className={"size-4 " + tones[state]} />
+                      <h2 className="text-sm font-semibold">{labels[state]}</h2>
+                      {rows && (
+                        <span className="rounded-md bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
+                          {rows.length}
+                        </span>
+                      )}
+                    </header>
+                    {!rows && !stale && (
                       <div
-                        key={i}
-                        className="h-14 rounded-lg bg-muted motion-safe:animate-pulse"
+                        role="status"
+                        aria-label="Loading tasks"
+                        className="my-2 h-28 rounded-xl bg-muted motion-safe:animate-pulse"
                       />
-                    ))}
-                  </div>
-                )}
-                {rows?.length === 0 && (
-                  <div className="flex flex-col items-center gap-3 py-20 text-sm">
-                    <ListChecks className="size-7 text-muted-foreground" />
-                    <h2 className="font-medium">
-                      {state === "done"
-                        ? "No completed tasks"
-                        : "No " + state + " tasks"}
-                    </h2>
-                    {state === "suggested" && (
-                      <p className="text-muted-foreground">
-                        Your meeting follow-ups and suggestions from Vox will
-                        appear here.
+                    )}
+                    {rows?.length === 0 && (
+                      <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-xs leading-5 text-muted-foreground">
+                        {query.trim() ? "No matching tasks" : groups[state]}
                       </p>
                     )}
-                  </div>
-                )}
-                <ul className="divide-y divide-border">
-                  {rows?.map((task) => {
-                    const due = new Date(task.due);
-                    const overdue =
-                      state === "confirmed" && due.getTime() <= Date.now();
-                    return (
-                      <li
-                        key={task.id}
-                        className="flex flex-wrap items-center gap-3 py-4"
-                      >
-                        <Icon
-                          aria-hidden
-                          className="mt-0.5 size-4 self-start text-muted-foreground"
+                    <ul
+                      className={
+                        board
+                          ? "grid grid-cols-1 gap-2.5 pt-1"
+                          : "divide-y divide-border border-y border-border"
+                      }
+                    >
+                      {rows?.map((task) => (
+                        <TaskCard
+                          key={task.id}
+                          asOf={asOf}
+                          task={task}
+                          board={board}
+                          busy={busy}
+                          openMeeting={onOpenMeeting}
+                          move={(next) => void save({ state: next }, task.id)}
                         />
-                        <div className="min-w-48 flex-1">
-                          <p className="text-sm font-medium leading-5 [overflow-wrap:anywhere]">
-                            {task.title}
-                          </p>
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                            <time
-                              dateTime={task.due}
-                              className="inline-flex items-center gap-1"
-                            >
-                              <CalendarClock className="size-3.5" />
-                              {overdue ? "Overdue · " : ""}
-                              {dateFormat.format(due)}
-                              {task.estimated ? " · Estimated" : ""}
-                            </time>
-                            {task.meeting_id ? (
-                              <Button
-                                variant="link"
-                                size="xs"
-                                className="h-auto p-0 text-xs"
-                                onClick={() => onOpenMeeting(task.meeting_id!)}
-                              >
-                                Open meeting
-                                <ArrowUpRight className="size-3" />
-                              </Button>
-                            ) : task.origin === "agent" ? (
-                              "From Vox"
-                            ) : (
-                              "Added by you"
-                            )}
-                          </div>
-                        </div>
-                        {state === "suggested" && (
-                          <Button
-                            disabled={busy}
-                            size="sm"
-                            variant="ghost"
-                            onClick={() =>
-                              void save({ state: "dismissed" }, task.id)
-                            }
-                          >
-                            Dismiss
-                          </Button>
-                        )}
-                        {["confirmed", "suggested", "done"].includes(state) && (
-                          <Button
-                            size="sm"
-                            variant={
-                              state === "suggested" ? "default" : "outline"
-                            }
-                            disabled={busy}
-                            onClick={() =>
-                              void save(
-                                {
-                                  state:
-                                    state === "confirmed"
-                                      ? "done"
-                                      : "confirmed",
-                                },
-                                task.id,
-                              )
-                            }
-                          >
-                            {state !== "done" && <Check />}
-                            {state === "confirmed"
-                              ? "Mark done"
-                              : state === "done"
-                                ? "Reopen"
-                                : "Confirm"}
-                          </Button>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </TabsContent>
-            );
-          })}
-        </Tabs>
-      </PageBody>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+          </TabsContent>
+        </PageBody>
+      </Tabs>
     </PageContainer>
+  );
+}
+
+const labels = {
+  suggested: "Suggested",
+  confirmed: "Confirmed",
+  done: "Done",
+  expired: "Expired",
+  dismissed: "Dismissed",
+};
+const icons = {
+  suggested: Sparkles,
+  confirmed: Circle,
+  done: CircleCheck,
+  expired: CalendarClock,
+  dismissed: Archive,
+};
+const tones = {
+  suggested: "text-info",
+  confirmed: "text-foreground",
+  done: "text-success",
+  expired: "text-muted-foreground",
+  dismissed: "text-muted-foreground",
+};
+
+function TaskCard({
+  asOf,
+  task,
+  board,
+  busy,
+  openMeeting,
+  move,
+}: {
+  asOf: number;
+  task: Task;
+  board: boolean;
+  busy: boolean;
+  openMeeting: (id: string) => void;
+  move: (state: Status) => void;
+}) {
+  const { state, meeting_id: meeting } = task;
+  const due = new Date(task.due);
+  const overdue = state === "confirmed" && due.getTime() <= asOf;
+  const unclear =
+    task.origin === "meeting_unassigned" &&
+    state !== "confirmed" &&
+    state !== "done";
+  const action =
+    state === "suggested"
+      ? "Confirm"
+      : state === "confirmed"
+        ? "Mark done"
+        : state === "done"
+          ? "Reopen"
+          : null;
+  return (
+    <li
+      className={
+        board
+          ? "min-w-0 rounded-xl border border-border bg-surface-raised p-3.5 shadow-sm"
+          : "flex flex-wrap items-center justify-between gap-2 py-3 px-1"
+      }
+    >
+      <div className={board ? "" : "min-w-48 flex-1"}>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {meeting ? (
+            <Button
+              variant="link"
+              size="xs"
+              aria-label="Open meeting"
+              className="h-auto gap-1 p-0 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => openMeeting(meeting)}
+            >
+              Meeting
+              <ArrowUpRight className="size-3" />
+            </Button>
+          ) : task.origin === "agent" ? (
+            "From Vox"
+          ) : (
+            "Personal"
+          )}
+          {unclear && (
+            <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground">
+              Owner unclear
+            </span>
+          )}
+        </div>
+        <h3
+          className={
+            "my-2 text-sm font-medium leading-5 [overflow-wrap:anywhere] " +
+            (state === "done" ? "text-muted-foreground line-through" : "")
+          }
+        >
+          {task.title}
+        </h3>
+        <time
+          dateTime={task.due}
+          title={dateFormat.format(due)}
+          className={
+            "flex flex-wrap items-center gap-1.5 text-xs " +
+            (overdue ? "text-destructive" : "text-muted-foreground")
+          }
+        >
+          <CalendarClock aria-hidden className="size-3.5" />
+          {overdue ? "Overdue · " : state === "suggested" ? "Expires " : "Due "}
+          {dateFormat.format(due)}
+          {task.estimated && <span>· Estimated</span>}
+        </time>
+      </div>
+      {action && (
+        <div
+          className={
+            "flex flex-wrap items-center justify-end gap-1 " +
+            (board ? "mt-3 border-t border-border pt-2.5" : "")
+          }
+        >
+          {state === "suggested" && (
+            <Button
+              disabled={busy}
+              size="sm"
+              variant="ghost"
+              className="mr-auto text-muted-foreground"
+              onClick={() => move("dismissed")}
+            >
+              Dismiss
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant={state === "suggested" ? "default" : "outline"}
+            disabled={busy}
+            onClick={() => move(state === "confirmed" ? "done" : "confirmed")}
+          >
+            {state !== "done" && <Check />}
+            {action}
+          </Button>
+        </div>
+      )}
+    </li>
   );
 }

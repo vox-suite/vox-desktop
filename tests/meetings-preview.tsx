@@ -29,7 +29,7 @@ const tasks = [
     title: "Send the launch proposal",
     due: "2030-02-01T09:00:00Z",
     estimated: true,
-    origin: "meeting",
+    origin: "meeting_unassigned",
     meeting_id: "meeting",
   },
 ];

@@ -19,12 +19,17 @@ const {
         .getByRole("tab", { name: new RegExp(name, "i") })
         .click({ timeout: 4000 });
     await expect(page.getByText(/Estimated/)).toBeVisible();
+    await expect(page.getByText("Owner unclear")).toBeVisible();
+    const search = page.getByRole("searchbox");
+    await search.fill("nothing");
+    await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
+    await search.fill("");
     await click("Open meeting");
     await expect(page).toHaveURL(/#meeting$/);
     await click("Confirm");
-    await tab("Confirmed");
+    await tab("List");
     await click("Mark done");
-    await tab("Done");
+    await tab("Board");
     await click("Reopen");
     await click("New task");
     await page
@@ -35,7 +40,7 @@ const {
     await expect(page.getByText("Review budget")).toBeVisible();
     await page.reload();
     await click("Dismiss");
-    await tab("Dismissed");
+    await tab("Archive");
     await expect(page.getByText("Send the launch proposal")).toBeVisible();
     console.log("Task flows passed");
   } finally {
