@@ -33,6 +33,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         theme,
       );
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      let neutralPalette;
       for (const accent of ["Blue", "Red", "Orange"]) {
         await accentButton.click();
         const dialog = page.getByRole("dialog", {
@@ -44,6 +45,25 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         await expect(accentButton).toHaveAccessibleName(
           "Accent color, " + accent,
         );
+        const palette = await page.evaluate(() => {
+          const style = getComputedStyle(document.documentElement);
+          return [
+            "background",
+            "surface",
+            "surface-raised",
+            "surface-accent",
+            "panel",
+            "sidebar",
+            "modal",
+            "border",
+            "border-strong",
+            "text",
+            "text-muted",
+            "text-dim",
+          ].map((role) => style.getPropertyValue("--vox-" + role).trim());
+        });
+        neutralPalette ??= palette;
+        expect(palette).toEqual(neutralPalette);
         const ratios = await page.evaluate(() => {
           const style = getComputedStyle(document.documentElement);
           const ctx = document.createElement("canvas").getContext("2d");

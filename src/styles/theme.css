@@ -109,7 +109,7 @@
     var(--foreground) 60%,
     var(--muted-foreground)
   );
-  --vox-selected: color-mix(in srgb, var(--vox-action) 15%, var(--vox-surface));
+  --vox-selected: color-mix(in srgb, var(--vox-action) 10%, var(--vox-surface));
   --vox-scrollbar-size: 4px;
   --vox-scrollbar-thumb: color-mix(in srgb, var(--vox-slate) 44%, transparent);
   --vox-scrollbar-thumb-hover: color-mix(
@@ -130,67 +130,67 @@
     color-mix(in srgb, var(--vox-shade) 22%, transparent);
 }
 
-/* Desktop uses the orb's blue for interaction and cool neutrals for depth.
+/* Share neutral surfaces and text across all accents.
    Keep generated brand, map and semantic status colors independent. */
 :root,
 [data-theme="dark"] {
-  --vox-background: #101318;
-  --vox-surface: #15191f;
-  --vox-surface-raised: #1b2028;
-  --vox-surface-accent: #242c37;
-  --vox-panel: #1c222b;
-  --vox-sidebar: #0d1015;
-  --vox-modal: #191e26;
-  --vox-border: #282f39;
-  --vox-border-strong: #3b4655;
-  --vox-text: #f0f3f8;
-  --vox-text-muted: #a3afbf;
-  --vox-text-dim: #8896a9;
+  --vox-background: #101113;
+  --vox-surface: #161719;
+  --vox-surface-raised: #1d1e21;
+  --vox-surface-accent: #26272b;
+  --vox-panel: #202124;
+  --vox-sidebar: #0d0e10;
+  --vox-modal: #1b1c1f;
+  --vox-border: #2b2c30;
+  --vox-border-strong: #424349;
+  --vox-text: #f3f3f5;
+  --vox-text-muted: #acadb4;
+  --vox-text-dim: #93949d;
   --vox-primary: var(--vox-action);
   --vox-primary-hover: #a3c4ff;
   --vox-on-primary: #0b1c35;
 }
 
 [data-theme="light"] {
-  --vox-background: #f5f7fb;
+  --vox-background: #f7f7f8;
   --vox-surface: #ffffff;
-  --vox-surface-raised: #f1f4f9;
-  --vox-surface-accent: #e6ecf5;
+  --vox-surface-raised: #f3f3f5;
+  --vox-surface-accent: #eaeaed;
   --vox-panel: #ffffff;
-  --vox-sidebar: #eaf0f7;
+  --vox-sidebar: #f0f0f2;
   --vox-modal: #ffffff;
-  --vox-border: #dce3ec;
-  --vox-border-strong: #bdc9d9;
-  --vox-text: #172236;
-  --vox-text-muted: #526177;
-  --vox-text-dim: #5b6a80;
+  --vox-border: #dfdfe3;
+  --vox-border-strong: #c7c7cd;
+  --vox-text: #202125;
+  --vox-text-muted: #595b64;
+  --vox-text-dim: #666871;
   --vox-primary: #2459b4;
   --vox-primary-hover: #194998;
   --vox-on-primary: #ffffff;
 }
 
-/* The Desktop map carries the same mint and blue tones as the Vox orb. */
+/* Only the map water and marker follow the selected accent. */
 :root,
 [data-theme="dark"] {
   --vox-orb-mint: #a1ded5;
   --vox-action: #86aaff;
   --vox-orb-glint: #b8ddff;
-  --vox-map: #0b0d11;
+  --vox-map: #0c0d0f;
   --vox-map-water: #0f1726;
-  --vox-map-land: #0b0d11;
-  --vox-map-road: #191d24;
-  --vox-map-building: #1e222b;
+  --vox-map-land: #0c0d0f;
+  --vox-map-road: #1b1c20;
+  --vox-map-building: #222327;
 }
 
 [data-theme="light"] {
   --vox-orb-mint: var(--vox-teal);
   --vox-action: var(--vox-sky);
   --vox-orb-glint: var(--vox-sky);
-  --vox-map: #dce7ef;
+  --vox-map: #e7e8ea;
   --vox-map-water: #8cb9dd;
-  --vox-map-land: #c7ded6;
-  --vox-map-road: #65829a;
-  --vox-map-building: #f2f7fc;
+  --vox-map-land: #e1e3e5;
+  --vox-map-road: #81858c;
+  --vox-map-building: #f7f8f9;
 }
 
 /* Accent is independent of system appearance. Preserve semantic colors. */
@@ -203,91 +203,31 @@
   --vox-action: #ff9099;
   --vox-primary-hover: #ffacb3;
   --vox-on-primary: #340b15;
-  --vox-background: #161216;
-  --vox-sidebar: #120f12;
-  --vox-surface: #1b171b;
-  --vox-surface-raised: #241e23;
-  --vox-surface-accent: #32262d;
-  --vox-panel: #282026;
-  --vox-modal: #211b20;
-  --vox-border: #372b32;
-  --vox-border-strong: #514048;
-  --vox-text: #fff2f4;
-  --vox-text-muted: #bdaeb5;
-  --vox-text-dim: #a08d96;
   --vox-orb-mint: #ffb7a4;
   --vox-orb-glint: #ffe1e6;
   --vox-map-water: #25171f;
-  --vox-map-land: #130f14;
-  --vox-map-road: #2b1f27;
-  --vox-map-building: #31252d;
 }
 :root[data-accent="orange"] {
   --vox-action: #ffab65;
   --vox-primary-hover: #ffc18d;
   --vox-on-primary: #351904;
-  --vox-background: #171411;
-  --vox-sidebar: #12100e;
-  --vox-surface: #1c1916;
-  --vox-surface-raised: #25211d;
-  --vox-surface-accent: #342c25;
-  --vox-panel: #29241f;
-  --vox-modal: #231e19;
-  --vox-border: #39312b;
-  --vox-border-strong: #54473c;
-  --vox-text: #fff5eb;
-  --vox-text-muted: #bfb1a6;
-  --vox-text-dim: #a79789;
   --vox-orb-mint: #ffdb90;
   --vox-orb-glint: #fff0d4;
   --vox-map-water: #261e15;
-  --vox-map-land: #14110e;
-  --vox-map-road: #2c241d;
-  --vox-map-building: #332a22;
 }
 :root[data-theme="light"][data-accent="red"] {
   --vox-action: #ac243c;
   --vox-primary: var(--vox-action);
   --vox-primary-hover: #901a31;
   --vox-on-primary: #ffffff;
-  --vox-background: #fbf6f7;
-  --vox-sidebar: #f6edef;
-  --vox-surface: #ffffff;
-  --vox-surface-raised: #f9f2f4;
-  --vox-surface-accent: #f2e7eb;
-  --vox-panel: #ffffff;
-  --vox-modal: #ffffff;
-  --vox-border: #eadfe2;
-  --vox-border-strong: #d6c3c9;
-  --vox-text: #321c24;
-  --vox-text-muted: #6d555e;
-  --vox-text-dim: #795e68;
   --vox-map-water: #d9abba;
-  --vox-map-land: #eddee1;
-  --vox-map-road: #94717c;
-  --vox-map-building: #fff6f7;
 }
 :root[data-theme="light"][data-accent="orange"] {
   --vox-action: #994108;
   --vox-primary: var(--vox-action);
   --vox-primary-hover: #7e3205;
   --vox-on-primary: #ffffff;
-  --vox-background: #fbf8f4;
-  --vox-sidebar: #f5efe8;
-  --vox-surface: #ffffff;
-  --vox-surface-raised: #f9f4ee;
-  --vox-surface-accent: #f1e8dc;
-  --vox-panel: #ffffff;
-  --vox-modal: #ffffff;
-  --vox-border: #e9e0d5;
-  --vox-border-strong: #d7c6b5;
-  --vox-text: #342318;
-  --vox-text-muted: #685849;
-  --vox-text-dim: #78634f;
   --vox-map-water: #ecc296;
-  --vox-map-land: #f0e5d5;
-  --vox-map-road: #987552;
-  --vox-map-building: #fffaf0;
 }
 
 /* shadcn variables, driven by the Vox tokens so every component follows the theme */

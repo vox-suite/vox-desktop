@@ -16,7 +16,7 @@ The generated files `vox-theme.css` and `vox-tokens.ts` are inputs. Desktop appl
 
 ## Palette and hierarchy
 
-Dark uses cool charcoal with a darker navigation rail. Light uses pale blue-gray chrome and white working surfaces. Blue is the default. Red and orange each have coordinated surfaces, text, map and orb colors for both appearances. The accent is independent of Auto, Light and Dark. The sidebar swatch and Settings use the same AccentPicker. The initial preference is read in `public/theme-init.js` before first paint and subsequent changes go through `src/lib/theme.ts`.
+Dark uses cool charcoal with a darker navigation rail. Light uses neutral gray chrome and white working surfaces. Blue is the default. All accents share the same neutral backgrounds, panels, borders and body text. Apply color to the orb, controls, focus, selected rows and map details. The accent is independent of Auto, Light and Dark. The sidebar swatch and Settings use the same AccentPicker. The initial preference is read in `public/theme-init.js` before first paint and subsequent changes go through `src/lib/theme.ts`.
 
 Use `--vox-action` for interactive color. Keep destructive actions, meeting annotations and provider identities independent of the accent. Reuse VoxLogo for the transparent animated orb. Respect window focus, visibility and reduced motion. Validate each accent in both modes, including preference restoration.
 
