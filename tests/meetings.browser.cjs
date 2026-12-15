@@ -17,7 +17,19 @@ const assert = require("node:assert/strict");
     );
     const open = (title) =>
       page.getByRole("button", { name: new RegExp(title) });
-    await open("Product planning").click();
+    await page.getByRole("button", { name: "Ask Vox", exact: true }).click();
+    const ask = page.getByRole("dialog", { name: "Ask about past meetings" });
+    await ask.getByRole("textbox").fill("Planning mein kya decide kiya?");
+    await ask.getByRole("button", { name: "Ask Vox" }).click();
+    await expect(
+      ask.getByText("Pehle local recording pe focus karenge."),
+    ).toBeVisible();
+    await ask.getByRole("button", { name: /Product planning.*0:12/ }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(page.locator('[data-cited="true"]')).toContainText(
+      "short proposal",
+    );
+    await page.getByRole("tab", { name: "Recap" }).click();
     await expect(
       page.getByRole("heading", { name: "Product planning" }),
     ).toBeVisible();
@@ -74,24 +86,28 @@ const assert = require("node:assert/strict");
     );
     await page.getByRole("tab", { name: "Recap" }).click();
     const recap = page.getByRole("tabpanel", { name: "Recap" });
-    await expect(recap.getByRole("button", { name: /Transcript evidence/ })).toHaveCount(0);
+    await expect(
+      recap.getByRole("button", { name: /Transcript evidence/ }),
+    ).toHaveCount(0);
     const questions = recap.locator('[data-section="questions"]');
-    await expect(questions.getByRole("list")).toHaveCSS("list-style-type", "disc");
-    await expect(questions.getByRole("listitem")).toHaveCount(2);
-    const headingColor = await questions.getByRole("heading").evaluate(
-      (heading) => getComputedStyle(heading).color,
+    await expect(questions.getByRole("list")).toHaveCSS(
+      "list-style-type",
+      "disc",
     );
-    await expect(questions.getByText("Who will run the recording tests?"))
-      .not.toHaveCSS("color", headingColor);
+    await expect(questions.getByRole("listitem")).toHaveCount(2);
+    const headingColor = await questions
+      .getByRole("heading")
+      .evaluate((heading) => getComputedStyle(heading).color);
+    await expect(
+      questions.getByText("Who will run the recording tests?"),
+    ).not.toHaveCSS("color", headingColor);
     const citation = detail.getByRole("button", {
       name: "Transcript evidence at 0:12",
       exact: true,
     });
     await citation.click();
     const evidence = page.getByRole("dialog", { name: "Transcript evidence" });
-    await expect(evidence).toContainText(
-      "I’ll bring a short proposal",
-    );
+    await expect(evidence).toContainText("I’ll bring a short proposal");
     await evidence
       .getByRole("button", { name: "Open transcript", exact: true })
       .click();
@@ -150,7 +166,9 @@ const assert = require("node:assert/strict");
       detail.getByText("Transcribing recording…", { exact: true }),
     ).toBeVisible();
     await detail.getByRole("tab", { name: "Transcript", exact: true }).click();
-    await expect(detail.getByText("Transcribing recording…", { exact: true })).toBeVisible();
+    await expect(
+      detail.getByText("Transcribing recording…", { exact: true }),
+    ).toBeVisible();
     await detail.getByRole("button", { name: "Back to meetings" }).click();
     await page.evaluate((id) => window.meetingFixture.finishCapture(id), id);
     await page.getByRole("button", { name: "Open recap", exact: true }).click();
@@ -191,9 +209,15 @@ const assert = require("node:assert/strict");
     await open("Untitled meeting").click();
     await page.getByRole("tab", { name: "Transcript" }).click();
     await expect(page.getByText(/30-second clip/)).toBeVisible();
-    await page.evaluate((id) => window.meetingFixture.draft(id, "Kal payment API deploy karenge."), recordingId);
+    await page.evaluate(
+      (id) =>
+        window.meetingFixture.draft(id, "Kal payment API deploy karenge."),
+      recordingId,
+    );
     await expect(page.getByText(/Live draft/)).toBeVisible();
-    await expect(page.getByText("Kal payment API deploy karenge.")).toBeVisible();
+    await expect(
+      page.getByText("Kal payment API deploy karenge."),
+    ).toBeVisible();
     assert.deepEqual(errors, []);
     console.log(
       "PASS recap evidence, transcript sources, search, export, paging, and narrow navigation",

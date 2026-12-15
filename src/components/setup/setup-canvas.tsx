@@ -37,6 +37,7 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ConnectorActivityPanel } from "./connector-activity-panel";
+import { MeetingReferences } from "../meetings/meeting-discovery";
 import { MeetingAccessEditor } from "./meeting-access-editor";
 import { AgentIdentityEditor } from "./agent-identity-editor";
 import { Button } from "@/components/ui/button";
@@ -138,12 +139,18 @@ function connectorStatus(
 }
 
 type SetupProps = {
+  onOpenMeeting?: (id: string, at?: number) => void;
   accountId: string;
   active: boolean;
   coreAccounts: ReturnType<typeof useCoreConnectorAccounts>;
 };
 
-function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
+function SetupWorkbench({
+  accountId,
+  active,
+  coreAccounts,
+  onOpenMeeting,
+}: SetupProps) {
   const key = `vox.setup.v1:${accountId}`;
   const [modules, setModules] = useState(() => readCanvasModules(key));
   const [inspector, setInspector] = useState<Inspector>();
@@ -639,6 +646,7 @@ function SetupWorkbench({ accountId, active, coreAccounts }: SetupProps) {
                 selectedNode.id === chatModule?.id &&
                 agentCanInvoke && (
                   <AgentPrompt
+                    onOpenMeeting={onOpenMeeting}
                     label={chatModule.label}
                     sources={shareableAccounts}
                     catalog={catalog}
@@ -1185,16 +1193,18 @@ function LinkDetails({
 }
 
 function AgentPrompt({
+  onOpenMeeting,
   label,
   sources,
   catalog,
 }: {
+  onOpenMeeting?: (id: string, at?: number) => void;
   label: string;
   sources: readonly CoreAccount[];
   catalog: readonly ModuleDefinition[];
 }) {
   const [message, setMessage] = useState("");
-  const [reply, setReply] = useState("");
+  const [reply, setReply] = useState<Awaited<ReturnType<typeof askAgent>>>();
   const [error, setError] = useState(false);
   const [sending, setSending] = useState(false);
   const [source, setSource] = useState("");
@@ -1203,7 +1213,7 @@ function AgentPrompt({
     event.preventDefault();
     if (sending || !message.trim()) return;
     setSending(true);
-    setReply("");
+    setReply(undefined);
     setError(false);
     try {
       const activitySource = sources.find(
@@ -1259,7 +1269,13 @@ function AgentPrompt({
         {sending ? "Sending…" : "Send"}
       </Button>
       <div role="status" className="whitespace-pre-wrap break-words text-sm">
-        {reply}
+        {reply?.reply}
+        {reply && onOpenMeeting && (
+          <MeetingReferences
+            references={reply.references}
+            onOpen={onOpenMeeting}
+          />
+        )}
         {error && `${label} could not respond. Try again.`}
       </div>
     </form>

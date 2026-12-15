@@ -54,7 +54,11 @@ function meetingProgress(
 ) {
   if (meeting.state === "recording") return null;
   if (processing === "retrying_transcription")
-    return { label: "Audio saved on this Mac. Vox will retry transcription automatically.", active: false };
+    return {
+      label:
+        "Audio saved on this Mac. Vox will retry transcription automatically.",
+      active: false,
+    };
   if (processing === "transcribing")
     return {
       label: hasTranscript ? "Updating transcript…" : "Transcribing recording…",
@@ -106,13 +110,20 @@ export function MeetingDetail({
   const pending = state.pending.find((item) => item.id === meeting.id);
   const processing = pending?.processing;
   const [activeTab, setActiveTab] = useState(() =>
-    !meeting.analysis &&
-    !meeting.auto_summary &&
-    meeting.tracks.some((track) => track.segments.length)
+    state.referenceMs !== undefined ||
+    (!meeting.analysis &&
+      !meeting.auto_summary &&
+      meeting.tracks.some((track) => track.segments.length))
       ? "transcript"
       : "summary",
   );
-  const [segment, setSegment] = useState<string>();
+  const [segment, setSegment] = useState<string | undefined>(() =>
+    state.referenceMs === undefined
+      ? undefined
+      : meeting.tracks
+          .flatMap((track) => track.segments)
+          .find((turn) => turn.start_ms === state.referenceMs)?.id,
+  );
   const [evidence, setEvidence] = useState<EvidenceTurn>();
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   const evidenceOpener = useRef<HTMLButtonElement>(null);

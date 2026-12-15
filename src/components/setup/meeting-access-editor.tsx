@@ -76,8 +76,8 @@ export function MeetingAccessEditor() {
           Agent access
         </h3>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Choose what your agent can use when you ask about a meeting in
-          Desktop.
+          Choose what Vox can search in chat and desktop voice calls. Shared
+          passages can be sent to Gemini for search and answers.
         </p>
       </div>
       {!draft &&

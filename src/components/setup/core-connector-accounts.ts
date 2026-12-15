@@ -116,13 +116,30 @@ export function saveAgentIdentity(identity: AgentIdentity) {
   return request<AgentIdentity>("POST", "/agent/identity", identity);
 }
 
-export async function askAgent(message: string, activitySource?: string) {
-  const result = await request<{ reply: unknown }>("POST", "/agent/chat", {
+export type MeetingReference = {
+  meeting_id: string;
+  title: string;
+  created_ms: number;
+  start_ms: number | null;
+  projection: "summary" | "transcript";
+};
+export async function askAgent(
+  message: string,
+  activitySource?: string,
+  timezone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  meetingsOnly = false,
+) {
+  const result = await request<{
+    reply: unknown;
+    references?: MeetingReference[];
+  }>("POST", "/agent/chat", {
+    timezone,
+    meetings_only: meetingsOnly,
     message,
     activity_source: activitySource,
   });
   if (typeof result?.reply !== "string") throw new Error("Invalid Agent reply");
-  return result.reply;
+  return { reply: result.reply, references: result.references ?? [] };
 }
 
 export function invokeConnectorFunction(

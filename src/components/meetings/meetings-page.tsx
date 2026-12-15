@@ -16,6 +16,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { meetingLibrary } from "@/features/meetings/api";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
 import { platform } from "@/platform";
+import { MeetingDiscovery } from "./meeting-discovery";
 import { MeetingDetail } from "./meeting-detail";
 import "./meetings.css";
 
@@ -176,8 +177,7 @@ export function MeetingsPage({
     const stopLive = platform().live.subscribe((event) => {
       if (event.type === "meeting_changed" && typeof event.id === "string")
         refresh(event.id);
-      if (event.type === "canvas_stream" && event.connected === true)
-        refresh();
+      if (event.type === "canvas_stream" && event.connected === true) refresh();
     });
     void platform()
       .meetings?.onChanged?.((id) => {
@@ -284,6 +284,13 @@ export function MeetingsPage({
                     onChange={(event) => setSearch(event.target.value)}
                   />
                 </div>
+                <MeetingDiscovery
+                  timezone={timezone}
+                  onOpen={(id, at) => {
+                    setSearch("");
+                    void library.select(id, at);
+                  }}
+                />
               </div>
               {!items.length && !state.error && !state.listLoading && (
                 <p

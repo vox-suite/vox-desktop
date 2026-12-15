@@ -1,3 +1,4 @@
+import { TasksPage } from "../src/components/tasks-page";
 import {
   MeetingRecordingUpdates,
   RecordingControls,
@@ -10,17 +11,72 @@ import {
   meetingFixture,
   meetingFixturePort,
 } from "../src/screenshots/meetings";
-import { installPlatform, type LiveEvent } from "../src/platform";
+import {
+  installPlatform,
+  type LiveEvent,
+  type HttpRequest,
+} from "../src/platform";
 import { desktopStore } from "../src/features/desktop-control/store";
 import "../src/index.css";
 if (!import.meta.env.DEV) throw Error("Development fixture only");
 Object.assign(window, { meetingFixture, recordingFixture, meetingFixturePort });
 document.documentElement.dataset.theme = "dark";
 desktopStore.patch({ timezone: "America/Los_Angeles" });
+const tasks = [
+  {
+    id: "one",
+    state: "suggested",
+    title: "Send the launch proposal",
+    due: "2030-02-01T09:00:00Z",
+    estimated: true,
+    origin: "meeting",
+    meeting_id: "meeting",
+  },
+];
 installPlatform({
   meetings: meetingFixturePort,
   http: {
-    request: async () => {
+    request: async <T,>(request: HttpRequest) => {
+      if (request.path === "/v1/connector-accounts/tasks") {
+        if (request.method === "GET") return structuredClone(tasks) as T;
+        tasks.push({
+          ...tasks[0],
+          id: "two",
+          origin: "manual",
+          meeting_id: "",
+          estimated: false,
+          state: "confirmed",
+          ...(request.body as { title: string; due: string }),
+        });
+        return {} as T;
+      }
+      if (request.path.startsWith("/v1/connector-accounts/tasks/")) {
+        const task = tasks.find((t) => request.path.endsWith("/" + t.id))!;
+        task.state = (request.body as { state: string }).state;
+        return {} as T;
+      }
+      const body = request.body as {
+        message?: string;
+        meetings_only?: boolean;
+      };
+      if (
+        request.path === "/v1/connector-accounts/agent/chat" &&
+        body.meetings_only &&
+        body.message === "Planning mein kya decide kiya?"
+      ) {
+        return {
+          reply: "Pehle local recording pe focus karenge.",
+          references: [
+            {
+              meeting_id: "00000000-0000-4000-8000-000000000001",
+              title: "Product planning",
+              created_ms: 1793203200000,
+              start_ms: 12000,
+              projection: "transcript",
+            },
+          ],
+        } as T;
+      }
       throw Error("Meeting verification must not call an HTTP API");
     },
   },
@@ -34,16 +90,24 @@ installPlatform({
   },
 });
 createRoot(document.getElementById("root")!).render(
-  <div className="flex h-dvh min-h-0 flex-col">
-    {new URLSearchParams(location.search).has("background") ? (
-      <MeetingRecordingUpdates
-        accountId="fixture-user"
-        showActiveCapture={false}
-        onOpenMeeting={(id) => void meetingLibrary("fixture-user").select(id)}
-      />
-    ) : (
-      <RecordingControls accountId="fixture-user" />
-    )}
-    <MeetingsPage accountId="fixture-user" />
-  </div>,
+  location.search === "?tasks" ? (
+    <TasksPage
+      onOpenMeeting={(id) => {
+        location.hash = id;
+      }}
+    />
+  ) : (
+    <div className="flex h-dvh min-h-0 flex-col">
+      {new URLSearchParams(location.search).has("background") ? (
+        <MeetingRecordingUpdates
+          accountId="fixture-user"
+          showActiveCapture={false}
+          onOpenMeeting={(id) => void meetingLibrary("fixture-user").select(id)}
+        />
+      ) : (
+        <RecordingControls accountId="fixture-user" />
+      )}
+      <MeetingsPage accountId="fixture-user" />
+    </div>
+  ),
 );

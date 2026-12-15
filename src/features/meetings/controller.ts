@@ -8,6 +8,7 @@ const empty = () => ({
   listLoading: false,
   hasMore: false,
   selectedId: null as string | null,
+  referenceMs: undefined as number | undefined,
   detail: null as Meeting | null,
   detailLoading: false,
   error: "",
@@ -142,11 +143,12 @@ export class MeetingLibrary {
       detailError: "",
     });
   }
-  async select(id: string) {
+  async select(id: string, referenceMs?: number) {
     if (!this.active) return;
     const epoch = ++this.detailEpoch;
     this.patch({
       selectedId: id,
+      referenceMs,
       detail: null,
       detailLoading: true,
       detailError: "",
@@ -166,7 +168,7 @@ export class MeetingLibrary {
   async reloadSelected() {
     const id = this.state.selectedId;
     if (!this.active || !id) return;
-    if (!this.state.detail) return this.select(id);
+    if (!this.state.detail) return this.select(id, this.state.referenceMs);
     const epoch = ++this.detailEpoch;
     try {
       const m = await this.port.get(id);

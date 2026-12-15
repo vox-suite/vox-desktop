@@ -25,6 +25,7 @@ import {
   type ShellTab,
 } from "@/components/shell/shell-tabs";
 import { UserSettingsPage } from "@/components/user-settings-page";
+import { TasksPage } from "@/components/tasks-page";
 import { TimelineView } from "@/components/timeline-view";
 import {
   useWindowForeground,
@@ -93,8 +94,8 @@ export function HomeShell({
     if (showWorkspaceFeatures) void loadConnections().catch(() => {});
   }, [showWorkspaceFeatures]);
   const foreground = useWindowForeground();
-  const openMeeting = (id: string) => {
-    void meetingLibrary(connectionAccount).select(id);
+  const openMeeting = (id: string, at?: number) => {
+    void meetingLibrary(connectionAccount).select(id, at);
     onTabChange("meetings");
   };
   let body: ReactNode;
@@ -107,6 +108,8 @@ export function HomeShell({
         onToggleCall={onToggleCall}
       />
     );
+  } else if (activeTab === "tasks") {
+    body = <TasksPage key={connectionAccount} onOpenMeeting={openMeeting} />;
   } else if (activeTab === "timeline") {
     body = <TimelineView onOpenMeeting={openMeeting} />;
   } else if (activeTab === "meetings") {
@@ -209,6 +212,7 @@ export function HomeShell({
                 }
               >
                 <SetupCanvas
+                  onOpenMeeting={openMeeting}
                   key={connectionAccount}
                   active={connectionsVisible}
                   accountId={connectionAccount}
