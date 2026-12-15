@@ -109,6 +109,7 @@ const assert = require("node:assert/strict");
     await expect(page.getByRole("heading",{name:"How did I perform?"})).toBeVisible();
     await expect(page.locator('[data-section="narrative"] p')).toHaveCount(2);
     await expect(page.locator('[data-section="questions"], [data-section="decisions"]')).toHaveCount(0);
+    await expect(page.locator('[data-section="narrative"] svg')).toHaveCount(0);
     const colors=await page.locator('[data-kind]').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).color));
     assert.equal(new Set(colors).size,4);
     await page.screenshot({ path: "/tmp/vox-meeting-debrief-desktop.png" });
