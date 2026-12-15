@@ -20,10 +20,14 @@ export function setThemePref(pref: ThemePref) {
   const system = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
   root().dataset.themePref = pref;
   root().dataset.theme = pref === "auto" ? system : pref;
+  savePreference(STORAGE_KEY, pref);
+}
+
+function savePreference(key: string, value: string) {
   try {
-    localStorage.setItem(STORAGE_KEY, pref);
+    localStorage.setItem(key, value);
   } catch {
-    // Storage can be unavailable; the choice still applies for this session.
+    // The window keeps its theme even if storage is unavailable.
   }
 }
 
@@ -34,11 +38,7 @@ function getAccent(): Accent {
 
 export function setAccent(value: Accent) {
   root().dataset.accent = value;
-  try {
-    localStorage.setItem("vox-accent", value);
-  } catch {
-    // Keep the current window themed even when storage is unavailable.
-  }
+  savePreference("vox-accent", value);
 }
 
 export function useAccent(): Accent {
@@ -59,19 +59,15 @@ export function useThemePref(): ThemePref {
   return useSyncExternalStore(subscribe, getThemePref);
 }
 
-/** CSS reference to a token, for inline styles: `token("coral")` → `var(--vox-coral)`. */
 export const token = (name: VoxColor) => `var(--vox-${name})`;
 
-/** CSS reference to a brand color (theme-independent): `brandToken("spotify")`. */
 export const brandToken = (name: VoxBrand) => `var(--vox-brand-${name})`;
 
-/** Any CSS color with transparency, for colors that are already `var(...)` references. */
 export const fade = (color: string, percent: number) =>
   `color-mix(in srgb, ${color} ${percent}%, transparent)`;
 
-/** A token with transparency, for inline styles: `alpha("coral", 12)`. */
 export const alpha = (name: VoxColor, percent: number) =>
-  `color-mix(in srgb, var(--vox-${name}) ${percent}%, transparent)`;
+  fade(token(name), percent);
 
 /** Resolved token value, for canvas, WebGL, map styles and SVG attributes that cannot read CSS variables. */
 export function readToken(name: VoxColor): string {
@@ -97,12 +93,10 @@ function colorsSnapshot(): VoxColors {
   return colors;
 }
 
-/** Resolved token values that update when the theme changes. */
 export function useVoxColors(): VoxColors {
   return useSyncExternalStore(subscribe, colorsSnapshot);
 }
 
-/** Resolved token value with transparency, e.g. for canvas: `withAlpha(colors.ink, 0.09)`. */
 export function withAlpha(hex: string, opacity: number): string {
   const h = hex.replace("#", "");
   const full = h.length === 3 ? [...h].map((c) => c + c).join("") : h.slice(0, 6);
@@ -112,7 +106,6 @@ export function withAlpha(hex: string, opacity: number): string {
 
 export type TintStyle = { bg: string; border: string; dot: string; text: string; subtext: string };
 
-/** Category chip/block colors derived from one hue, blended with the current theme's surface and text. */
 export function tintStyle(color: string): TintStyle {
   return {
     bg: `color-mix(in srgb, ${color} 22%, var(--vox-surface-raised))`,
@@ -126,7 +119,6 @@ export function tintStyle(color: string): TintStyle {
 /** Mask color at a given opacity; masks and compositing read alpha only, so the hue is irrelevant. */
 export const maskAlpha = (opacity: number) => `rgb(0 0 0 / ${opacity})`;
 
-/** Top-to-bottom fade for `mask-image`. */
 export function fadeMask(solidUntil: number, endOpacity = 0) {
   const image = `linear-gradient(to bottom, ${maskAlpha(1)} 0%, ${maskAlpha(1)} ${solidUntil}%, ${maskAlpha(endOpacity)} 100%)`;
   return { maskImage: image, WebkitMaskImage: image };

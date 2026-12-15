@@ -8,51 +8,37 @@ export type CategoryStyle = TintStyle;
 const tint = (hue: VoxColor): CategoryStyle => tintStyle(token(hue));
 
 const CATEGORY_STYLES: Record<string, CategoryStyle> = {
-  // Meetings / Calls (Deep Indigo / Violet)
   meeting: tint("violet"),
   call: tint("violet"),
   reminder: tint("violet"),
 
-  // Focus work & Commute & Travel (Deep Cobalt / Navy)
   commute: tint("sky"),
   travel: tint("sky"),
   driving: tint("sky"),
 
-  // Cycling & Outdoor (Forest / Emerald Green)
   cycling: tint("mint"),
   ride: tint("mint"),
   running: tint("mint"),
   walking: tint("mint"),
 
-  // Social / Visits / Appointments (Deep Plum / Wine)
   visit: tint("pink"),
   appointment: tint("pink"),
 
-  // Expenses & payments (Emerald); deliveries stay Warm Amber / Ochre
   expense: tint("mint"),
   payment: tint("mint"),
   delivery: tint("gold"),
 
-  // Food & Meals (Warm Terracotta / Burnt Orange)
   meal: tint("orange"),
   food: tint("orange"),
   dining: tint("orange"),
   food_delivery: tint("orange"),
 
-  // PS5 Gaming (Deep Violet / Neon Purple)
   game: tint("violet"),
   gaming: tint("violet"),
 
-  // Tasks / Standups (Dark Zinc / Slate)
   todo: tint("slate"),
 };
 
-/**
- * `schemaColorToken` (data_schemas.color_token, 0-23) takes priority when
- * present -- it's the live, LLM-assigned category color. The string-keyed
- * CATEGORY_STYLES map below is the pre-schema fallback, for spans with no
- * schema_id (manually created tasks, or spans predating the schema system).
- */
 export function categoryStyle(
   category: string,
   schemaColorToken?: number | null,
@@ -60,9 +46,7 @@ export function categoryStyle(
   if (schemaColorToken !== null && schemaColorToken !== undefined) {
     return schemaColorStyle(schemaColorToken);
   }
-  const known = CATEGORY_STYLES[category.toLowerCase()];
-  if (known) return known;
-  return tint("slate");
+  return CATEGORY_STYLES[category.toLowerCase()] ?? tint("slate");
 }
 
 const SPOTIFY_STYLE: CategoryStyle = tint("mint");
@@ -75,7 +59,6 @@ const YOUTUBE_STYLE: CategoryStyle = tint("danger");
 
 const MONEY_STYLE: CategoryStyle = tint("mint");
 
-// Subscriptions are tracked on their own, so they keep their warm amber.
 const SUBSCRIPTION_STYLE: CategoryStyle = tint("gold");
 
 const SUBSCRIPTION_RE = /subscri|recurring|renewal|membership/i;

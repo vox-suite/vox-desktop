@@ -1,25 +1,17 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
   type DragEvent,
-  type FormEvent,
 } from "react";
 import {
-  ArrowDown,
   ArrowLeft,
-  ArrowRight,
   Blocks,
   X,
-  Check,
   Ellipsis,
   Link2,
-  LockKeyhole,
   Plug,
   Minus,
   Maximize,
@@ -38,21 +30,11 @@ import {
   type OnEdgesChange,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { ConnectorActivityPanel } from "./connector-activity-panel";
-import { MeetingReferences } from "../meetings/meeting-discovery";
 import { MeetingAccessEditor } from "./meeting-access-editor";
 import { AgentIdentityEditor } from "./agent-identity-editor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { IconTile } from "@/components/ui/icon-tile";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -69,40 +51,23 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { WorkspaceState, StateRows } from "@/components/ui/workspace-state";
+import { WorkspaceState } from "@/components/ui/workspace-state";
 import { PageLoading } from "@/components/ui/page-loading";
-import contextArtwork from "@/assets/context-disconnected.webp";
 import { PageContainer } from "@/components/ui/page-container";
 import { CanvasWorkbench, CanvasPanel } from "@/components/ui/canvas-panel";
 import { connectionsTitle } from "@/components/shell/shell-tabs";
 import { useTheme } from "@/lib/theme";
 import { SetupDial } from "./setup-dial";
 import { SetupDither } from "./setup-dither";
-import { subscribeAgentTrace } from "./canvas-activity";
-import {
-  FunctionIcon,
-  ModuleIcon,
-  SetupModuleNode,
-  SetupWire,
-} from "./setup-node";
-import {
-  askAgent,
-  type useCoreConnectorAccounts,
-  type CoreAccount,
-} from "./core-connector-accounts";
-import { CoreAccountPanel } from "./core-account-panel";
+import { useCanvasActivity } from "./use-canvas-activity";
+import { ModuleIcon, SetupModuleNode, SetupWire } from "./setup-node";
+import type { useCoreConnectorAccounts } from "./core-connector-accounts";
 import {
   agentDialRadius,
-  compatibleExports,
-  exportLabel,
-  resourceLabel,
   graphEdges,
   layoutNodes,
-  moduleFamily,
   operationLabel,
   readCanvasModules,
-  spotifyPlaybackEvent,
-  traceSteps,
   type ModuleDefinition,
   type PermissionEdge,
   type Operation,
@@ -111,18 +76,46 @@ import {
 } from "./setup-model";
 import "./setup.css";
 
-const JsonEditor = lazy(() =>
-  import("./json-editor").then(({ JsonEditor }) => ({ default: JsonEditor })),
-);
+import { ModuleLibrary, dragType } from "./module-library";
+import { LinkDetails } from "./link-details";
+import { AgentPrompt } from "./agent-prompt";
+import { ModuleDetails, ModuleInputs } from "./module-details";
+
 const nodeTypes = { setup: SetupModuleNode };
 const edgeTypes = { setup: SetupWire };
 const fitOptions = { padding: 0.1, maxZoom: 1.08 };
 const inspectorWidthKey = "vox.connections.inspector-width";
-const dragType = "application/x-vox-setup-node";
 const noPermissions: readonly PermissionEdge[] = [];
 const noModules: readonly ModuleDefinition[] = [];
 
 type Inspector = { type: "node"; id: string } | { type: "edge"; id: string };
+
+const wireTitles: Record<string, string> = {
+  storage: "Record storage",
+  invocation: "Tool invocation",
+  projection: "Data projection",
+  source_read: "Read source data",
+  event_delivery: "Event delivery",
+  sync_storage: "Sync writes",
+};
+
+function wireTitle(kind: string) {
+  return Object.hasOwn(wireTitles, kind)
+    ? wireTitles[kind]
+    : "Module connection";
+}
+
+function spotifyPlaybackStatus(
+  linked: boolean | undefined,
+  enabled: boolean,
+  connected: boolean,
+  hasRoute: boolean,
+) {
+  if (!linked) return { ready: false, label: "Account needed" };
+  if (!enabled) return { ready: false, label: "Sync disabled" };
+  if (!connected) return { ready: false, label: "Stream offline" };
+  return { ready: hasRoute, label: hasRoute ? "Live" : "Waiting for a route" };
+}
 
 function connectorStatus(
   module: ModuleDefinition,
@@ -197,15 +190,6 @@ function SetupWorkbench({
     [catalog, modules, serverModules],
   );
   const [saveError, setSaveError] = useState(false);
-  const [lastWrite, setLastWrite] = useState<{ count?: number; at: number }>();
-  const [lastDelivery, setLastDelivery] = useState<number>();
-  const [deliveryPulse, setDeliveryPulse] = useState<number>();
-  const writePulseEnd = useRef(0);
-  const onSpotifyWrite = useCallback((count?: number) => {
-    if (performance.now() >= writePulseEnd.current)
-      writePulseEnd.current = performance.now() + 650;
-    setLastWrite({ count, at: Date.now() });
-  }, []);
   const [announcement, setAnnouncement] = useState("");
   const graph = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLElement>(null);
@@ -285,111 +269,15 @@ function SetupWorkbench({
   const hasDeliveryRoute = routes.some(
     ({ data }) => data?.playbackFlow === "delivery",
   );
-  const playbackReady =
-    coreAccounts.liveConnected &&
-    spotifyLinked &&
-    spotifySyncEnabled &&
-    hasWriteRoute;
-  const playbackStatus = !spotifyLinked
-    ? "Account needed"
-    : !spotifySyncEnabled
-      ? "Sync disabled"
-      : !coreAccounts.liveConnected
-        ? "Stream offline"
-        : playbackReady
-          ? "Live"
-          : "Waiting for a route";
+  const { ready: playbackReady, label: playbackStatus } = spotifyPlaybackStatus(
+    spotifyLinked,
+    spotifySyncEnabled,
+    coreAccounts.liveConnected,
+    hasWriteRoute,
+  );
   const chatModule = visibleModules.find(({ setup }) => setup?.kind === "chat");
-  const agentId = chatModule?.id;
-  useEffect(() => {
-    const canvas = graph.current;
-    if (!active || !canvas) return;
-    const timers = new Set<number>();
-    let sequence = 0;
-    let discoveryEnds = 0;
-    let spotifyDeliveryPending = false;
-    let spotifyDeliveredAt = 0;
-    const eventEmissions = new Map<string, number>();
-    const interval = 170;
-    const highlightDuration = 540;
-    const schedule = (callback: () => void, delay: number) => {
-      const timer = window.setTimeout(() => {
-        timers.delete(timer);
-        callback();
-      }, delay);
-      timers.add(timer);
-    };
-    const traceTarget = (id: string) =>
-      canvas.querySelector(`[data-trace-target="${CSS.escape(id)}"]`);
-    const unsubscribe = subscribeAgentTrace((trace) => {
-      if (!agentId && trace.phase !== "connector_event") return;
-      const now = performance.now();
-      let delay =
-        trace.phase === "invoke" && trace.fromAgent !== false
-          ? Math.max(0, discoveryEnds - now)
-          : 0;
-      const steps = traceSteps(trace, agentId ?? "");
-      const spotifyDelivery =
-        trace.phase === "connector_event" &&
-        trace.module === "spotify" &&
-        trace.capability === spotifyPlaybackEvent &&
-        trace.listener === "timeline";
-      if (spotifyDelivery) {
-        if (!traceTarget(steps[1])) return;
-        spotifyDeliveredAt = Date.now();
-        if (spotifyDeliveryPending) return;
-        // The storage and delivery events have independent identities.
-        // Keep the visual stages in order when they arrive in the same batch.
-        spotifyDeliveryPending = true;
-        delay = Math.max(0, writePulseEnd.current - now);
-      }
-      if (trace.phase === "discover")
-        discoveryEnds = now + highlightDuration + 50;
-      if (trace.phase === "connector_event") {
-        const key = `${trace.module}:${trace.capability}`;
-        if (trace.listener) {
-          delay = Math.max(delay, (eventEmissions.get(key) ?? now) - now);
-        } else {
-          eventEmissions.set(key, now + interval);
-        }
-      }
-      function playStep(index: number) {
-        const target = traceTarget(steps[index]);
-        if (spotifyDelivery && index === 1 && target)
-          setDeliveryPulse(spotifyDeliveredAt);
-        if (target) {
-          const pulse = String(++sequence);
-          target.setAttribute("data-trace-pulse", pulse);
-          schedule(
-            () => {
-              if (target.getAttribute("data-trace-pulse") === pulse)
-                target.removeAttribute("data-trace-pulse");
-            },
-            spotifyDelivery && index === 1 ? 650 : highlightDuration,
-          );
-        }
-        if (index + 1 < steps.length) {
-          schedule(
-            () => playStep(index + 1),
-            spotifyDelivery && index === 1 ? 650 : interval,
-          );
-        } else if (spotifyDelivery) {
-          if (target) setLastDelivery(spotifyDeliveredAt);
-          setDeliveryPulse(undefined);
-          spotifyDeliveryPending = false;
-        }
-      }
-      schedule(() => playStep(0), delay);
-    });
-    return () => {
-      unsubscribe();
-      setDeliveryPulse(undefined);
-      timers.forEach((timer) => window.clearTimeout(timer));
-      canvas
-        .querySelectorAll("[data-trace-pulse]")
-        .forEach((target) => target.removeAttribute("data-trace-pulse"));
-    };
-  }, [active, agentId]);
+  const { lastWrite, lastDelivery, deliveryPulse, onSpotifyWrite } =
+    useCanvasActivity(graph, active, chatModule?.id);
   const agentCanInvoke = Boolean(
     chatModule?.available &&
     permissions.some(
@@ -831,7 +719,7 @@ function SetupWorkbench({
                       value="apps"
                       className="setup-marketplace-content"
                     >
-                      <Library
+                      <ModuleLibrary
                         modules={catalog.filter(
                           ({ kind }) => kind === "connector",
                         )}
@@ -846,7 +734,7 @@ function SetupWorkbench({
                       value="vox"
                       className="setup-marketplace-content"
                     >
-                      <Library
+                      <ModuleLibrary
                         modules={catalog.filter(
                           ({ kind }) => kind !== "connector",
                         )}
@@ -1020,723 +908,6 @@ function ActivityTime({ at }: { at: number }) {
     <time dateTime={date.toISOString()}>
       {date.toLocaleTimeString(undefined, { timeStyle: "medium" })}
     </time>
-  );
-}
-
-function Library({
-  modules,
-  activeNodeId,
-  nodes,
-  query,
-  onAdd,
-  onSelect,
-}: {
-  modules: ModuleDefinition[];
-  activeNodeId?: string;
-  nodes: SetupNode[];
-  query: string;
-  onAdd: (id: string) => void;
-  onSelect: (id: string) => void;
-}) {
-  const normalized = query.trim().toLowerCase();
-  const matching = modules.filter(({ label, description }) =>
-    `${label} ${description}`.toLowerCase().includes(normalized),
-  );
-  if (!matching.length)
-    return (
-      <WorkspaceState
-        artwork={<IconTile>{normalized ? <Search /> : <Blocks />}</IconTile>}
-        title={normalized ? "No matching modules" : "No modules available"}
-        description={
-          normalized ? "Try a different name or clear the search." : undefined
-        }
-      />
-    );
-
-  return (
-    <div className="setup-library-groups">
-      {matching.map((module) => {
-        const onCanvas = nodes.some((node) => node.id === module.id);
-        return (
-          <Button
-            key={module.id}
-            variant="ghost"
-            className="setup-library-row"
-            data-family={moduleFamily(module)}
-            aria-label={`${onCanvas ? "Select" : "Add"} ${module.label}`}
-            aria-current={activeNodeId === module.id ? "true" : undefined}
-            data-on-canvas={onCanvas}
-            draggable={!onCanvas}
-            onDragStart={(event) => {
-              if (onCanvas) return;
-              event.dataTransfer.effectAllowed = "copy";
-              event.dataTransfer.setData(dragType, module.id);
-            }}
-            onClick={() => (onCanvas ? onSelect(module.id) : onAdd(module.id))}
-          >
-            <ModuleIcon module={module} />
-            <span className="setup-library-copy">
-              <span className="setup-library-name">{module.label}</span>
-              <span className="setup-library-subtitle">
-                {module.description}
-              </span>
-            </span>
-            <span className="setup-library-action" aria-hidden>
-              {module.kind === "core" ? (
-                <LockKeyhole />
-              ) : onCanvas ? (
-                <Check />
-              ) : (
-                <Plus />
-              )}
-            </span>
-          </Button>
-        );
-      })}
-    </div>
-  );
-}
-
-const wireTitles: Record<string, string> = {
-  storage: "Record storage",
-  invocation: "Tool invocation",
-  projection: "Data projection",
-  source_read: "Read source data",
-  event_delivery: "Event delivery",
-  sync_storage: "Sync writes",
-};
-
-function wireTitle(kind: string) {
-  return Object.hasOwn(wireTitles, kind)
-    ? wireTitles[kind]
-    : "Module connection";
-}
-
-function LinkDetails({
-  edge,
-  accounts,
-  onSelect,
-}: {
-  edge: SetupEdge;
-  accounts: CoreAccount[];
-  onSelect: (id: string) => void;
-}) {
-  if (!edge.data) return null;
-  const { kind, from, to, rules } = edge.data;
-  const syncAccounts = accounts.filter(({ instance_id }) =>
-    rules.some((rule) => rule.instance_id === instance_id),
-  );
-  return (
-    <div className="grid gap-4">
-      <dl className="setup-link-route" data-wire={kind}>
-        {(
-          [
-            [kind === "source_read" ? "Reader" : "Source", from],
-            [kind === "source_read" ? "Data source" : "Destination", to],
-          ] as const
-        ).map(([label, endpoint]) => (
-          <div key={label}>
-            {(label === "Destination" || label === "Data source") && (
-              <ArrowDown aria-hidden className="setup-link-arrow" />
-            )}
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd>
-              <Button
-                variant="ghost"
-                className="h-auto w-full justify-start"
-                onClick={() => onSelect(endpoint.id)}
-              >
-                <ModuleIcon module={endpoint} />
-                {endpoint.label}
-                <ArrowRight aria-hidden className="ml-auto" />
-              </Button>
-            </dd>
-          </div>
-        ))}
-      </dl>
-      <ul className="grid gap-2" aria-label="Effective permissions">
-        {rules.map((rule) => {
-          const account = syncAccounts.find(
-            ({ instance_id }) => instance_id === rule.instance_id,
-          );
-          return (
-            <li
-              key={rule.id}
-              className="grid gap-2 rounded-md border p-2.5 text-xs"
-            >
-              <ul
-                className="setup-operation-labels"
-                aria-label="Allowed operations"
-              >
-                {rule.operations.map((operation) => (
-                  <li key={operation} data-wire={operation}>
-                    {operationLabel(operation)}
-                  </li>
-                ))}
-              </ul>
-              <dl className="grid gap-1">
-                <div>
-                  <dt className="text-muted-foreground">Purpose</dt>
-                  <dd>{rule.purpose}</dd>
-                </div>
-                {rule.resource && (
-                  <div>
-                    <dt className="text-muted-foreground">Resource</dt>
-                    <dd className="break-all font-mono">{rule.resource}</dd>
-                  </div>
-                )}
-                {rule.instance_id && (
-                  <div>
-                    <dt className="text-muted-foreground">Account</dt>
-                    <dd className="break-all">
-                      {account?.display_name ||
-                        account?.account_id ||
-                        rule.instance_id}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </li>
-          );
-        })}
-      </ul>
-      {syncAccounts.length > 0 && (
-        <ul className="grid gap-2" aria-label="Storage activity">
-          {syncAccounts.map((account) => (
-            <li
-              key={account.instance_id}
-              className="grid gap-1 rounded-md border p-2.5 text-xs"
-            >
-              <span className="font-medium">
-                {account.display_name || account.account_id}
-              </span>
-              <span role="status" className="text-muted-foreground">
-                {account.sync_state === "running" && "Sync in progress"}
-                {account.sync_state === "failed" && "Sync failed"}
-                {account.sync_state === "never" && "Waiting for first sync"}
-                {account.sync_state === "succeeded" &&
-                  `${account.sync_counts?.changed ?? 0} records changed on last sync`}
-              </span>
-              {account.last_record_change_at && (
-                <span className="text-muted-foreground">
-                  Last record change{" "}
-                  <time dateTime={account.last_record_change_at}>
-                    {new Date(account.last_record_change_at).toLocaleString()}
-                  </time>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function AgentPrompt({
-  onOpenMeeting,
-  label,
-  sources,
-  catalog,
-}: {
-  onOpenMeeting?: (id: string, at?: number) => void;
-  label: string;
-  sources: readonly CoreAccount[];
-  catalog: readonly ModuleDefinition[];
-}) {
-  const [message, setMessage] = useState("");
-  const [reply, setReply] = useState<Awaited<ReturnType<typeof askAgent>>>();
-  const [error, setError] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [source, setSource] = useState("");
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (sending || !message.trim()) return;
-    setSending(true);
-    setReply(undefined);
-    setError(false);
-    try {
-      const activitySource = sources.find(
-        ({ instance_id }) => instance_id === source,
-      )?.instance_id;
-      setSource("");
-      setReply(await askAgent(message.trim(), activitySource));
-    } catch {
-      setError(true);
-    } finally {
-      setSending(false);
-    }
-  }
-
-  return (
-    <form className="grid gap-2" onSubmit={(event) => void submit(event)}>
-      <label className="grid gap-1 text-xs font-medium">
-        Message {label}
-        <Textarea
-          value={message}
-          onChange={(event) => setMessage(event.target.value)}
-          maxLength={2_000}
-          required
-        />
-      </label>
-      {sources.length > 0 && (
-        <label className="grid gap-1 text-xs font-medium">
-          Use a source for this message
-          <select
-            className="min-w-0 rounded-md border bg-background p-2"
-            value={source}
-            disabled={sending}
-            onChange={(event) => setSource(event.target.value)}
-          >
-            <option value="">No source selected</option>
-            {sources.map((account) => (
-              <option key={account.instance_id} value={account.instance_id}>
-                {catalog.find((module) => module.id === account.provider)
-                  ?.label ?? account.provider}{" "}
-                · {account.display_name || account.account_id}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <Button
-        type="submit"
-        variant="outline"
-        size="sm"
-        className="justify-self-start"
-        disabled={sending || !message.trim()}
-      >
-        {sending ? "Sending…" : "Send"}
-      </Button>
-      <div role="status" className="whitespace-pre-wrap break-words text-sm">
-        {reply?.reply}
-        {reply && onOpenMeeting && (
-          <MeetingReferences
-            references={reply.references}
-            onOpen={onOpenMeeting}
-          />
-        )}
-        {error && `${label} could not respond. Try again.`}
-      </div>
-    </form>
-  );
-}
-
-function ModuleDetails({
-  module,
-  catalog,
-  coreAccounts,
-}: {
-  module: ModuleDefinition;
-  catalog: readonly ModuleDefinition[];
-  coreAccounts: ReturnType<typeof useCoreConnectorAccounts>;
-}) {
-  const eventExports = module.exports.filter((port) =>
-    module.capabilities?.some(({ event_export }) => event_export === port.id),
-  );
-  const subscribers = eventExports.length
-    ? catalog.filter(
-        (target) =>
-          target.available &&
-          target.id !== module.id &&
-          target.inputs.some((input) =>
-            eventExports.some((port) => port.schema === input.schema),
-          ),
-      )
-    : [];
-  const hasAccounts = module.kind === "connector";
-  const [contextOpened, setContextOpened] = useState(false);
-  const hasCapabilities = Boolean(
-    module.capabilities?.length ||
-    module.resources.length ||
-    module.slots.length,
-  );
-  const capabilities = (
-    <div className="grid min-w-0 gap-5">
-      {Boolean(module.capabilities?.length) && (
-        <section className="grid gap-2" aria-label="Module capabilities">
-          <h3 className="text-sm font-semibold">Capabilities</h3>
-          <ul className="divide-y divide-border">
-            {module.capabilities?.map(({ id, label, purpose, icon }) => (
-              <li key={id} className="flex items-start gap-2.5 py-2.5">
-                <IconTile className="mt-0.5 size-7 shrink-0">
-                  <FunctionIcon icon={icon} />
-                </IconTile>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">{label}</p>
-                  <p className="mt-0.5 break-words text-xs leading-relaxed text-muted-foreground">
-                    {purpose}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {module.resources.length > 0 && (
-        <section className="grid gap-2" aria-label="Owned resources">
-          <h3 className="text-sm font-semibold">Owned data</h3>
-          <ul className="divide-y divide-border text-xs">
-            {module.resources.map((resource) => (
-              <li
-                key={resource.name}
-                className="flex items-baseline justify-between gap-2 py-2"
-              >
-                <span className="min-w-0 break-words font-medium">
-                  {resourceLabel(module, resource)}
-                </span>
-                <span className="shrink-0 text-muted-foreground">
-                  {Object.keys(resource.fields).length} fields
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {module.slots.length > 0 && (
-        <section className="grid gap-2" aria-label="Extension slots">
-          <h3 className="text-sm font-semibold">Extension slots</h3>
-          <ul className="grid gap-1 text-xs text-muted-foreground">
-            {module.slots.map((slot) => (
-              <li key={slot.id}>
-                {slot.id} · {slot.capacity}{" "}
-                {slot.capacity === 1 ? "place" : "places"}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
-  );
-  return (
-    <Tabs
-      defaultValue={hasAccounts ? "accounts" : "capabilities"}
-      onValueChange={(tab) => {
-        if (tab === "context") setContextOpened(true);
-      }}
-      className="gap-4"
-    >
-      <TabsList
-        className="setup-inspector-tabs w-full"
-        aria-label="Module details"
-      >
-        {hasAccounts && <TabsTrigger value="accounts">Accounts</TabsTrigger>}
-        <TabsTrigger value="capabilities">Capabilities</TabsTrigger>
-        {hasAccounts && <TabsTrigger value="activity">Activity</TabsTrigger>}
-        <TabsTrigger
-          value="context"
-          className="data-[state=active]:text-violet"
-        >
-          Context
-        </TabsTrigger>
-      </TabsList>
-      {hasAccounts && (
-        <TabsContent
-          value="accounts"
-          forceMount
-          className="data-[state=inactive]:hidden"
-        >
-          <CoreAccountPanel module={module} service={coreAccounts} />
-        </TabsContent>
-      )}
-      {hasAccounts && (
-        <TabsContent value="activity">
-          <ConnectorActivityPanel provider={module.id} />
-        </TabsContent>
-      )}
-      <TabsContent value="capabilities">
-        {hasCapabilities ? (
-          capabilities
-        ) : (
-          <WorkspaceState
-            artwork={
-              <IconTile>
-                <Blocks />
-              </IconTile>
-            }
-            title="No capabilities exposed"
-          />
-        )}
-      </TabsContent>
-      <TabsContent
-        value="context"
-        forceMount
-        className="grid gap-5 data-[state=inactive]:hidden"
-      >
-        {!module.contract && !subscribers.length && !module.inputs.length && (
-          <WorkspaceState
-            className="rounded-lg border border-border bg-surface-raised px-3 py-6"
-            artwork={
-              <img
-                src={contextArtwork}
-                alt=""
-                width={720}
-                height={240}
-                className="h-auto w-full max-w-64"
-              />
-            }
-            title="No context configured"
-            description="This module has no context settings or connected inputs."
-          />
-        )}
-        {contextOpened && module.contract && (
-          <ContractEditor
-            key={JSON.stringify(module.contract)}
-            module={module}
-            service={coreAccounts}
-          />
-        )}
-        {subscribers.map((target) => (
-          <ModuleInputs
-            key={target.id}
-            module={target}
-            catalog={catalog}
-            service={coreAccounts}
-            publisher={module.id}
-          />
-        ))}
-        {module.inputs.length > 0 && (
-          <ModuleInputs
-            module={module}
-            catalog={catalog}
-            service={coreAccounts}
-          />
-        )}
-        {coreAccounts.message && !module.inputs.length && (
-          <p role="status" className="text-xs text-muted-foreground">
-            {coreAccounts.message}
-          </p>
-        )}
-      </TabsContent>
-    </Tabs>
-  );
-}
-
-function ContractEditor({
-  module,
-  service,
-}: {
-  module: ModuleDefinition;
-  service: ReturnType<typeof useCoreConnectorAccounts>;
-}) {
-  const original = JSON.stringify(module.contract, null, 2);
-  const [draft, setDraft] = useState(original);
-  const [error, setError] = useState("");
-  const errorId = useId();
-  return (
-    <form
-      className="grid gap-2 text-xs"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setError("");
-        try {
-          const contract = JSON.parse(draft);
-          if (
-            !contract ||
-            !Array.isArray(contract.orchestrator) ||
-            typeof contract.sync_to_database !== "boolean"
-          ) {
-            setError(
-              "Enter an orchestrator function list and a database sync setting.",
-            );
-            return;
-          }
-          void service.saveModuleContract(module.id, contract);
-        } catch {
-          setError("Enter valid JSON.");
-        }
-      }}
-    >
-      <h3 className="text-sm font-semibold">Module contract</h3>
-      <Suspense
-        fallback={
-          <StateRows
-            label="Loading JSON editor…"
-            count={3}
-            className="rounded-md border border-border"
-          />
-        }
-      >
-        <JsonEditor
-          label="Module contract JSON"
-          initialValue={original}
-          invalid={Boolean(error)}
-          describedBy={errorId}
-          onChange={(value) => {
-            setDraft(value);
-            setError("");
-          }}
-        />
-      </Suspense>
-      <p
-        id={errorId}
-        role={error ? "alert" : undefined}
-        className={error ? "text-destructive" : "sr-only"}
-      >
-        {error || "Edit the JSON contract and save to apply your changes."}
-      </p>
-      <Button
-        type="submit"
-        size="sm"
-        variant={draft === original ? "outline" : "default"}
-        className="justify-self-end"
-        disabled={draft === original || service.busy}
-      >
-        Save contract
-      </Button>
-    </form>
-  );
-}
-
-function ModuleInputs({
-  module,
-  catalog,
-  service,
-  publisher,
-}: {
-  publisher?: string;
-  module: ModuleDefinition;
-  catalog: readonly ModuleDefinition[];
-  service: ReturnType<typeof useCoreConnectorAccounts>;
-}) {
-  const [selection, setSelection] = useState("");
-  const sourceField = useId();
-  const links = service.moduleLinks;
-  const active =
-    links?.filter(
-      ({ target_module, source }) =>
-        target_module === module.id &&
-        (!publisher || source.module === publisher),
-    ) ?? [];
-  const choices = compatibleExports(
-    module,
-    publisher
-      ? catalog
-          .filter(({ id }) => id === publisher)
-          .map((source) => ({
-            ...source,
-            exports: source.exports.filter(({ id }) =>
-              source.capabilities?.some(
-                ({ event_export }) => event_export === id,
-              ),
-            ),
-          }))
-      : catalog,
-    service.data?.accounts ?? [],
-    active,
-  );
-  const selected = choices.get(selection);
-
-  return (
-    <section className="grid gap-2" aria-label="Declared inputs">
-      <h3 className="text-sm font-semibold">
-        {publisher ? `${module.label} subscription` : "Inputs"}
-      </h3>
-      <ul className="grid gap-2 text-xs text-muted-foreground">
-        {module.inputs.map((input) => (
-          <li key={input.id} className="grid gap-1">
-            <span>{input.purpose}</span>
-            <code className="break-all font-mono">{input.schema}</code>
-          </li>
-        ))}
-      </ul>
-      {links === null ? (
-        <WorkspaceState
-          error
-          title="Module links unavailable"
-          className="rounded-md border border-border py-5"
-          onRetry={() => void service.reload()}
-        />
-      ) : !links ? (
-        <StateRows label="Loading module links…" count={2} />
-      ) : !active.length && !choices.size ? (
-        <WorkspaceState
-          title="No compatible sources"
-          description="Linked modules with a compatible export appear here."
-          className="rounded-md border border-border py-5"
-        />
-      ) : null}
-      {active.length > 0 && (
-        <ul aria-label="Enabled sources" className="grid gap-2 text-xs">
-          {active.map((link) => {
-            const source = catalog.find(({ id }) => id === link.source.module);
-            const account = service.data?.accounts.find(
-              ({ instance_id }) => instance_id === link.source.instance_id,
-            );
-            return (
-              <li
-                key={link.id}
-                className="flex items-center justify-between gap-2 rounded-md border p-2"
-              >
-                <span className="min-w-0 break-words">
-                  {source?.label ?? link.source.module} ·{" "}
-                  {account?.display_name ||
-                    account?.account_id ||
-                    (source
-                      ? exportLabel(source, link.source.export)
-                      : link.source.export)}
-                  <span className="block text-muted-foreground">
-                    Subscribed · {link.input}
-                  </span>
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={service.busy}
-                  onClick={() => void service.disconnectModule(link.id)}
-                >
-                  Disconnect
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {links && module.available && choices.size > 0 && (
-        <form
-          className="grid gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (selected)
-              void service.connectModule(selected.request).then((ok) => {
-                if (ok) setSelection("");
-              });
-          }}
-        >
-          <div className="grid gap-1.5">
-            <label htmlFor={sourceField} className="text-xs font-medium">
-              Source export
-            </label>
-            <Select
-              value={selected ? selection : ""}
-              onValueChange={setSelection}
-              required
-            >
-              <SelectTrigger id={sourceField} className="w-full min-w-0">
-                <SelectValue placeholder="Choose a linked source" />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                {Array.from(choices, ([key, choice]) => (
-                  <SelectItem key={key} value={key}>
-                    {choice.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Button type="submit" size="sm" disabled={!selected || service.busy}>
-            Connect
-          </Button>
-        </form>
-      )}
-      {service.message && !publisher && (
-        <p role="status" className="text-xs">
-          {service.message}
-        </p>
-      )}
-    </section>
   );
 }
 

@@ -42,53 +42,7 @@ import {
 } from "@/components/ui/sheet";
 import { TranscribeRecording } from "./recording-controls";
 import { MeetingTranscript } from "./meeting-transcript";
-import type {
-  Meeting,
-  MeetingSummary as MeetingListItem,
-} from "@/features/meetings/types";
-
-function meetingProgress(
-  meeting: Meeting,
-  processing: MeetingListItem["processing"],
-  hasTranscript: boolean,
-) {
-  if (meeting.state === "recording") return null;
-  if (processing === "retrying_transcription")
-    return {
-      label:
-        "Audio saved on this Mac. Vox will retry transcription automatically.",
-      active: false,
-    };
-  if (processing === "transcribing")
-    return {
-      label: hasTranscript ? "Updating transcript…" : "Transcribing recording…",
-      active: true,
-    };
-  if (processing === "queued_transcription")
-    return { label: "Transcript queued", active: false };
-  if (
-    (!meeting.analysis || meeting.analysis.stale) &&
-    meeting.auto_summary === "retrying"
-  ) {
-    return { label: "Recap delayed. Vox will retry.", active: false };
-  }
-  if (
-    processing === "preparing_recap" ||
-    ((!meeting.analysis || meeting.analysis.stale) &&
-      hasTranscript &&
-      meeting.auto_summary === "pending")
-  ) {
-    return { label: "Preparing recap…", active: true };
-  }
-  if (processing === "saving")
-    return {
-      label: hasTranscript
-        ? "Transcript ready. Saving meeting…"
-        : "Saving meeting…",
-      active: true,
-    };
-  return null;
-}
+import { meetingProgress } from "@/features/meetings/progress";
 
 export function MeetingDetail({
   library,

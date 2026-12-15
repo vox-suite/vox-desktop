@@ -111,8 +111,6 @@ export function useMissionMap({
         bearing: -28,
         attributionControl: false,
         interactive: false,
-        // Own resize timing so CSS cannot stretch an old frame between the
-        // built-in observer's throttled updates during a live sidebar drag.
         trackResize: false,
         maxPitch: 70,
         minPitch: 45,
@@ -212,7 +210,6 @@ export function useMissionMap({
 
       const applyPosition = (lng: number, lat: number) => {
         userLngLat.current = [lng, lat];
-        // Marker element is the only "YOU" affordance (matches reference HUD).
         marker.setLngLat([lng, lat]);
         el.style.visibility = "visible";
         try {

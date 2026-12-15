@@ -35,7 +35,6 @@ export function SpanMonthView({
   const currentMonth = anchorDate.getMonth();
   const gridDays = useMemo(() => monthGridDays(anchorDate), [anchorDate]);
 
-  // Group spans by date string (YYYY-MM-DD)
   const spansByDay = useMemo(() => {
     const map = new Map<string, Span[]>();
     for (const span of spans) {
@@ -45,7 +44,6 @@ export function SpanMonthView({
       list.push(span);
       map.set(dayKey, list);
     }
-    // Sort each day's spans by start time
     for (const list of map.values()) {
       list.sort((a, b) => {
         const tA = new Date(a.start_at!).getTime();

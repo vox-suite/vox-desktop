@@ -1,18 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ArrowUpRight,
-  CalendarClock,
-  Check,
-  Circle,
-  CircleCheck,
-  List,
-  Archive,
-  Columns3,
-  Search,
-  Plus,
-  RefreshCw,
-  Sparkles,
-} from "lucide-react";
+import { List, Archive, Columns3, Search, Plus, RefreshCw } from "lucide-react";
 import { platform } from "@/platform";
 import {
   PageBody,
@@ -31,36 +18,11 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
+import { TaskCard } from "./task-card";
+import { groups, type Task } from "./task-model";
+
 const path = "/v1/connector-accounts/tasks";
-const groups = {
-  suggested: "Meeting follow-ups and Vox suggestions will appear here.",
-  confirmed: "Confirm a suggestion or add a task to get started.",
-  done: "Completed tasks will appear here.",
-  expired: "No expired suggestions.",
-  dismissed: "No dismissed suggestions.",
-};
-type Status = keyof typeof groups;
-type Task = {
-  id: string;
-  title: string;
-  state: Status;
-  due: string;
-  estimated: boolean;
-  origin:
-    | "chat"
-    | "voice"
-    | "day_event"
-    | "agent"
-    | "manual"
-    | "meeting"
-    | "meeting_unassigned";
-  meeting_id: string | null;
-};
-const states = Object.keys(groups) as Status[];
-const dateFormat = new Intl.DateTimeFormat(undefined, {
-  dateStyle: "medium",
-  timeStyle: "short",
-});
+const states = Object.keys(groups) as Task["state"][];
 
 export function TasksPage({
   onOpenMeeting,
@@ -129,6 +91,7 @@ export function TasksPage({
       setBusy(false);
     }
   }
+  const search = query.trim().toLowerCase();
   return (
     <PageContainer aria-label="Tasks" className="@container/tasks">
       <PageHeader>
@@ -273,21 +236,20 @@ export function TasksPage({
               .map((state) => {
                 const rows = items?.filter(
                   (t) =>
-                    t.state === state &&
-                    t.title.toLowerCase().includes(query.trim().toLowerCase()),
+                    t.state === state && t.title.toLowerCase().includes(search),
                 );
-                const Icon = icons[state];
+                const { icon: Icon, tone, label, empty } = groups[state];
                 return (
                   <section
                     key={state}
-                    aria-label={labels[state]}
+                    aria-label={label}
                     className={
                       board ? "min-w-0 border-t border-border pt-1" : "min-w-0"
                     }
                   >
                     <header className="flex items-center gap-2 px-1 py-2">
-                      <Icon aria-hidden className={"size-4 " + tones[state]} />
-                      <h2 className="vox-section-title">{labels[state]}</h2>
+                      <Icon aria-hidden className={"size-4 " + tone} />
+                      <h2 className="vox-section-title">{label}</h2>
                       {rows && (
                         <span className="rounded-md bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
                           {rows.length}
@@ -303,7 +265,7 @@ export function TasksPage({
                     )}
                     {rows?.length === 0 && (
                       <p className="mt-1 rounded-xl bg-surface px-4 py-7 text-center text-sm leading-5 text-muted-foreground">
-                        {query.trim() ? "No matching tasks" : groups[state]}
+                        {search ? "No matching tasks" : empty}
                       </p>
                     )}
                     <ul
@@ -332,150 +294,5 @@ export function TasksPage({
         </PageBody>
       </Tabs>
     </PageContainer>
-  );
-}
-
-const labels = {
-  suggested: "Suggested",
-  confirmed: "Confirmed",
-  done: "Done",
-  expired: "Expired",
-  dismissed: "Dismissed",
-};
-const icons = {
-  suggested: Sparkles,
-  confirmed: Circle,
-  done: CircleCheck,
-  expired: CalendarClock,
-  dismissed: Archive,
-};
-const tones = {
-  suggested: "text-info",
-  confirmed: "text-foreground",
-  done: "text-success",
-  expired: "text-muted-foreground",
-  dismissed: "text-muted-foreground",
-};
-
-function TaskCard({
-  asOf,
-  task,
-  board,
-  busy,
-  openMeeting,
-  move,
-}: {
-  asOf: number;
-  task: Task;
-  board: boolean;
-  busy: boolean;
-  openMeeting: (id: string) => void;
-  move: (state: Status) => void;
-}) {
-  const { state, meeting_id: meeting } = task;
-  const due = new Date(task.due);
-  const overdue = state === "confirmed" && due.getTime() <= asOf;
-  const unclear =
-    task.origin === "meeting_unassigned" &&
-    state !== "confirmed" &&
-    state !== "done";
-  const action =
-    state === "suggested"
-      ? "Confirm"
-      : state === "confirmed"
-        ? "Mark done"
-        : state === "done"
-          ? "Reopen"
-          : null;
-  return (
-    <li
-      className={
-        board
-          ? "min-w-0 rounded-xl border border-border bg-surface p-4"
-          : "flex flex-wrap items-center justify-between gap-2 py-3 px-1"
-      }
-    >
-      <div className={board ? "" : "min-w-48 flex-1"}>
-        <div className="flex min-h-5 flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {meeting ? (
-            <Button
-              variant="link"
-              size="xs"
-              aria-label="Open meeting"
-              className="h-auto gap-1 p-0 text-xs text-muted-foreground hover:text-foreground"
-              onClick={() => openMeeting(meeting)}
-            >
-              Meeting
-              <ArrowUpRight className="size-3" />
-            </Button>
-          ) : task.origin === "voice" ? (
-            "Voice chat"
-          ) : task.origin === "chat" ? (
-            "Vox chat"
-          ) : task.origin === "day_event" ? (
-            "Day review"
-          ) : task.origin === "agent" ? (
-            "From Vox"
-          ) : (
-            "Personal"
-          )}
-          {unclear && (
-            <span className="rounded-md bg-warning/10 px-1.5 py-0.5 font-medium text-warning">
-              Review ownership
-            </span>
-          )}
-        </div>
-        <h3
-          className={
-            "my-2 font-sans text-sm font-semibold leading-5 [overflow-wrap:anywhere] " +
-            (state === "done" ? "text-muted-foreground line-through" : "")
-          }
-        >
-          {task.title}
-        </h3>
-        <time
-          dateTime={task.due}
-          title={dateFormat.format(due)}
-          className={
-            "flex flex-wrap items-center gap-1.5 text-xs " +
-            (overdue ? "text-destructive" : "text-muted-foreground")
-          }
-        >
-          <CalendarClock aria-hidden className="size-3.5" />
-          {overdue ? "Overdue · " : state === "suggested" ? "Expires " : "Due "}
-          {dateFormat.format(due)}
-          {task.estimated && <span>· Estimated</span>}
-        </time>
-      </div>
-      {action && (
-        <div
-          className={
-            "flex flex-wrap items-center justify-end gap-1 " +
-            (board ? "mt-4" : "")
-          }
-        >
-          {state === "suggested" && (
-            <Button
-              disabled={busy}
-              size="sm"
-              variant="ghost"
-              className="mr-auto text-muted-foreground"
-              onClick={() => move("dismissed")}
-            >
-              Dismiss
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant={state === "suggested" ? "default" : "outline"}
-            disabled={busy}
-            onClick={() => move(state === "confirmed" ? "done" : "confirmed")}
-          >
-            {state !== "done" && <Check />}
-            {action}
-          </Button>
-        </div>
-      )}
-    </li>
   );
 }
