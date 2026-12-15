@@ -131,14 +131,25 @@ export type ReactionType =
   | "disagreed"
   | "raised_concern"
   | "asked_for_clarification"
+  | "defended_own_position"
   | "defended"
   | "built_on"
   | "acknowledged"
   | "deferred"
   | "redirected";
-export type MeetingDebrief = {
-  schema_version: 2;
-  brief_summary: CitedText | null;
+export type SummarySentence = CitedText & {
+  kind: "context" | "decision" | "question" | "blocker";
+  paragraph: boolean;
+};
+export type DetailedRecap = {
+  schema_version: 3;
+  summary: SummarySentence[];
+  performance: (CitedText & { kind: "strength" | "missed_opportunity" })[];
+  personal_turn_ids: string[];
+};
+export type MeetingDebrief = (
+  { schema_version: 2; brief_summary: CitedText | null } | DetailedRecap
+) & {
   reaction_coverage: "supported" | "partial" | "insufficient_evidence";
   participant_reactions: {
     your_contribution: string;

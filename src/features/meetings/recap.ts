@@ -17,8 +17,14 @@ export function meetingCommitments(meeting: Meeting, timezone: string) {
     ? null
     : meeting.analysis?.response.analysis;
   if (!content) return [];
+  const debrief = meeting.analysis?.debrief;
   const commitments = content.actions
-    .filter((action) => action.owner === "me")
+    .filter(
+      (action) =>
+        action.owner === "me" ||
+        (debrief?.schema_version === 3 &&
+          debrief.personal_turn_ids.includes(action.evidence_ids[0])),
+    )
     .map((action) => ({
       text: [
         action.title,

@@ -118,11 +118,11 @@ impl Store {
         meetings::validate_analysis(input, &mut response.analysis).map_err(anyhow::Error::msg)?;
         ensure!(
             ((response.prompt_revision == 1 && debrief.is_none())
-                || (response.prompt_revision == 2
+                || (matches!(response.prompt_revision, 2 | 3)
                     && debrief
                         .as_ref()
                         .and_then(|contents| contents["schema_version"].as_u64())
-                        == Some(2)))
+                        == Some(u64::from(response.prompt_revision))))
                 && !response.model.is_empty()
                 && response.model.len() <= 256,
             "unsupported analysis response"
@@ -131,7 +131,22 @@ impl Store {
             .analysis
             .actions
             .iter()
-            .map(|action| meetings::action_key(input, action))
+            .map(|action| {
+                if response.prompt_revision == 3 {
+                    use sha2::{Digest, Sha256};
+                    let turn = action
+                        .evidence_ids
+                        .first()
+                        .context("Missing action evidence")
+                        .map_err(|e| e.to_string())?;
+                    Ok(format!(
+                        "{:x}",
+                        Sha256::digest(format!("{}:{turn}", input.meeting_id))
+                    ))
+                } else {
+                    meetings::action_key(input, action)
+                }
+            })
             .collect::<std::result::Result<Vec<_>, _>>()
             .map_err(anyhow::Error::msg)?;
         self.update(id, |job| {

@@ -20,10 +20,11 @@ async fn request_summary(
         "/v1/connector-accounts/meetings/analyze",
         &[
             ("include_title".into(), "true".into()),
+            ("detailed".into(), "true".into()),
             ("include_debrief".into(), "true".into()),
         ],
         Some(serde_json::to_value(&input).map_err(|e| e.to_string())?),
-        std::time::Duration::from_secs(75),
+        std::time::Duration::from_secs(135),
     )
     .await?;
     let suggested_title = value

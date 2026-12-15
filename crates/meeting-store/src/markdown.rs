@@ -24,7 +24,7 @@ fn render_markdown(meeting: &Meeting, include_notes: bool, name: Option<&str>) -
     }
     output.push_str("\n## Summary\n\n");
     match meeting.analysis.as_ref().filter(|analysis| !analysis.stale) {
-        Some(analysis) => output.push_str(&summary_markdown(&analysis.response.analysis)),
+        Some(analysis) => output.push_str(&recap_text(analysis)),
         None => output.push_str("No current summary.\n"),
     }
     output.push_str("\n## Transcript\n\nTimestamps are relative to each audio source.\n");
@@ -128,13 +128,75 @@ pub(crate) fn summary_markdown(analysis: &vox_shared::meetings::MeetingAnalysis)
     output
 }
 
+fn recap_text(analysis: &AttachedAnalysis) -> String {
+    let Some(d) = analysis
+        .debrief
+        .as_ref()
+        .filter(|v| v["schema_version"] == 3)
+    else {
+        return summary_markdown(&analysis.response.analysis);
+    };
+    let mut out = String::new();
+    for line in d["summary"].as_array().into_iter().flatten() {
+        if !out.is_empty() {
+            out.push_str(if line["paragraph"] == true {
+                "\n\n"
+            } else {
+                " "
+            })
+        }
+        let kind = line["kind"].as_str().unwrap_or("context");
+        if kind != "context" {
+            out.push_str(&format!("[{kind}] "));
+        }
+        out.push_str(line["text"].as_str().unwrap_or_default());
+    }
+    for (field, title, keys) in [
+        ("performance", "How did I perform?", &["text"][..]),
+        (
+            "participant_reactions",
+            "How people responded",
+            &["your_contribution", "participant_response"][..],
+        ),
+        (
+            "improvement_tips",
+            "Tips for next time",
+            &["suggestion", "why_it_may_help", "example_wording"][..],
+        ),
+    ] {
+        if let Some(entries) = d[field].as_array().filter(|v| !v.is_empty()) {
+            out.push_str(&format!("\n\n### {title}\n"));
+            for item in entries {
+                let text = keys
+                    .iter()
+                    .filter_map(|k| item[*k].as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                out.push_str(&format!("\n- {text}"));
+            }
+        }
+    }
+    if !analysis.response.analysis.actions.is_empty() {
+        out.push_str("\n\n### Your follow-ups\n");
+        for task in &analysis.response.analysis.actions {
+            out.push_str(&format!(
+                "\n- {} {}",
+                task.title,
+                task.due_at.as_deref().unwrap_or_default()
+            ));
+        }
+    }
+    out.push('\n');
+    out
+}
+
 pub fn agent_summary(meeting: &Meeting) -> Result<String> {
     let analysis = meeting
         .analysis
         .as_ref()
         .filter(|analysis| !analysis.stale)
         .context("Generate a current summary first")?;
-    let text = summary_markdown(&analysis.response.analysis);
+    let text = recap_text(analysis);
     ensure!(!text.trim().is_empty(), "The meeting summary is empty");
     ensure!(
         text.len() <= 96_000,
@@ -154,7 +216,7 @@ pub fn agent_transcript(meeting: &Meeting) -> Result<String> {
                 segment.start_ms,
                 segment.text,
             );
-            if text.len() + line.len() + OMITTED.len() > 96_000 {
+            if text.len() + line.len() + OMITTED.len() > 800_000 {
                 text.push_str(OMITTED);
                 return Ok(text);
             }

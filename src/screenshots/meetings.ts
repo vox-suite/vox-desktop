@@ -109,7 +109,7 @@ export const meetingFixture = {
     const analysis = records.get(id)?.analysis;
     if (analysis && debrief) {
       analysis.debrief = debrief;
-      analysis.response.prompt_revision = 2;
+      analysis.response.prompt_revision = debrief.schema_version;
     }
     for (const listener of summaryListeners) listener(id);
   },

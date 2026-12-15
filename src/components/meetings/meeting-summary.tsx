@@ -1,9 +1,17 @@
-import { ArrowUpRight, FileText } from "lucide-react";
+import {
+  ArrowUpRight,
+  FileText,
+  CircleCheck,
+  CircleHelp,
+  CircleAlert,
+} from "lucide-react";
 import { IconTile } from "@/components/ui/icon-tile";
 import { WorkspaceState } from "@/components/ui/workspace-state";
 import type {
   Meeting,
   MeetingDebrief,
+  DetailedRecap,
+  SummarySentence,
   ReactionType,
 } from "@/features/meetings/types";
 import { formatTranscriptTime } from "@/features/meetings/transcript-time";
@@ -16,6 +24,7 @@ const reactionLabels: Record<ReactionType, string> = {
   disagreed: "Disagreed",
   raised_concern: "Raised a concern",
   asked_for_clarification: "Asked for clarification",
+  defended_own_position: "Defended their position",
   defended: "Defended your point",
   built_on: "Built on your point",
   acknowledged: "Acknowledged",
@@ -72,8 +81,7 @@ export function MeetingSummary({ meeting }: { meeting: Meeting }) {
     );
   }
   const content = analysis.response.analysis;
-  const debrief =
-    analysis.debrief?.schema_version === 2 ? analysis.debrief : null;
+  const debrief = analysis.debrief ?? null;
   const legacySection = (prefix: string) =>
     content.overview
       .filter((item) => item.text.startsWith(prefix))
@@ -84,33 +92,36 @@ export function MeetingSummary({ meeting }: { meeting: Meeting }) {
         item.text,
       ),
   );
-  const blocks = [
-    ...(debrief
+  const blocks =
+    debrief?.schema_version === 3
       ? []
       : [
-          { key: "takeaway", title: "What changed", items: takeaways },
+          ...(debrief
+            ? []
+            : [
+                { key: "takeaway", title: "What changed", items: takeaways },
+                {
+                  key: "reactions",
+                  title: "How people responded",
+                  items: legacySection("[How people responded] "),
+                },
+                {
+                  key: "tips",
+                  title: "Tips for next time",
+                  items: legacySection("[Try next time] "),
+                },
+              ]),
           {
-            key: "reactions",
-            title: "How people responded",
-            items: legacySection("[How people responded] "),
+            key: "decisions",
+            title: "Decisions",
+            items: content.decisions,
           },
           {
-            key: "tips",
-            title: "Tips for next time",
-            items: legacySection("[Try next time] "),
+            key: "questions",
+            title: "Open questions",
+            items: content.open_questions,
           },
-        ]),
-    {
-      key: "decisions",
-      title: "Decisions",
-      items: content.decisions,
-    },
-    {
-      key: "questions",
-      title: "Open questions",
-      items: content.open_questions,
-    },
-  ].filter(({ items }) => items.length > 0);
+        ].filter(({ items }) => items.length > 0);
   return (
     <div className="meeting-recap">
       {debrief && <StructuredDebrief debrief={debrief} />}
@@ -144,22 +155,110 @@ export function MeetingSummary({ meeting }: { meeting: Meeting }) {
   );
 }
 
-function StructuredDebrief({ debrief }: { debrief: MeetingDebrief }) {
-  const summary = debrief.brief_summary;
+const annotations = {
+  decision: { label: "Decision", color: "text-success", Icon: CircleCheck },
+  question: { label: "Open question", color: "text-info", Icon: CircleHelp },
+  blocker: { label: "Blocker", color: "text-warning", Icon: CircleAlert },
+};
+
+function Narrative({ recap }: { recap: DetailedRecap }) {
+  const paragraphs: SummarySentence[][] = [];
+  for (const sentence of recap.summary) {
+    if (sentence.paragraph || !paragraphs.length) paragraphs.push([]);
+    paragraphs[paragraphs.length - 1].push(sentence);
+  }
   return (
     <>
-      <section className="meeting-recap-section" data-section="takeaway">
-        <h3 className="meeting-recap-heading">Brief summary</h3>
-        {summary ? (
-          <p className="meeting-recap-items meeting-recap-text select-text wrap-anywhere">
-            {summary.text}
-          </p>
-        ) : (
+      <section className="meeting-recap-section" data-section="narrative">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="meeting-recap-heading">Summary</h3>
+          <div className="flex flex-wrap gap-3 text-xs">
+            {Object.entries(annotations)
+              .filter(([kind]) => recap.summary.some((s) => s.kind === kind))
+              .map(([key, a]) => (
+                <span key={key} className={a.color}>
+                  <a.Icon
+                    className="inline-block size-3 align-[-0.1em]"
+                    aria-hidden
+                  />{" "}
+                  {a.label}
+                </span>
+              ))}
+          </div>
+        </div>
+        <div className="space-y-3 select-text">
+          {paragraphs.map((paragraph, i) => (
+            <p key={i} className="meeting-recap-text wrap-anywhere">
+              {paragraph.map((item, j) => {
+                const a =
+                  item.kind === "context" ? null : annotations[item.kind];
+                return (
+                  <span key={j} data-kind={item.kind} className={a?.color}>
+                    {j > 0 ? " " : null}
+                    {a && (
+                      <>
+                        <span className="sr-only">{a.label}. </span>
+                        <a.Icon
+                          className="mr-1 inline-block size-3.5 align-[-0.12em]"
+                          aria-hidden
+                        />
+                      </>
+                    )}
+                    {item.text}
+                  </span>
+                );
+              })}
+            </p>
+          ))}
+        </div>
+      </section>
+      <section className="meeting-recap-section" data-section="performance">
+        <h3 className="meeting-recap-heading">How did I perform?</h3>
+        {!recap.performance.length && (
           <p className="meeting-recap-note">
-            The transcript has too little detail for a summary.
+            There wasn’t enough clearly attributed speech to assess your
+            contribution.
           </p>
         )}
+        <ul className="meeting-recap-items">
+          {recap.performance.map((item, i) => (
+            <li key={i} className="meeting-debrief-item">
+              <h4>
+                {item.kind === "strength"
+                  ? "What worked"
+                  : "Missed opportunity"}
+              </h4>
+              <p className="meeting-recap-text select-text wrap-anywhere">
+                {item.text}
+              </p>
+            </li>
+          ))}
+        </ul>
       </section>
+    </>
+  );
+}
+
+function StructuredDebrief({ debrief }: { debrief: MeetingDebrief }) {
+  const summary = debrief.schema_version === 2 ? debrief.brief_summary : null;
+  return (
+    <>
+      {debrief.schema_version === 3 ? (
+        <Narrative recap={debrief} />
+      ) : (
+        <section className="meeting-recap-section" data-section="takeaway">
+          <h3 className="meeting-recap-heading">Brief summary</h3>
+          {summary ? (
+            <p className="meeting-recap-items meeting-recap-text select-text wrap-anywhere">
+              {summary.text}
+            </p>
+          ) : (
+            <p className="meeting-recap-note">
+              The transcript has too little detail for a summary.
+            </p>
+          )}
+        </section>
+      )}
       <section className="meeting-recap-section" data-section="reactions">
         <h3 className="meeting-recap-heading">How people responded</h3>
         {debrief.reaction_coverage !== "supported" && (

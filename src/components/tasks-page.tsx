@@ -46,7 +46,14 @@ type Task = {
   state: Status;
   due: string;
   estimated: boolean;
-  origin: "agent" | "manual" | "meeting" | "meeting_unassigned";
+  origin:
+    | "chat"
+    | "voice"
+    | "day_event"
+    | "agent"
+    | "manual"
+    | "meeting"
+    | "meeting_unassigned";
   meeting_id: string | null;
 };
 const states = Object.keys(groups) as Status[];
@@ -403,6 +410,12 @@ function TaskCard({
               Meeting
               <ArrowUpRight className="size-3" />
             </Button>
+          ) : task.origin === "voice" ? (
+            "Voice chat"
+          ) : task.origin === "chat" ? (
+            "Vox chat"
+          ) : task.origin === "day_event" ? (
+            "Day review"
           ) : task.origin === "agent" ? (
             "From Vox"
           ) : (
@@ -410,7 +423,7 @@ function TaskCard({
           )}
           {unclear && (
             <span className="rounded-md bg-muted px-1.5 py-0.5 font-medium text-foreground">
-              Owner unclear
+              Review ownership
             </span>
           )}
         </div>

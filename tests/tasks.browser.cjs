@@ -19,7 +19,7 @@ const {
         .getByRole("tab", { name: new RegExp(name, "i") })
         .click({ timeout: 4000 });
     await expect(page.getByText(/Estimated/)).toBeVisible();
-    await expect(page.getByText("Owner unclear")).toBeVisible();
+    await expect(page.getByText("Review ownership")).toBeVisible();
     const search = page.getByRole("searchbox");
     await search.fill("nothing");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);

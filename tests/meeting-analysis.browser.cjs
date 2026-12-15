@@ -100,6 +100,17 @@ const assert = require("node:assert/strict");
     await expect(
       page.getByRole("button", { name: /generate|add to my tasks|dismiss/i }),
     ).toHaveCount(0);
+    await page.evaluate((id)=>window.meetingFixture.finishSummary(id,{
+      schema_version:3,
+      summary:["context","decision","question","blocker"].map((kind,i)=>({kind,text:["We reviewed the recording flow.","The team agreed to test three audio setups.","Who will run the tests?","We need a second device before testing can start."][i],paragraph:i===2,evidence_ids:["a"]})),
+      performance:[{kind:"strength",text:"You offered a concrete next step.",evidence_ids:["a"]}],
+      participant_reactions:[],reaction_coverage:"insufficient_evidence",improvement_tips:[],personal_turn_ids:[]
+    }),id);
+    await expect(page.getByRole("heading",{name:"How did I perform?"})).toBeVisible();
+    await expect(page.locator('[data-section="narrative"] p')).toHaveCount(2);
+    await expect(page.locator('[data-section="questions"], [data-section="decisions"]')).toHaveCount(0);
+    const colors=await page.locator('[data-kind]').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).color));
+    assert.equal(new Set(colors).size,4);
     await page.screenshot({ path: "/tmp/vox-meeting-debrief-desktop.png" });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("button", { name: "Export" })).toBeVisible();
