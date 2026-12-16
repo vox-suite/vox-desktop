@@ -1,11 +1,22 @@
 import { useEffect, useState } from "react";
-import { AudioLines, LogOut, Phone } from "lucide-react";
+import {
+  AudioLines,
+  LogOut,
+  Phone,
+  Video,
+  MessagesSquare,
+  Globe,
+  Check,
+  SkipForward,
+  RotateCcw,
+} from "lucide-react";
 import { Switch } from "radix-ui";
 import { platform } from "@/platform";
 import type { AutoRecordingSource } from "@/features/meetings/types";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { ThemePicker } from "./shell/theme-picker";
+import { Skeleton } from "@/components/ui/skeleton";
 import { IconTile } from "@/components/ui/icon-tile";
 import {
   PageBody,
@@ -15,6 +26,7 @@ import {
 import { PhoneIdentityLink } from "@/components/setup/phone-identity-link";
 import { AccentPicker } from "./shell/accent-picker";
 import { RecordingControls } from "@/components/meetings/recording-controls";
+import "./settings.css";
 
 export function UserSettingsPage({
   accountId,
@@ -35,96 +47,85 @@ export function UserSettingsPage({
 }) {
   const name = userName || accountLabel;
 
+  const initials = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join("")
+    .toUpperCase();
   return (
     <PageContainer aria-label="Settings">
       <PageHeader>
         <h1 className="vox-page-title">Settings</h1>
       </PageHeader>
-      <PageBody className="@container/settings">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 py-6 @sm/settings:px-6 @sm/settings:py-8">
-          <section aria-labelledby="settings-account" className="grid gap-3">
-            <h2 id="settings-account" className="vox-section-title">
-              Account
-            </h2>
-            <Card className="bg-surface px-4 @sm/settings:px-5">
-              <div className="flex flex-wrap items-center gap-4">
-                <Avatar className="size-11 shrink-0">
-                  {avatarUrl && (
-                    <AvatarImage
-                      src={avatarUrl}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                    />
-                  )}
-                  <AvatarFallback>
-                    {name.charAt(0).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 flex-1">
-                  <p className="wrap-anywhere font-medium">{name}</p>
-                  {name !== accountLabel && (
-                    <p className="mt-0.5 wrap-anywhere text-xs text-muted-foreground">
-                      {accountLabel}
-                    </p>
-                  )}
-                </div>
-                <Button variant="outline" size="sm" onClick={onSignOut}>
-                  <LogOut aria-hidden />
-                  Sign out
-                </Button>
-              </div>
-            </Card>
-          </section>
-          <section aria-labelledby="settings-appearance" className="grid gap-3">
+      <PageBody className="settings-body no-drag">
+        <div className="settings-content">
+          <section aria-labelledby="settings-appearance">
             <h2 id="settings-appearance" className="vox-section-title">
               Appearance
             </h2>
-            <Card className="bg-surface px-4 @sm/settings:px-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="font-medium">Accent color</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Applies to the Vox orb, controls and workspace.
-                  </p>
-                </div>
-                <AccentPicker />
+            <ThemePicker />
+            <div className="settings-row settings-accent">
+              <div>
+                <h3>Accent color</h3>
+                <p>Changes the Vox orb, controls and highlights.</p>
               </div>
-            </Card>
+              <AccentPicker />
+            </div>
           </section>
-          {(usesSupabase || showMeetingRecording) && (
-            <section
-              aria-labelledby="settings-preferences"
-              className="grid gap-3"
-            >
-              <h2 id="settings-preferences" className="vox-section-title">
-                Preferences
+          {showMeetingRecording && (
+            <section aria-labelledby="settings-recording">
+              <h2 id="settings-recording" className="vox-section-title">
+                Meeting recording
               </h2>
-              <Card className="divide-y divide-border bg-surface [--card-spacing:--spacing(0)]">
-                {usesSupabase && (
-                  <section
-                    aria-labelledby="settings-phone"
-                    className="flex items-start gap-3 p-4 @sm/settings:px-5"
-                  >
-                    <IconTile>
-                      <Phone aria-hidden />
-                    </IconTile>
-                    <div className="min-w-0 flex-1">
-                      <h3 id="settings-phone" className="mb-1 font-medium">
-                        Phone number
-                      </h3>
-                      <PhoneIdentityLink inline />
-                    </div>
-                  </section>
-                )}
-                {showMeetingRecording && <AutoMeetingRecordingSetting />}
-                {showMeetingRecording && (
-                  <div className="p-4 @sm/settings:px-5">
-                    <RecordingControls accountId={accountId} compact />
-                  </div>
-                )}
-              </Card>
+              <AutoMeetingRecordingSetting />
+              <RecordingControls accountId={accountId} compact />
             </section>
           )}
+          <section aria-labelledby="settings-account">
+            <h2 id="settings-account" className="vox-section-title">
+              Account
+            </h2>
+            <div className="settings-row settings-profile">
+              <Avatar className="size-10 shrink-0">
+                {avatarUrl && (
+                  <AvatarImage
+                    src={avatarUrl}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                  />
+                )}
+                <AvatarFallback className="bg-selected text-action">
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 flex-1">
+                <h3 className="wrap-anywhere">{name}</h3>
+                {name !== accountLabel && (
+                  <p className="wrap-anywhere">{accountLabel}</p>
+                )}
+              </div>
+              <Button variant="outline" size="sm" onClick={onSignOut}>
+                <LogOut aria-hidden />
+                Sign out
+              </Button>
+            </div>
+            {usesSupabase && (
+              <section
+                aria-labelledby="settings-phone"
+                className="settings-row settings-phone"
+              >
+                <IconTile className="size-10 rounded-full">
+                  <Phone aria-hidden />
+                </IconTile>
+                <div className="min-w-0 flex-1">
+                  <h3 id="settings-phone">Phone number</h3>
+                  <PhoneIdentityLink inline />
+                </div>
+              </section>
+            )}
+          </section>
         </div>
       </PageBody>
     </PageContainer>
@@ -141,6 +142,7 @@ function AutoMeetingRecordingSetting() {
   }>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [attempt, retry] = useState(0);
   useEffect(() => {
     if (!recording) return;
     let mounted = true;
@@ -167,7 +169,7 @@ function AutoMeetingRecordingSetting() {
       mounted = false;
       unsubscribe?.();
     };
-  }, [recording]);
+  }, [recording, attempt]);
 
   if (!recording || (preference && !preference.supported)) return null;
 
@@ -212,59 +214,60 @@ function AutoMeetingRecordingSetting() {
   }
 
   return (
-    <section
-      aria-labelledby="auto-record-meetings"
-      className="p-4 @sm/settings:px-5"
-    >
-      <div className="flex items-start gap-3">
-        <IconTile>
-          <AudioLines aria-hidden />
-        </IconTile>
-        <div className="min-w-0 flex-1">
-          <h3 id="auto-record-meetings" className="font-medium">
-            Automatically record meetings
-          </h3>
-          <p
-            id="auto-record-description"
-            className="mt-1 text-sm leading-relaxed text-muted-foreground"
-          >
-            On by default. Vox detects calls from audio activity in the apps
-            below while Vox is open. During a call, Vox sends 30-second clips of
-            microphone and computer audio to Gemini. Hindi appears in Roman
-            Hinglish. After the call, Vox highlights decisions, open questions
-            and blockers in your recap and suggests tasks for your commitments.
-          </p>
-        </div>
-        <Switch.Root
-          className="mt-1 inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-muted-foreground/40 p-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50 data-[state=checked]:bg-primary"
-          aria-labelledby="auto-record-meetings"
-          aria-describedby="auto-record-description"
-          checked={preference?.enabled ?? false}
-          disabled={saving || !preference}
-          onCheckedChange={(enabled) => {
-            if (preference) void savePreference(enabled, preference.sources);
-          }}
-        >
-          <Switch.Thumb className="size-4 rounded-full bg-background transition-transform data-[state=checked]:translate-x-4 data-[state=checked]:bg-primary-foreground" />
-        </Switch.Root>
+    <section aria-labelledby="auto-record-meetings" className="settings-auto">
+      <div className="settings-row">
+        <h3 id="auto-record-meetings">Automatically record meetings</h3>
+        {preference ? (
+          <div className="flex items-center gap-2">
+            <span className="text-muted-foreground text-xs" role="status">
+              {saving ? "Saving…" : preference.enabled ? "On" : "Off"}
+            </span>
+            <Switch.Root
+              className="settings-switch"
+              aria-labelledby="auto-record-meetings"
+              aria-describedby="auto-record-description"
+              checked={preference.enabled}
+              disabled={saving}
+              onCheckedChange={(enabled) =>
+                void savePreference(enabled, preference.sources)
+              }
+            >
+              <Switch.Thumb />
+            </Switch.Root>
+          </div>
+        ) : (
+          !error && (
+            <Skeleton className="h-5 w-9 rounded-full motion-reduce:animate-none" />
+          )
+        )}
       </div>
+      <p id="auto-record-description">
+        When enabled, Vox detects calls in the selected apps while it’s open and
+        sends 30-second clips of microphone and computer audio to Gemini for
+        transcription.
+      </p>
       {preference && (
-        <fieldset className="ml-11 mt-3 space-y-2" disabled={saving}>
-          <legend className="text-xs font-medium">Apps to detect</legend>
+        <fieldset className="settings-sources" disabled={saving}>
+          <legend className="sr-only">Apps to detect</legend>
           {(
             [
-              ["zoom", "Zoom"],
-              ["slack", "Slack huddles"],
-              ["browser", "Supported browsers"],
+              ["zoom", "Zoom", Video],
+              ["slack", "Slack huddles", MessagesSquare],
+              ["browser", "Supported browsers", Globe],
             ] as const
-          ).map(([source, label]) => {
+          ).map(([source, label, Icon]) => {
             const checked = preference.sources.includes(source);
+            const last = checked && preference.sources.length === 1;
             return (
-              <label key={source} className="flex items-center gap-2 text-sm">
+              <label
+                key={source}
+                title={last ? "Keep at least one app selected" : undefined}
+              >
                 <input
                   type="checkbox"
+                  className="sr-only"
                   checked={checked}
-                  disabled={checked && preference.sources.length === 1}
+                  disabled={last}
                   onChange={() => {
                     const next = checked
                       ? preference.sources.filter((value) => value !== source)
@@ -272,33 +275,68 @@ function AutoMeetingRecordingSetting() {
                     void savePreference(preference.enabled, next);
                   }}
                 />
-                {label}
+                <span>
+                  <Icon aria-hidden />
+                  {label}
+                  <span aria-hidden>
+                    {checked && <Check strokeWidth={3} />}
+                  </span>
+                </span>
               </label>
             );
           })}
         </fieldset>
       )}
-      {preference?.enabled && recording.skipNext && (
-        <div className="mt-3 space-y-2 pl-11">
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={saving}
-            onClick={() => void toggleSkip()}
-          >
-            {preference.skip_next ? "Cancel skip" : "Skip next detected call"}
-          </Button>
-          {preference.skip_next && (
-            <p className="text-xs text-muted-foreground" role="status">
-              Vox will skip the next detected call while this app is open.
-            </p>
+      {preference?.sources.length === 1 && (
+        <p>Select another app before removing the last one.</p>
+      )}
+      <div className="settings-options">
+        <details className="settings-disclosure">
+          <summary>
+            <AudioLines aria-hidden />
+            Transcripts and recaps
+          </summary>
+          <p>
+            Vox writes Hindi in Roman Hinglish. After a call, the recap
+            highlights decisions, open questions and blockers. Vox suggests
+            tasks for your commitments.
+          </p>
+        </details>
+        {preference?.enabled && recording.skipNext && (
+          <div className="settings-skip">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={saving}
+              onClick={() => void toggleSkip()}
+            >
+              {preference.skip_next ? <RotateCcw /> : <SkipForward />}
+              {preference.skip_next ? "Cancel skip" : "Skip next detected call"}
+            </Button>
+            {preference.skip_next && (
+              <p role="status">
+                Vox will skip the next detected call while this app is open.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+      {error && (
+        <div role="alert" className="text-sm text-destructive">
+          {error}{" "}
+          {!preference && (
+            <Button
+              size="sm"
+              variant="link"
+              onClick={() => {
+                setError("");
+                retry((count) => count + 1);
+              }}
+            >
+              Retry
+            </Button>
           )}
         </div>
-      )}
-      {error && (
-        <p role="alert" className="mt-2 pl-11 text-sm text-destructive">
-          {error}
-        </p>
       )}
     </section>
   );

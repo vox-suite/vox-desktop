@@ -17,7 +17,6 @@ import {
   PhoneOff,
 } from "lucide-react";
 import { desktopActions } from "@/features/desktop-control/action-state";
-import { VoiceOrb } from "./voice-orb";
 import { VoxStatusLogo } from "@/components/vox-status-logo";
 import { ConversationTape } from "@/components/conversation-tape";
 import {
@@ -98,7 +97,7 @@ export function SidebarVoiceControls({
       : isActive
         ? "Live session"
         : "Your voice, anywhere in Vox");
-  const orbState = failure
+  const chatLogoState = failure
     ? "error"
     : connecting
       ? "connecting"
@@ -114,6 +113,7 @@ export function SidebarVoiceControls({
               <button
                 type="button"
                 aria-label={isActive ? "Voice session active" : "Talk to Vox"}
+                title={title}
                 disabled={isActive || connecting}
                 onClick={() => {
                   setMessageError("");
@@ -121,7 +121,9 @@ export function SidebarVoiceControls({
                 }}
                 className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left disabled:cursor-default focus-visible:outline-2 focus-visible:outline-ring group-data-[collapsible=icon]:flex-none"
               >
-                <VoiceOrb state={orbState} speaking={speaking} muted={muted} />
+                <span aria-hidden className="grid size-7 shrink-0 place-items-center">
+                  {muted ? <MicOff size={16} /> : <Mic size={16} />}
+                </span>
                 <span
                   role="status"
                   className="min-w-0 truncate text-xs font-medium group-data-[collapsible=icon]:sr-only"
@@ -263,7 +265,7 @@ export function SidebarVoiceControls({
         className="w-[360px] max-w-[calc(100vw-32px)] gap-0 overflow-hidden rounded-2xl border border-line bg-panel/90 p-0 text-foreground shadow-float ring-0 backdrop-blur-[30px]"
       >
         <div className="flex items-center gap-2 border-b border-ink/10 px-4 py-3">
-          <VoxStatusLogo size={24} state={orbState} />
+          <VoxStatusLogo size={24} state={chatLogoState} />
           <div className="flex-1">
             <h2 className="text-sm font-medium">Chat with Vox</h2>
           </div>

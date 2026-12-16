@@ -25,21 +25,20 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await expect
       .poll(() => video.evaluate((el) => el.currentTime))
       .toBeGreaterThan(0);
-    const orb = page.locator('button[aria-label="Talk to Vox"] .voice-orb');
-    await expect(orb).toHaveAttribute("data-phase", "idle");
-    await expect(orb.locator("video,canvas")).toHaveCount(0);
-    const motion = () =>
-      orb.evaluate((el) =>
-        el
-          .getAnimations({ subtree: true })
-          .filter((a) =>
-            ["voice-columns", "voice-rows"].includes(a.animationName),
-          )
-          .map((a) => a.playState),
-      );
-    await expect.poll(motion).toEqual(["running", "running"]);
+    const talk = page.getByRole("button", { name: "Talk to Vox", exact: true });
+    await expect(talk.locator("svg")).toBeVisible();
+    await expect(talk.locator(".voice-orb,video,canvas")).toHaveCount(0);
+    const toggle = page.getByRole("button", {
+      name: "Toggle Sidebar",
+      exact: true,
+    });
+    await toggle.click();
+    await expect(talk.locator("svg")).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: "Open Vox chat" }),
+    ).toBeVisible();
+    await toggle.click();
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect.poll(motion).toEqual([]);
     await expect.poll(() => video.evaluate((el) => el.paused)).toBe(true);
     await page.goto(url + "/screenshots.html?screen=settings");
     const picker = page.getByRole("group", { name: "Accent color" });
@@ -56,10 +55,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       for (const accent of ["Blue", "Red", "Orange"]) {
         await picker.getByText(accent, { exact: true }).click();
         await expect(picker.getByRole("radio", { name: accent })).toBeChecked();
-        const texture = await orb
-          .locator(".voice-orb-core")
-          .evaluate((el) => getComputedStyle(el, "::before").backgroundImage);
-        expect(texture).toContain("voice-" + accent.toLowerCase() + ".webp");
+        await expect(talk.locator(".voice-orb,video,canvas")).toHaveCount(0);
         const palette = await page.evaluate(() => {
           const style = getComputedStyle(document.documentElement);
           return [
@@ -125,7 +121,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await expect
       .poll(() => video.evaluate((el) => el.currentTime))
       .toBeGreaterThan(0);
-    await expect.poll(motion).toEqual(["running", "running"]);
+    await expect(talk.locator("svg")).toBeVisible();
     const sidebar = page.locator('[data-slot="sidebar-container"]');
     await expect(
       sidebar.getByRole("button", { name: "Settings", exact: true }),

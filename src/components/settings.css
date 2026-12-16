@@ -1,0 +1,418 @@
+.settings-body {
+  container: settings / inline-size;
+  background: var(--vox-surface);
+  scrollbar-gutter: stable;
+}
+.settings-content {
+  max-width: 808px;
+  margin: auto;
+  padding: 28px var(--vox-page-inset) 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  font-size: 14px;
+}
+.settings-content > section + section {
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.settings-content h2 {
+  margin-bottom: 16px;
+}
+.settings-content h3 {
+  font: 500 14px/1.5 var(--font-sans);
+}
+.settings-row,
+.settings-skip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.settings-accent,
+.settings-auto .settings-row {
+  justify-content: space-between;
+}
+.settings-accent {
+  margin-top: 18px;
+}
+.settings-accent p,
+.settings-profile p,
+.settings-auto p {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  line-height: 1.55;
+  margin-top: 3px;
+}
+.settings-accent fieldset {
+  min-width: 0;
+}
+.settings-accent fieldset label > span {
+  font-size: 13px;
+}
+.settings-accent label > span > span {
+  width: 18px;
+  height: 18px;
+}
+.settings-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+.settings-modes label {
+  cursor: pointer;
+  position: relative;
+}
+.settings-preview {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  height: clamp(76px, 14cqw, 112px);
+  border-radius: var(--radius-xl);
+  box-shadow: 0 0 0 1px var(--border);
+}
+.settings-modes input:checked + .settings-preview {
+  box-shadow: 0 0 0 2px var(--vox-action);
+}
+.settings-modes input:focus-visible + .settings-preview {
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
+}
+.settings-mini {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 28% 1fr;
+  color: var(--vox-text);
+  background: var(--vox-background);
+}
+.settings-mini + .settings-mini {
+  clip-path: polygon(57% 0, 100% 0, 100% 100%, 43% 100%);
+}
+.settings-mini-rail {
+  background: var(--vox-sidebar);
+  padding: 12px 14%;
+  display: flex;
+  flex-direction: column;
+  gap: 9%;
+  border-right: 1px solid var(--vox-border);
+}
+.settings-mini-rail span {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 10%;
+}
+.settings-mini-rail span i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--vox-text-dim);
+}
+.settings-mini-rail > i {
+  height: 4px;
+  border-radius: 3px;
+  background: var(--vox-border-strong);
+  width: 76%;
+}
+.settings-mini-rail > i:first-of-type {
+  background: var(--voice-tone);
+  width: 100%;
+}
+.settings-mini-rail > i:last-of-type {
+  width: 55%;
+}
+.settings-mini-main {
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--voice-tone) 12%, transparent),
+    transparent 66%
+  );
+}
+.settings-mini-orbit {
+  height: 57%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px dashed color-mix(in srgb, var(--voice-tone) 60%, transparent);
+  margin-bottom: 14px;
+}
+.settings-mini-dock {
+  position: absolute;
+  bottom: 8%;
+  height: 12%;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 4px;
+  width: 48%;
+  border-radius: 4px;
+  background: var(--vox-surface-raised);
+  border: 1px solid var(--vox-border);
+}
+.settings-mini-dock i {
+  width: 21%;
+  height: 3px;
+  background: var(--vox-border-strong);
+  border-radius: 2px;
+}
+.settings-mini-dock i:first-child {
+  background: var(--voice-tone);
+}
+.settings-preview .settings-mini-logo {
+  position: absolute;
+  left: 64%;
+  top: calc(50% - 7px);
+  translate: -50% -50%;
+}
+.settings-mode-caption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  margin: 10px 2px 0;
+}
+.settings-mode-caption svg,
+.settings-sources svg,
+.settings-disclosure svg {
+  width: 15px;
+  height: 15px;
+  color: var(--muted-foreground);
+}
+.settings-mode-caption > span,
+.settings-sources span > span {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--vox-border-strong);
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+}
+.settings-mode-caption span svg,
+.settings-sources span span svg {
+  width: 12px;
+  height: 12px;
+  color: var(--primary-foreground);
+}
+.settings-modes input:checked ~ .settings-mode-caption span,
+.settings-sources input:checked + span > span {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.settings-auto {
+  margin-bottom: 16px;
+}
+.settings-switch {
+  display: flex;
+  width: 36px;
+  height: 20px;
+  padding: 2px;
+  background: var(--muted-foreground);
+  border-radius: 16px;
+  cursor: pointer;
+}
+.settings-switch span {
+  width: 16px;
+  height: 16px;
+  background: var(--background);
+  border-radius: 50%;
+}
+.settings-switch[data-state="checked"] {
+  background: var(--primary);
+}
+.settings-switch[data-state="checked"] span {
+  transform: translateX(16px);
+  background: var(--primary-foreground);
+}
+.settings-switch:focus-visible,
+.settings-sources input:focus-visible + span,
+.settings-disclosure summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.settings-sources {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.settings-sources label {
+  position: relative;
+}
+.settings-sources label > span {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.settings-sources span > span {
+  border-radius: 4px;
+  margin-left: 6px;
+}
+.settings-sources input:checked + span {
+  background: var(--vox-surface-raised);
+}
+.settings-sources label:hover > span {
+  border-color: var(--vox-border-strong);
+}
+.settings-sources input:disabled + span,
+.settings-switch:disabled {
+  cursor: default;
+}
+.settings-options {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+}
+.settings-disclosure[open] {
+  flex-basis: 100%;
+}
+.settings-disclosure summary {
+  width: fit-content;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--vox-reading);
+}
+.settings-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+.settings-disclosure summary:after {
+  content: "";
+  height: 6px;
+  width: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+  margin: -3px 4px 0;
+}
+.settings-disclosure[open] summary:after {
+  transform: rotate(225deg);
+  margin-top: 3px;
+}
+.settings-disclosure p {
+  padding-left: 22px;
+  margin-top: 7px;
+}
+
+.settings-content [aria-label="Meeting recording status"] > div {
+  justify-content: space-between;
+  row-gap: 8px;
+}
+.settings-phone {
+  margin-top: 18px;
+  align-items: flex-start;
+}
+.settings-phone h3 {
+  margin-bottom: 4px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings-switch span,
+  .settings-sources label > span,
+  .settings-preview,
+  .settings-mini-logo,
+  .settings-disclosure summary:after {
+    transition:
+      transform 180ms ease,
+      background 160ms ease,
+      box-shadow 160ms ease;
+  }
+  .settings-modes label:is(:hover, :focus-within) .settings-mini-logo {
+    transform: scale(1.14);
+  }
+  .settings-modes label:is(:hover, :focus-within) .settings-mini-orbit {
+    animation: settings-orbit 1.2s ease-out;
+  }
+  .settings-sources input:checked + span span svg,
+  .settings-mode-caption span svg {
+    animation: settings-check 200ms ease-out;
+  }
+}
+@keyframes settings-orbit {
+  to {
+    transform: rotate(60deg);
+  }
+}
+@keyframes settings-check {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+@container settings (width < 560px) {
+  .settings-modes {
+    gap: 10px;
+  }
+  .settings-mini-rail {
+    padding: 10px 12%;
+  }
+  .settings-mini-rail span {
+    gap: 2px;
+  }
+  .settings-mini-rail span i {
+    width: 3px;
+    height: 3px;
+  }
+  .settings-mode-caption {
+    gap: 4px;
+    margin-inline: 0;
+  }
+  .settings-mode-caption > svg {
+    display: none;
+  }
+  .settings-accent {
+    gap: 8px;
+  }
+  .settings-content {
+    padding-top: 20px;
+  }
+  .settings-sources {
+    display: grid;
+  }
+  .settings-sources span > span {
+    margin-left: auto;
+  }
+  .settings-auto h3 {
+    flex: 1;
+    min-width: 120px;
+  }
+}
+@container settings (width < 300px) {
+  .settings-modes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-modes label {
+    display: grid;
+    grid-template-columns: 44% 1fr;
+    align-items: center;
+    gap: 12px;
+  }
+  .settings-mode-caption {
+    margin-top: 0;
+  }
+  .settings-profile > div {
+    flex-basis: 60%;
+  }
+  .settings-phone {
+    display: block;
+  }
+  .settings-phone > [data-slot="icon-tile"] {
+    display: none;
+  }
+  .settings-sources label > span {
+    flex-wrap: wrap;
+  }
+}

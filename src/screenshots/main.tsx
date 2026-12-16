@@ -395,6 +395,8 @@ const topology: Topology = {
 };
 const page = new URLSearchParams(location.search).get("screen") ?? "home";
 let autoRecordMeetings = true;
+let skipNextMeeting = false;
+let failRecordingLoad = new URLSearchParams(location.search).has("failRecordingLoad");
 let autoRecordSources: import("@/features/meetings/types").AutoRecordingSource[] =
   ["zoom", "slack", "browser"];
 let phoneLink = {
@@ -411,13 +413,23 @@ const mock: Platform = {
   meetings: {
     ...meetingFixturePort,
     autoRecording: {
-      get: async () => ({
-        enabled: autoRecordMeetings,
-        supported: true,
-        sources: autoRecordSources,
-        skip_next: false,
-      }),
+      get: async () => {
+        if (failRecordingLoad) {
+          failRecordingLoad = false;
+          throw new Error("Recording preferences unavailable");
+        }
+        return {
+          enabled: autoRecordMeetings,
+          supported: true,
+          sources: autoRecordSources,
+          skip_next: skipNextMeeting,
+        };
+      },
+      skipNext: async (skip) => {
+        skipNextMeeting = skip;
+      },
       set: async (enabled, sources) => {
+        if (!enabled) skipNextMeeting = false;
         autoRecordMeetings = enabled;
         if (sources) autoRecordSources = sources;
       },

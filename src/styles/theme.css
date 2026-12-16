@@ -196,14 +196,12 @@
 /* Accent is independent of system appearance. Preserve semantic colors. */
 :root {
   --voice-tone: var(--swatch-blue);
-  --voice-texture: url("../assets/voice-blue.webp");
   --swatch-blue: #6598f5;
   --swatch-red: #e95160;
   --swatch-orange: #f28532;
 }
 :root[data-accent="red"] {
   --voice-tone: var(--swatch-red);
-  --voice-texture: url("../assets/voice-red.webp");
   --vox-action: #ff9099;
   --vox-primary-hover: #ffacb3;
   --vox-on-primary: #340b15;
@@ -213,7 +211,6 @@
 }
 :root[data-accent="orange"] {
   --voice-tone: var(--swatch-orange);
-  --voice-texture: url("../assets/voice-orange.webp");
   --vox-action: #ffab65;
   --vox-primary-hover: #ffc18d;
   --vox-on-primary: #351904;
