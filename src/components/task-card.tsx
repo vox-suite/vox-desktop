@@ -40,6 +40,7 @@ export function TaskCard({
   openMeeting,
   selected,
   onSelect,
+  onDragTask,
   move,
 }: {
   asOf: number;
@@ -48,6 +49,7 @@ export function TaskCard({
   saving: boolean;
   openMeeting: (id: string) => void;
   selected: boolean;
+  onDragTask: (id?: string) => void;
   onSelect: (button: HTMLButtonElement) => void;
   move: (state: Status) => void;
 }) {
@@ -86,6 +88,24 @@ export function TaskCard({
           <button
             type="button"
             className="task-open"
+            draggable={!busy}
+            onDragStart={(event) => {
+              if (busy) {
+                event.preventDefault();
+                return;
+              }
+              const card = event.currentTarget.closest("li")!;
+              const bounds = card.getBoundingClientRect();
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData("application/x-vox-task", task.id);
+              event.dataTransfer.setDragImage(
+                card,
+                event.clientX - bounds.left,
+                event.clientY - bounds.top,
+              );
+              onDragTask(task.id);
+            }}
+            onDragEnd={() => onDragTask()}
             aria-expanded={selected}
             aria-controls={selected ? "task-details" : undefined}
             onClick={(e) => onSelect(e.currentTarget)}

@@ -71,8 +71,25 @@ const {
     await expect(
       page.locator("[data-page-header] input[type=search]"),
     ).toBeVisible();
+    const dragTo = (state) =>
+      page
+        .locator(".task-open")
+        .dragTo(page.locator(`.task-group[data-state="${state}"]`), {
+          targetPosition: { x: 45, y: 60 },
+          timeout: 4500,
+        });
+    await dragTo("done");
+    await expect(
+      page.locator('.task-entry[data-state="suggested"]'),
+    ).toHaveCount(1);
+    await expect(page.locator("[data-drop]")).toHaveCount(0);
     await page.evaluate(() => sessionStorage.setItem("holdMove", "yes"));
-    await click("Confirm");
+    await dragTo("confirmed");
+    await expect(details).toHaveCount(0);
+    await expect(page.locator(".task-open")).toHaveAttribute(
+      "draggable",
+      "false",
+    );
     await expect(
       page.locator('.task-entry[data-state="confirmed"][aria-busy="true"]'),
     ).toHaveCount(1);
@@ -91,8 +108,11 @@ const {
       "2030-02-01T09:00:00Z",
     );
     await expect(page.locator(".task-entry time")).toContainText("Due");
-    await click("Mark done");
+    await dragTo("done");
     await expect(page.getByText(/1 of 1 done/)).toBeVisible();
+    await dragTo("confirmed");
+    await expect(page.getByText(/0 of 1 done/)).toBeVisible();
+    await click("Mark done");
     await click("Reopen");
     await click("New task");
     await page

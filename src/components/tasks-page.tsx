@@ -43,6 +43,12 @@ export function TasksPage({
     const state = moves.get(task.id);
     return state ? { ...task, state } : task;
   });
+  const [dragId, setDragId] = useState<string>();
+  const [overTarget, setOverTarget] = useState(false);
+  function dragTask(id?: string) {
+    setDragId(id);
+    setOverTarget(false);
+  }
   const [selectedId, select] = useState<string>();
   const selected = items?.find((task) => task.id === selectedId);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -187,6 +193,11 @@ export function TasksPage({
         ? t.state === "confirmed" && Date.parse(t.due) <= asOf
         : new Date(t.due).toDateString() === filter),
   );
+  const dragged =
+    dragId && !busy && !moves.has(dragId)
+      ? filtered?.find((task) => task.id === dragId)
+      : undefined;
+  const destination = dragged && groups[dragged.state].action?.next;
   return (
     <PageContainer aria-label="Tasks" className="bg-sidebar">
       <CanvasWorkbench
@@ -380,6 +391,7 @@ export function TasksPage({
 
             <div className="task-board">
               {states.map((state) => {
+                const acceptsDrop = destination === state;
                 const rows = filtered
                   ?.filter((t) => t.state === state)
                   .sort((a, b) => created(b) - created(a));
@@ -389,6 +401,34 @@ export function TasksPage({
                     key={state}
                     aria-label={label}
                     className="task-group"
+                    data-drop={
+                      acceptsDrop ? (overTarget ? "over" : "ready") : undefined
+                    }
+                    onDragOver={(event) => {
+                      if (!acceptsDrop) return;
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = "move";
+                      setOverTarget(true);
+                    }}
+                    onDragLeave={(event) => {
+                      if (
+                        acceptsDrop &&
+                        !event.currentTarget.contains(
+                          event.relatedTarget as Node | null,
+                        )
+                      )
+                        setOverTarget(false);
+                    }}
+                    onDrop={(event) => {
+                      if (!acceptsDrop || !dragged) return;
+                      event.preventDefault();
+                      dragTask();
+                      if (
+                        event.dataTransfer.getData("application/x-vox-task") ===
+                        dragged.id
+                      )
+                        void move(dragged, state);
+                    }}
                     data-state={state}
                   >
                     <header className="flex items-center gap-2 px-1 py-2">
@@ -421,6 +461,7 @@ export function TasksPage({
                           saving={saving === task.id || moves.has(task.id)}
                           busy={busy || moves.has(task.id)}
                           openMeeting={onOpenMeeting}
+                          onDragTask={dragTask}
                           selected={selectedId === task.id}
                           onSelect={(button) => {
                             trigger.current = button;
