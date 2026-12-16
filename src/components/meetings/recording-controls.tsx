@@ -1,7 +1,7 @@
 import { SpeechModelDialog } from "./speech-model-dialog";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
-import { Mic, Square, Loader2, X, CircleAlert, RotateCw } from "lucide-react";
+import { Mic, Square, Loader2, CircleAlert, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -14,8 +14,6 @@ import {
 } from "@/components/ui/dialog";
 import { meetingRecording } from "@/features/meetings/api";
 import type { RecordingSession } from "@/features/meetings/recording";
-import type { RecapReady } from "@/features/meetings/types";
-import { platform } from "@/platform";
 
 function useRecordingStatus(session: RecordingSession) {
   useEffect(() => {
@@ -32,20 +30,16 @@ function useRecordingStatus(session: RecordingSession) {
 
 export function MeetingRecordingUpdates({
   accountId,
-  onOpenMeeting,
   showActiveCapture = true,
 }: {
   accountId: string;
   showActiveCapture?: boolean;
-  onOpenMeeting?: (id: string) => void;
 }) {
   const session = meetingRecording(accountId);
   return session ? (
     <BackgroundUpdates
       key={accountId}
       session={session}
-      accountId={accountId}
-      onOpenMeeting={onOpenMeeting}
       showActiveCapture={showActiveCapture}
     />
   ) : null;
@@ -53,39 +47,16 @@ export function MeetingRecordingUpdates({
 
 function BackgroundUpdates({
   session,
-  accountId,
-  onOpenMeeting,
   showActiveCapture,
 }: {
   session: RecordingSession;
   showActiveCapture: boolean;
-  accountId: string;
-  onOpenMeeting?: (id: string) => void;
 }) {
   useRecordingStatus(session);
   const { status, observedMs, busy, error } = useSyncExternalStore(
     session.subscribe,
     session.snapshot,
   );
-  const [ready, setReady] = useState<RecapReady>();
-  useEffect(() => {
-    let active = true;
-    let unsubscribe: (() => void) | undefined;
-    void platform()
-      .meetings?.onRecapReady?.((recap) => {
-        if (active && recap.accountId === accountId) setReady(recap);
-      })
-      .then((remove) => {
-        if (active) unsubscribe = remove;
-        else remove();
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-      unsubscribe?.();
-    };
-  }, [accountId]);
-
   const recording = status.phase === "recording" || status.phase === "stopping";
   return (
     <>
@@ -121,34 +92,6 @@ function BackgroundUpdates({
               {error}
             </p>
           )}
-        </section>
-      )}
-      {ready && !recording && onOpenMeeting && (
-        <section
-          aria-label="Meeting recap ready"
-          className="no-drag flex flex-wrap items-center gap-2 border-b border-border bg-surface px-4 py-2 text-xs"
-        >
-          <p className="min-w-0 flex-1 wrap-anywhere" role="status">
-            <strong>Recap ready</strong> · {ready.title}
-          </p>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => {
-              onOpenMeeting(ready.id);
-              setReady(undefined);
-            }}
-          >
-            Open recap
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Dismiss recap alert"
-            onClick={() => setReady(undefined)}
-          >
-            <X aria-hidden />
-          </Button>
         </section>
       )}
       <SpeechModelDialog session={session} />

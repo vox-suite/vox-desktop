@@ -5,7 +5,6 @@ import {
 } from "../src/components/meetings/recording-controls";
 import { recordingFixture } from "../src/screenshots/meetings";
 import { createRoot } from "react-dom/client";
-import { meetingLibrary } from "../src/features/meetings/api";
 import { MeetingsPage } from "../src/components/meetings/meetings-page";
 import {
   meetingFixture,
@@ -118,7 +117,6 @@ createRoot(document.getElementById("root")!).render(
         <MeetingRecordingUpdates
           accountId="fixture-user"
           showActiveCapture={false}
-          onOpenMeeting={(id) => void meetingLibrary("fixture-user").select(id)}
         />
       ) : (
         <RecordingControls accountId="fixture-user" />

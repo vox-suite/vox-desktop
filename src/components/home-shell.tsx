@@ -151,7 +151,6 @@ export function HomeShell({
       {showWorkspaceFeatures && (
         <MeetingRecordingUpdates
           accountId={connectionAccount}
-          onOpenMeeting={openMeeting}
           showActiveCapture={activeTab !== "meetings"}
         />
       )}

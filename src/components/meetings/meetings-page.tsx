@@ -63,18 +63,7 @@ function MeetingStatus({ meeting }: { meeting: MeetingSummary }) {
             : "Interrupted"}
       </span>
     );
-  return (
-    <span
-      className="meeting-list-status"
-      data-stage={meeting.has_recap ? "ready" : "saved"}
-    >
-      {meeting.has_recap
-        ? "Recap ready"
-        : meeting.has_transcript
-          ? "Transcript"
-          : "Saved"}
-    </span>
-  );
+  return null;
 }
 
 function MeetingDetailLoading() {

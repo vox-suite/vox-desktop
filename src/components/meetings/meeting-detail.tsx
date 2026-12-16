@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
-  Check,
   CalendarDays,
   Clock3,
   Mic,
@@ -174,11 +173,6 @@ export function MeetingDetail({
                     {meeting.state === "recording" && (
                       <span className="meeting-live">Recording</span>
                     )}
-                    {recapReady && (
-                      <span className="meeting-ready">
-                        <Check className="size-3" aria-hidden /> Recap ready
-                      </span>
-                    )}
                   </div>
                 </div>
                 <div className="meeting-document-actions">
@@ -272,7 +266,11 @@ export function MeetingDetail({
                     </Dialog>
                   )}
                   <Button
-                    variant="outline"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Export"
+                    aria-busy={state.busy === "export"}
+                    title={state.busy === "export" ? "Exporting…" : "Export"}
                     disabled={
                       !!state.busy ||
                       meeting.state === "recording" ||
@@ -288,7 +286,6 @@ export function MeetingDetail({
                     ) : (
                       <Download aria-hidden />
                     )}
-                    {state.busy === "export" ? "Exporting…" : "Export"}
                   </Button>
                 </div>
               </div>

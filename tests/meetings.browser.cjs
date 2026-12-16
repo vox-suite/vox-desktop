@@ -127,7 +127,13 @@ const assert = require("node:assert/strict");
     await strip.click({ position: { x: bounds.width * 0.22, y: 8 } });
     await expect(turns.first()).toBeFocused();
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect(page.locator(".meeting-ready")).toHaveCSS("animation-name", "none");
+    await expect(page.getByText("Recap ready", { exact: true })).toHaveCount(0);
+    await expect(
+      detail.getByRole("button", { name: "Export", exact: true }),
+    ).toHaveText("");
+    await expect(
+      open("Product planning follow-up").locator(".meeting-list-status"),
+    ).toHaveCount(0);
     const search = page.getByRole("searchbox", { name: "Search meetings" });
     await search.fill("planning notes 22");
     await expect(open("Planning notes 22")).toBeVisible();
@@ -183,7 +189,9 @@ const assert = require("node:assert/strict");
     ).toBeVisible();
     await detail.getByRole("button", { name: "Back to meetings" }).click();
     await page.evaluate((id) => window.meetingFixture.finishCapture(id), id);
-    await page.getByRole("button", { name: "Open recap", exact: true }).click();
+    await expect(huddle.locator(".meeting-list-status")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open recap" })).toHaveCount(0);
+    await huddle.click();
     await expect(
       detail.getByText("The team agreed to focus on reliable local recording", {
         exact: false,
