@@ -453,6 +453,41 @@ const mock: Platform = {
     request: async (req) => {
       const { path, body } = req;
       const b = (body ?? {}) as Record<string, unknown>;
+      if (path === "/v1/connector-accounts/home") {
+        const params = new URLSearchParams(location.search);
+        const items = [
+          {
+            component: "agenda",
+            data: {
+              source: "google_calendar",
+              measure: "next",
+              title: "Weekly design review",
+              value: 1,
+              at: new Date(Date.now() + 45 * 60000).toISOString(),
+            },
+          },
+          {
+            component: "bars",
+            data: {
+              source: "spotify",
+              measure: "events",
+              value: 18,
+              bins: [1, 0, 2, 9, 6, 0],
+            },
+          },
+          {
+            component: "stat",
+            data: { source: "playstation", measure: "minutes", value: 84 },
+          },
+        ];
+        return {
+          version: 1,
+          selected_by: "agent",
+          layout: params.get("layout") ?? "lead",
+          as_of: new Date().toISOString(),
+          items: params.has("empty") ? [] : items,
+        } as never;
+      }
       if (path === "/v1/connector-accounts/agent/identity") {
         if (req.method === "POST") agentIdentity = { ...agentIdentity, ...b };
         return agentIdentity as never;
@@ -655,7 +690,10 @@ const tabs = {
 } as const;
 desktopStore.patch({
   page: tabs[page as keyof typeof tabs] ?? "agent",
-  timezone: "America/Los_Angeles",
+  timezone:
+    page === "briefing"
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone
+      : "America/Los_Angeles",
   timeline:
     page === "filter"
       ? {

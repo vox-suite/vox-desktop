@@ -1,5 +1,6 @@
 export type DesktopPage = "agent" | "tasks" | "timeline" | "meetings" | "connections";
 export type TimelineFilter = {
+  source?: string;
   startAt: string;
   endAt: string;
   timezone: string;

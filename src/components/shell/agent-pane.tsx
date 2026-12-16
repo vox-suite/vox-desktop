@@ -1,22 +1,10 @@
 import { useEffect, useState, useContext } from "react";
-import {
-  ArrowUpRight,
-  CalendarCheck,
-  AudioLines,
-  History,
-  Network,
-  Sun,
-  Moon,
-  Sunset,
-  Sunrise,
-  PhoneOff,
-} from "lucide-react";
+import { AudioLines, Sun, Moon, Sunset, Sunrise, PhoneOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { HomeSurface } from "./home-surface";
+import type { Surface } from "@/features/home/surface";
+import { useDesktopContext } from "@/hooks/use-desktop-control";
 import { WindowForegroundContext } from "@/hooks/use-window-foreground";
-import { platform } from "@/platform";
-import type { MeetingSummary } from "@/features/meetings/types";
-import type { Task } from "../task-model";
 import type { ShellTab } from "./shell-tabs";
 import { ActivityLogs } from "../activity-logs";
 import "./home.css";
@@ -30,13 +18,6 @@ const calendar = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
 });
-const deadline = new Intl.DateTimeFormat(undefined, {
-  month: "short",
-  day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
-});
-
 function HomeClock({ name }: { name?: string | null }) {
   const foreground = useContext(WindowForegroundContext);
   const [now, setNow] = useState(() => new Date());
@@ -75,136 +56,6 @@ function HomeClock({ name }: { name?: string | null }) {
   );
 }
 
-type Item = {
-  label: string;
-  title: string;
-  open: () => void;
-  icon: typeof History;
-  warning?: boolean;
-};
-function Shortcut({ label, title, open, icon: Icon, warning }: Item) {
-  return (
-    <button
-      className="home-shortcut"
-      type="button"
-      onClick={open}
-      title={title}
-    >
-      <Icon aria-hidden />
-      <span>
-        <small
-          className={warning ? "text-destructive" : "text-muted-foreground"}
-        >
-          {label}
-        </small>
-        <strong>{title}</strong>
-      </span>
-      <ArrowUpRight aria-hidden />
-    </button>
-  );
-}
-
-type Navigation = {
-  navigate: (page: ShellTab) => void;
-  openMeeting: (id: string) => void;
-};
-function Briefing({ navigate, openMeeting }: Navigation) {
-  const foreground = useContext(WindowForegroundContext);
-  const [asOf, setAsOf] = useState(Date.now);
-  const [task, setTask] = useState<Task | null>();
-  const [meeting, setMeeting] = useState<MeetingSummary | null>();
-  const [failed, setFailed] = useState({ task: false, meeting: false });
-  useEffect(() => {
-    if (!foreground) return;
-    let stopped = false;
-    let timer: number;
-    async function refresh() {
-      const tasks = platform()
-        .http.request<Task[]>({
-          method: "GET",
-          path: "/v1/connector-accounts/tasks",
-        })
-        .then((rows) => {
-          if (stopped) return;
-          const next = rows
-            .filter((item) => item.state === "confirmed")
-            .sort((a, b) => Date.parse(a.due) - Date.parse(b.due))[0];
-          setAsOf(Date.now());
-          setTask(next ?? null);
-          setFailed((prev) => ({ ...prev, task: false }));
-        })
-        .catch(() => {
-          if (!stopped) {
-            setTask(null);
-            setFailed((prev) => ({ ...prev, task: true }));
-          }
-        });
-      const meetings = platform()
-        .meetings?.list(0, 1)
-        .then((rows) => {
-          if (stopped) return;
-          setMeeting(rows[0] ?? null);
-          setFailed((prev) => ({ ...prev, meeting: false }));
-        })
-        .catch(() => {
-          if (!stopped) {
-            setMeeting(null);
-            setFailed((prev) => ({ ...prev, meeting: true }));
-          }
-        });
-      await Promise.all([tasks, meetings]);
-      if (!stopped) timer = window.setTimeout(refresh, 60000);
-    }
-    timer = window.setTimeout(refresh, 0);
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-    };
-  }, [foreground]);
-  const overdue = task && Date.parse(task.due) <= asOf;
-  return (
-    <>
-      {task === undefined ? (
-        <Skeleton className="home-placeholder" />
-      ) : (
-        <Shortcut
-          icon={CalendarCheck}
-          label={
-            task
-              ? (overdue ? "Overdue · " : "Due ") +
-                deadline.format(new Date(task.due))
-              : "Tasks"
-          }
-          warning={!!overdue}
-          title={task?.title ?? (failed.task ? "Open tasks" : "No open tasks")}
-          open={() => navigate("tasks")}
-        />
-      )}
-      {meeting === undefined && platform().meetings ? (
-        <Skeleton className="home-placeholder" />
-      ) : (
-        <Shortcut
-          icon={AudioLines}
-          label={
-            meeting?.state === "recording"
-              ? "Recording"
-              : meeting
-                ? "Latest meeting"
-                : "Meetings"
-          }
-          title={
-            meeting?.title ??
-            (failed.meeting ? "Open meetings" : "View meetings")
-          }
-          open={() =>
-            meeting ? openMeeting(meeting.id) : navigate("meetings")
-          }
-        />
-      )}
-    </>
-  );
-}
-
 export function AgentPane({
   name,
   workspace,
@@ -214,8 +65,10 @@ export function AgentPane({
   callError,
   onToggleCall,
   navigate,
-  openMeeting,
-}: Navigation & {
+  surface,
+}: {
+  surface?: Surface | null;
+  navigate: (page: ShellTab) => void;
   name?: string | null;
   workspace: boolean;
   isActive: boolean;
@@ -224,6 +77,7 @@ export function AgentPane({
   callError: string;
   onToggleCall: () => void;
 }) {
+  const { timezone } = useDesktopContext();
   return (
     <div className="home-overlay">
       <HomeClock name={name} />
@@ -249,24 +103,12 @@ export function AgentPane({
           )}
         </div>
       )}
-      <nav className="home-dock" aria-label="Home shortcuts">
-        {workspace ? (
-          <Briefing navigate={navigate} openMeeting={openMeeting} />
-        ) : (
-          <Shortcut
-            icon={Network}
-            title="Connections"
-            label="Manage apps"
-            open={() => navigate("connections")}
-          />
-        )}
-        <Shortcut
-          icon={History}
-          title="Timeline"
-          label="Your activity"
-          open={() => navigate("timeline")}
-        />
-      </nav>
+      <HomeSurface
+        workspace={workspace}
+        surface={surface}
+        navigate={navigate}
+        timezone={timezone}
+      />
     </div>
   );
 }

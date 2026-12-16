@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { CircleAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
+import { sourceLabel } from "./timeline-matrix-model";
 import { TimelineMatrix } from "@/components/timeline-matrix";
 import { CanvasWorkbench } from "@/components/ui/canvas-panel";
 import { TimelineEntryPanel } from "@/components/timeline-entry-panel";
@@ -92,6 +93,7 @@ export function TimelineView({
   const voiceQuery = useMemo(
     () =>
       voiceFilter && {
+        source: voiceFilter.source,
         start_at: voiceFilter.startAt,
         end_at: voiceFilter.endAt,
         spending_only: voiceFilter.spendingOnly || undefined,
@@ -279,7 +281,7 @@ export function TimelineView({
               <div className="overflow-auto p-6">
                 <div className="mb-4 flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">
-                    {voiceFilter.spendingOnly ? "Spending" : "Entries"} ·{" "}
+                    {voiceFilter.source ? sourceLabel(voiceFilter.source) : voiceFilter.spendingOnly ? "Spending" : "Entries"} ·{" "}
                     {voiceFilter.startAt && voiceFilter.endAt
                       ? `${new Date(voiceFilter.startAt).toLocaleDateString()} – ${new Date(voiceFilter.endAt).toLocaleDateString()} · ${voiceFilter.timezone}`
                       : "All time"}

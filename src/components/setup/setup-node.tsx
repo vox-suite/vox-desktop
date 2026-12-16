@@ -14,6 +14,7 @@ import {
   BrainCircuit,
   ContactRound,
   NotebookPen,
+  PanelsTopLeft,
   AudioWaveform,
   AudioLines,
   CalendarCheck,
@@ -81,6 +82,7 @@ import {
 import { subscribeCanvasEdge, type CanvasActivity } from "./canvas-activity";
 
 const icons: Record<string, string | LucideIcon> = {
+  home: PanelsTopLeft,
   agent: AudioLines,
   agent_identity: ContactRound,
   model: BrainCircuit,
@@ -100,6 +102,7 @@ const icons: Record<string, string | LucideIcon> = {
 };
 
 const functionIcons: Record<string, LucideIcon> = {
+  "panels-top-left": PanelsTopLeft,
   "audio-waveform": AudioWaveform,
   "calendar-check": CalendarCheck,
   "calendar-days": CalendarDays,

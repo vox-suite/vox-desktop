@@ -1,3 +1,4 @@
+import { useHome } from "@/features/home/use-home";
 import { MeetingRecordingUpdates } from "@/components/meetings/recording-controls";
 import { meetingLibrary } from "@/features/meetings/api";
 import { DesktopActionOverlay } from "@/components/shell/desktop-action-overlay";
@@ -94,6 +95,7 @@ export function HomeShell({
     if (showWorkspaceFeatures) void loadConnections().catch(() => {});
   }, [showWorkspaceFeatures]);
   const foreground = useWindowForeground();
+  const surface = useHome(connectionAccount, showWorkspaceFeatures, foreground);
   const openMeeting = (id: string, at?: number) => {
     void meetingLibrary(connectionAccount).select(id, at);
     onTabChange("meetings");
@@ -106,7 +108,7 @@ export function HomeShell({
         name={userName}
         workspace={showWorkspaceFeatures}
         navigate={onTabChange}
-        openMeeting={openMeeting}
+        surface={surface}
         speaking={voxSpeaking}
         isActive={isActive}
         callState={callState}
