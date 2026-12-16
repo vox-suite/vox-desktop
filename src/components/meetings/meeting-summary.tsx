@@ -56,10 +56,23 @@ function summaryState(meeting: Meeting) {
   ];
 }
 
-export function MeetingSummary({ meeting }: { meeting: Meeting }) {
+export function MeetingSummary({
+  meeting,
+  waiting,
+}: {
+  meeting: Meeting;
+  waiting?: boolean;
+}) {
   const analysis = meeting.analysis?.stale ? null : meeting.analysis;
   if (!analysis) {
-    const [title, description] = summaryState(meeting);
+    const [title, description] = waiting
+      ? [
+          "Waiting for the transcript",
+          meeting.tracks.some((track) => track.segments.length)
+            ? "You can read the partial transcript in the Transcript tab."
+            : "The recap needs a completed transcript.",
+        ]
+      : summaryState(meeting);
     return (
       <div role="status">
         <WorkspaceState

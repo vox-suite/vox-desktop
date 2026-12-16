@@ -1,6 +1,6 @@
 import { useRef, useState, useSyncExternalStore } from "react";
 import { VoxLogo } from "@/components/vox-logo";
-import { meetingRecording } from "@/features/meetings/api";
+import { meetingLibrary, meetingRecording } from "@/features/meetings/api";
 import {
   House,
   NotebookPen,
@@ -154,13 +154,31 @@ export function AppSidebar({
   const appUpdate = useAppUpdate();
   const [updateDismissed, setUpdateDismissed] = useState<string | null>(null);
   const recorder = showWorkspaceFeatures ? meetingRecording(accountId) : null;
-  const recording = useSyncExternalStore(
-    recorder?.subscribe ?? subscribeToNothing,
-    () => {
-      const phase = recorder?.snapshot().status.phase;
-      return phase === "recording" || phase === "stopping";
-    },
+  const library = showWorkspaceFeatures ? meetingLibrary(accountId) : null;
+  const needsAttention = useSyncExternalStore(
+    library?.subscribe ?? subscribeToNothing,
+    () =>
+      library
+        ?.snapshot()
+        .pending.some(
+          (item) =>
+            item.processing === "retrying_transcription" ||
+            item.processing === "failed",
+        ),
   );
+  const phase = useSyncExternalStore(
+    recorder?.subscribe ?? subscribeToNothing,
+    () => recorder?.snapshot().status.phase,
+  );
+  const recording = phase === "recording" || phase === "stopping";
+  const failed = phase === "failed" || needsAttention;
+  const indicator = failed
+    ? recording
+      ? "recording, meeting needs attention"
+      : "meeting needs attention"
+    : recording
+      ? "recording"
+      : null;
   const themeIndex = THEMES.findIndex(
     (t) => t.pref === (showWorkspaceFeatures ? themePref : resolvedTheme),
   );
@@ -279,8 +297,8 @@ export function AppSidebar({
                     isActive={activeTab === item.id}
                     aria-current={activeTab === item.id ? "page" : undefined}
                     aria-label={
-                      item.id === "meetings" && recording
-                        ? "Meetings, recording"
+                      item.id === "meetings" && indicator
+                        ? `Meetings, ${indicator}`
                         : undefined
                     }
                     tooltip={item.label}
@@ -294,13 +312,17 @@ export function AppSidebar({
                     <span className="truncate group-data-[collapsible=icon]:sr-only">
                       {item.label}
                     </span>
-                    {item.id === "meetings" && recording && (
+                    {item.id === "meetings" && indicator && (
                       <span
                         aria-hidden="true"
-                        data-recording-indicator
-                        className="relative ml-auto size-1.5 shrink-0 rounded-full bg-success group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-1"
+                        data-recording-indicator={
+                          failed ? "error" : "recording"
+                        }
+                        className="relative ml-auto size-1.5 shrink-0 rounded-full bg-success data-[recording-indicator=error]:bg-destructive group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:top-1 group-data-[collapsible=icon]:right-1"
                       >
-                        <span className="absolute inset-0 rounded-full bg-success opacity-70 motion-safe:animate-ping" />
+                        {recording && (
+                          <span className="absolute inset-0 rounded-full bg-inherit opacity-70 motion-safe:animate-ping" />
+                        )}
                       </span>
                     )}
                   </SidebarMenuButton>

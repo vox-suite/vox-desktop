@@ -69,6 +69,13 @@ export function MeetingDetail({
   const [renameError, setRenameError] = useState("");
   const pending = state.pending.find((item) => item.id === meeting.id);
   const processing = pending?.processing;
+  const delayed =
+    processing === "failed" || processing === "retrying_transcription";
+  const waiting =
+    delayed ||
+    processing === "transcribing" ||
+    processing === "queued_transcription" ||
+    processing === "awaiting_transcription";
   const [activeTab, setActiveTab] = useState(() =>
     state.referenceMs !== undefined ||
     (!meeting.analysis &&
@@ -99,7 +106,7 @@ export function MeetingDetail({
     setJump((value) => value + 1);
     setActiveTab("transcript");
   }
-  const recapReady = !!meeting.analysis && !meeting.analysis.stale;
+  const recapReady = !waiting && !!meeting.analysis && !meeting.analysis.stale;
   const progress = meetingProgress(meeting, processing, hasTranscript);
   const progressLabel = progress?.label;
   useEffect(() => {
@@ -293,7 +300,7 @@ export function MeetingDetail({
                   </AlertDescription>
                 </Alert>
               )}
-              {progress && (
+              {progress && !delayed && (
                 <p
                   role="status"
                   className="mt-3 flex items-center gap-2 text-sm text-muted-foreground"
@@ -309,30 +316,20 @@ export function MeetingDetail({
                   {progress.label}
                 </p>
               )}
-              {processing === "failed" && (
-                <Alert variant="destructive" className="mt-4">
-                  <CircleAlert aria-hidden />
-                  <AlertDescription>
-                    {meeting.audio_available
-                      ? "Transcription stopped. The captured audio is still on this computer."
-                      : "This recording couldn’t be processed."}
-                  </AlertDescription>
-                </Alert>
-              )}
-              {meeting.audio_available &&
-                !meeting.audio_cleanup_pending &&
-                meeting.state !== "recording" &&
-                (processing === "failed" ||
-                  processing === "retrying_transcription" ||
-                  processing === "awaiting_transcription") && (
+              {meeting.state !== "recording" &&
+                (delayed || processing === "awaiting_transcription") && (
                   <TranscribeRecording
                     accountId={accountId}
                     id={meeting.id}
-                    available
+                    available={
+                      !!meeting.audio_available &&
+                      !meeting.audio_cleanup_pending
+                    }
                     cloud={pending?.cloud_transcription}
+                    processing={processing}
                   />
                 )}
-              {hasWarning && (
+              {hasWarning && !delayed && (
                 <Alert className="mt-4" role="status">
                   <Info aria-hidden />
                   <AlertDescription>
@@ -366,12 +363,13 @@ export function MeetingDetail({
           </header>
           <TabsContent value="summary">
             <div className="meeting-reading-column py-5">
-              <MeetingSummary meeting={meeting} />
+              <MeetingSummary meeting={meeting} waiting={waiting} />
             </div>
           </TabsContent>
           <TabsContent value="transcript">
             <div className="meeting-reading-column py-5">
               <MeetingTranscript
+                delayed={delayed}
                 turns={turns}
                 key={jump}
                 meeting={meeting}

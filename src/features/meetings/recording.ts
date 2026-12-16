@@ -18,6 +18,7 @@ export class RecordingSession {
     statusUnavailable: false,
     busy: false,
     error: "",
+    errorMeetingId: null as string | null,
     modelReady: false,
     model: null as SpeechModelStatus | null,
     setupOpen: false,
@@ -53,6 +54,7 @@ export class RecordingSession {
       statusUnavailable: false,
       busy: false,
       error: "",
+      errorMeetingId: null as string | null,
       modelReady: false,
       model: null as SpeechModelStatus | null,
       setupOpen: false,
@@ -107,10 +109,13 @@ export class RecordingSession {
       }
     }
   }
-  private async run(action: () => Promise<void>) {
+  private async run(
+    action: () => Promise<void>,
+    errorMeetingId: string | null = null,
+  ) {
     if (!this.active || this.state.busy) return false;
     this.statusEpoch++;
-    this.patch({ busy: true, error: "" });
+    this.patch({ busy: true, error: "", errorMeetingId });
     try {
       await action();
       if (this.active) await this.poll();
@@ -131,14 +136,14 @@ export class RecordingSession {
     return this.run(() => this.port.stop());
   }
   transcribe(id: string) {
-    return this.run(() => this.port.transcribe(id));
+    return this.run(() => this.port.transcribe(id), id);
   }
   async checkModel() {
     try {
       const model = await this.port.modelStatus();
       this.patch({ model, modelReady: model.ready });
     } catch (e) {
-      this.patch({ error: String(e) });
+      this.patch({ error: String(e), errorMeetingId: null });
     }
   }
   openSetup() {

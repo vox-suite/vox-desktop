@@ -376,3 +376,26 @@ meetingFixturePort.recording = {
     }, 100);
   },
 };
+
+if (new URLSearchParams(location.search).has("transcriptionRetry")) {
+  const meeting = [...records.values()][0];
+  meeting.state = "captured";
+  meeting.audio_available = true;
+  meeting.auto_summary = "pending";
+  recordingStatus = {
+    ...recordingStatus,
+    id: meeting.id,
+    phase: "failed",
+    error: "Transcription failed (502 Bad Gateway)",
+  };
+  meetingFixturePort.pending = async () =>
+    recordingStatus.phase === "failed"
+      ? [
+          {
+            ...summary(meeting),
+            processing: "retrying_transcription",
+            cloud_transcription: true,
+          },
+        ]
+      : [];
+}

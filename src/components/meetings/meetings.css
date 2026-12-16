@@ -74,10 +74,11 @@
   font-weight: 400;
   justify-self: end;
 }
-.meeting-live,
+.meeting-list-status[data-stage="retrying_transcription"],
 .meeting-list-status[data-stage="failed"] {
   color: var(--destructive);
 }
+.meeting-live { color: var(--vox-success); }
 .meeting-list-status[data-stage="warning"] {
   color: var(--vox-warning);
 }

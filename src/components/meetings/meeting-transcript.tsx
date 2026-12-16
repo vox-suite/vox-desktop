@@ -84,11 +84,13 @@ function TranscriptTimeline({
 }
 
 export function MeetingTranscript({
+  delayed,
   meeting,
   turns,
   segmentId,
 }: {
   meeting: Meeting;
+  delayed?: boolean;
   turns: TranscriptTurn[];
   segmentId?: string;
 }) {
@@ -111,13 +113,21 @@ export function MeetingTranscript({
               <AudioLines />
             </IconTile>
           }
-          title={pending ? "Transcript pending" : "No transcript available"}
-          description={
-            meeting.state === "recording" && meeting.auto_summary
-              ? "Speech appears here as Vox processes each 30-second clip."
+          title={
+            delayed
+              ? "Transcription paused"
               : pending
-                ? "Vox transcribes the recording after the call ends."
-                : "This meeting has no saved speech."
+                ? "Transcript pending"
+                : "No transcript available"
+          }
+          description={
+            delayed
+              ? "No speech has been transcribed yet."
+              : meeting.state === "recording" && meeting.auto_summary
+                ? "Speech appears here as Vox processes each 30-second clip."
+                : pending
+                  ? "Vox transcribes the recording after the call ends."
+                  : "This meeting has no saved speech."
           }
         />
       </div>

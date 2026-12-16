@@ -1,6 +1,7 @@
 import { SpeechModelDialog } from "./speech-model-dialog";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Mic, Square, Loader2, X } from "lucide-react";
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
+import { Mic, Square, Loader2, X, CircleAlert, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -150,14 +151,6 @@ function BackgroundUpdates({
           </Button>
         </section>
       )}
-      {status.phase === "failed" && status.error && (
-        <div
-          className="border-b border-border bg-surface px-4 py-2 text-xs text-destructive"
-          role="alert"
-        >
-          {status.error}
-        </div>
-      )}
       <SpeechModelDialog session={session} />
     </>
   );
@@ -272,9 +265,7 @@ function Controls({
             ) : (
               <Button
                 size="sm"
-                disabled={
-                  busy || statusUnavailable || !observedMs
-                }
+                disabled={busy || statusUnavailable || !observedMs}
                 onClick={openRecording}
               >
                 <Mic aria-hidden /> Record meeting
@@ -415,9 +406,9 @@ function Controls({
               </span>
               <span className="block text-xs text-muted-foreground">
                 Gemini transcribes audio during the call, writes Hindi in Roman
-                Hinglish and translates other languages into English. Vox highlights
-                decisions, open questions and blockers in the recap, suggests
-                tasks for your commitments and fills in a blank title.
+                Hinglish and translates other languages into English. Vox
+                highlights decisions, open questions and blockers in the recap,
+                suggests tasks for your commitments and fills in a blank title.
               </span>
             </span>
           </label>
@@ -451,61 +442,86 @@ export function TranscribeRecording({
   id,
   available,
   cloud = false,
+  processing,
 }: {
   accountId: string;
   id: string;
   available: boolean;
   cloud?: boolean;
+  processing: "failed" | "retrying_transcription" | "awaiting_transcription";
 }) {
   const session = meetingRecording(accountId);
-  return session && available ? (
-    <Transcribe session={session} id={id} cloud={cloud} />
-  ) : null;
-}
-function Transcribe({
-  session,
-  id,
-  cloud,
-}: {
-  session: RecordingSession;
-  id: string;
-  cloud: boolean;
-}) {
-  const { status, busy, modelReady, error } = useSyncExternalStore(
-    session.subscribe,
-    session.snapshot,
+  const snapshot = useSyncExternalStore(
+    session?.subscribe ?? noopSubscribe,
+    () => session?.snapshot(),
   );
-  const active = ["recording", "stopping", "transcribing"].includes(
-    status.phase,
+  const { status, busy, modelReady } = snapshot ?? {};
+  const retrying = processing === "retrying_transcription";
+  const delayed = retrying || processing === "failed";
+  const remote = cloud || retrying;
+  const reason =
+    status?.id === id && status.phase === "failed" ? status.error : null;
+  const code = reason?.match(
+    /^Transcription failed \(([45]\d\d[ A-Za-z-]*)\)$/,
+  )?.[1];
+  const active =
+    status && ["recording", "stopping", "transcribing"].includes(status.phase);
+  const action = available && session && (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={busy || active}
+      onClick={() =>
+        remote || modelReady ? void session.transcribe(id) : session.openSetup()
+      }
+    >
+      {remote ? (
+        <>
+          <RotateCw aria-hidden /> Retry transcription
+        </>
+      ) : modelReady ? (
+        "Transcribe local audio"
+      ) : (
+        "Set up local speech"
+      )}
+    </Button>
   );
   return (
-    <div className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2 text-xs">
-      <span className="flex-1 text-muted-foreground">
-        {cloud
-          ? "Retry sends unfinished audio segments to Gemini through Vox."
-          : "Speech recognition runs on this computer."}
-      </span>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={busy || active}
-        onClick={() =>
-          cloud || modelReady
-            ? void session.transcribe(id)
-            : session.openSetup()
-        }
-      >
-        {cloud
-          ? "Retry transcription"
-          : modelReady
-            ? "Transcribe local audio"
-            : "Set up local speech"}
-      </Button>
-      {error && (
-        <p role="alert" className="w-full text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
+    <Alert
+      className={delayed ? "mt-3 border-destructive/30" : "mt-3"}
+      role={delayed ? "alert" : "status"}
+    >
+      {delayed && <CircleAlert aria-hidden className="text-destructive" />}
+      <AlertTitle>
+        {retrying
+          ? "Transcription delayed"
+          : delayed
+            ? "Recording couldn’t be processed"
+            : "Audio ready"}
+        {code && (
+          <span className="ml-2 text-xs font-normal text-destructive">
+            {code}
+          </span>
+        )}
+      </AlertTitle>
+      <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span className="min-w-0 flex-1 basis-52">
+          {available && "Audio saved on this Mac. "}
+          {retrying
+            ? "Vox will automatically retry only the unfinished audio through Gemini."
+            : available
+              ? remote
+                ? "Retry sends only unfinished audio to Gemini through Vox."
+                : "Speech recognition runs on this computer."
+              : "No local audio is available to retry."}
+        </span>
+        {action}
+        {snapshot?.error && snapshot.errorMeetingId === id && (
+          <span className="w-full text-destructive">{snapshot.error}</span>
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }
+
+const noopSubscribe = () => () => {};

@@ -143,6 +143,11 @@ export function MeetingsPage({
     )
       return;
     const newest =
+      items.find(
+        (item) =>
+          item.processing === "failed" ||
+          item.processing === "retrying_transcription",
+      ) ??
       items.find((item) => item.has_recap && !item.processing) ??
       items.find((item) => item.has_transcript && !item.processing);
     if (newest) void library.select(newest.id);
