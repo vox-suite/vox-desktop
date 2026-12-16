@@ -168,8 +168,6 @@ fn write_clean_track(
         .enable_noise_suppression(false)
         .enable_gain_controller2(false)
         .enable_post_filter(false)
-        // Use the adaptive filter's residual, before nonlinear suppression can cut overlapping speech.
-        .export_linear_output(true)
         .build()?;
     let len = mic.duration() as usize;
     mic.seek(0)?;
@@ -198,11 +196,12 @@ fn write_clean_track(
         }
         canceller.handle_render_frame(&reference)?;
         canceller.process_capture_frame(&capture, &mut processed)?;
-        let linear = canceller.try_pull_linear_output()?;
-        let frame = linear
-            .as_ref()
-            .map_or(capture.as_slice(), |packet| packet.payload().samples());
-        writer.append(start as u64 * 3, &frame[..count])?;
+        // Keep AEC3's residual suppression. Restore quiet overlapping speech
+        // by up to 1.2 dB, leaving loud peaks at their original level.
+        for sample in &mut processed[..count] {
+            *sample *= 1.0 + 0.15 * (1.0 - sample.abs()).max(0.0);
+        }
+        writer.append(start as u64 * 3, &processed[..count])?;
     }
     writer.finish()
 }
@@ -313,6 +312,32 @@ mod tests {
         );
         assert_eq!(fs::read(dir.join("mic.wav")).unwrap(), before);
         assert_eq!(fs::read(dir.join("system.wav")).unwrap(), reference_before);
+    }
+
+    #[test]
+    fn suppresses_playback_when_the_speaker_volume_changes() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let far = voice(41, 6 * RATE);
+        let mic: Vec<_> = (0..far.len())
+            .map(|i| {
+                let gain = if i < 3 * RATE { 0.25 } else { 0.85 };
+                gain * delayed(&far, i, 1088) + 0.10 * delayed(&far, i, 1152)
+            })
+            .collect();
+        write(dir, "system.wav", &far);
+        write(dir, "mic.wav", &mic);
+        let clean = prepare_microphone(dir, &AtomicBool::new(false))
+            .unwrap()
+            .unwrap();
+        let samples: Vec<_> = open(&clean)
+            .unwrap()
+            .samples::<i16>()
+            .map(|value| value.unwrap() as f32 / 32768.0)
+            .collect();
+        let window = 3 * RATE..4 * RATE;
+        let remaining = power(&samples[window.clone()]) / power(&mic[window]);
+        assert!(remaining < 0.02, "residual echo energy: {remaining}");
     }
 
     #[test]
