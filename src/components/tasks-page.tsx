@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
+import { TaskDeadlines } from "./task-deadlines";
+import "./tasks.css";
 import { TaskCard } from "./task-card";
 import { groups, type Task } from "./task-model";
 
@@ -35,7 +37,17 @@ export function TasksPage({
   const board = active === "board";
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState<string>();
+  const busy = saving !== undefined;
+  const [selectedDate, setFilter] = useState("");
+  const filter =
+    selectedDate &&
+    selectedDate !== "overdue" &&
+    Date.parse(selectedDate) < new Date(asOf).setHours(0, 0, 0, 0)
+      ? ""
+      : selectedDate;
+  const [refreshing, setRefreshing] = useState(false);
+  const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
   const [stale, setStale] = useState(false);
   const pendingRead = useRef<symbol | null>(null);
@@ -75,7 +87,8 @@ export function TasksPage({
     };
   }, [refresh]);
   async function save(body: Record<string, string>, id?: string) {
-    setBusy(true);
+    setSaving(id ?? "");
+    setNotice("");
     setFailure("");
     try {
       await platform().http.request({
@@ -83,7 +96,19 @@ export function TasksPage({
         path: id ? path + "/" + id : path,
         body,
       });
+      setNotice(
+        !id
+          ? "Task added"
+          : body.state === "done"
+            ? "Task completed"
+            : body.state === "dismissed"
+              ? "Suggestion dismissed"
+              : items?.some((task) => task.id === id && task.state === "done")
+                ? "Task reopened"
+                : "Task confirmed",
+      );
       if (!id) {
+        setFilter("");
         setOpen(false);
         setQuery("");
         if (active === "archive") setActive("board");
@@ -92,31 +117,76 @@ export function TasksPage({
       setFailure("Couldn’t save this task. Check the deadline and try again.");
     } finally {
       await refresh(true);
-      setBusy(false);
+      setSaving(undefined);
     }
   }
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 2500);
+    return () => clearTimeout(timer);
+  }, [notice]);
   const search = query.trim().toLowerCase();
+  const done = items?.filter((t) => t.state === "done").length ?? 0;
+  const confirmed = items?.filter((t) => t.state === "confirmed").length ?? 0;
+  const total = confirmed + done;
+  const matching = items?.filter(
+    (t) =>
+      (active === "archive") ===
+        (t.state === "expired" || t.state === "dismissed") &&
+      t.title.toLowerCase().includes(search),
+  );
+  const filtered = matching?.filter(
+    (t) =>
+      !filter ||
+      (filter === "overdue"
+        ? t.state === "confirmed" && Date.parse(t.due) <= asOf
+        : new Date(t.due).toDateString() === filter),
+  );
   return (
-    <PageContainer aria-label="Tasks" className="@container/tasks">
+    <PageContainer aria-label="Tasks" className="@container/tasks tasks-page">
       <PageHeader>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h1 className="vox-page-title">Tasks</h1>
+        <div className="flex min-w-0 items-center gap-3">
           {items && (
-            <span className="text-xs text-muted-foreground" aria-live="polite">
-              {items.filter((t) => t.state === "confirmed").length} open ·{" "}
-              {items.filter((t) => t.state === "suggested").length} to review
-            </span>
+            <svg className="task-ring" viewBox="0 0 40 40" aria-hidden>
+              <circle cx="20" cy="20" r="16" />
+              <circle
+                cx="20"
+                cy="20"
+                r="16"
+                pathLength="100"
+                strokeDasharray="100"
+                strokeDashoffset={total ? 100 - (100 * done) / total : 100}
+              />
+            </svg>
           )}
+          <div>
+            <h1 className="vox-page-title">Tasks</h1>
+            {items && (
+              <div className="text-xs text-muted-foreground" aria-live="polite">
+                {total ? `${done} of ${total} done · ` : ""}
+                {items.filter((t) => t.state === "suggested").length} to review
+              </div>
+            )}
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <Button
             size="icon-sm"
             variant="ghost"
-            disabled={busy}
+            disabled={busy || refreshing}
             aria-label="Refresh tasks"
-            onClick={() => void refresh()}
+            onClick={async () => {
+              setRefreshing(true);
+              try {
+                await refresh();
+              } finally {
+                setRefreshing(false);
+              }
+            }}
           >
-            <RefreshCw />
+            <RefreshCw
+              className={refreshing ? "motion-safe:animate-spin" : ""}
+            />
           </Button>
           <Dialog
             open={open}
@@ -128,9 +198,9 @@ export function TasksPage({
             }}
           >
             <DialogTrigger asChild>
-              <Button>
+              <Button aria-label="New task">
                 <Plus />
-                New task
+                <span>New task</span>
               </Button>
             </DialogTrigger>
             <DialogContent>
@@ -177,22 +247,25 @@ export function TasksPage({
       </PageHeader>
       <Tabs
         value={active}
-        onValueChange={setActive}
+        onValueChange={(next) => {
+          if (next === "archive") setFilter("");
+          setActive(next);
+        }}
         className="min-h-0 flex-1 gap-0"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 px-(--vox-page-inset) py-4">
           <TabsList aria-label="Task view">
-            <TabsTrigger value="board">
+            <TabsTrigger value="board" aria-label="Board">
               <Columns3 />
-              Board
+              <span>Board</span>
             </TabsTrigger>
-            <TabsTrigger value="list">
+            <TabsTrigger value="list" aria-label="List">
               <List />
-              List
+              <span>List</span>
             </TabsTrigger>
-            <TabsTrigger value="archive">
+            <TabsTrigger value="archive" aria-label="Archive">
               <Archive />
-              Archive
+              <span>Archive</span>
             </TabsTrigger>
           </TabsList>
           <label className="relative w-full @min-[36rem]/tasks:w-56">
@@ -224,12 +297,22 @@ export function TasksPage({
           </p>
         )}
         <PageBody className="@container px-(--vox-page-inset) pb-5">
+          {active !== "archive" && !matching && !stale && (
+            <div aria-hidden className="task-deadlines task-loading" />
+          )}
+          {active !== "archive" && matching && (
+            <TaskDeadlines
+              tasks={matching}
+              asOf={asOf}
+              filter={filter}
+              onFilter={setFilter}
+            />
+          )}
+
           <TabsContent
             value={active}
             key={active}
-            className={
-              board ? "grid gap-5 @min-[660px]:grid-cols-3" : "grid gap-5"
-            }
+            className={board ? "task-board" : "task-list"}
           >
             {states
               .filter(
@@ -238,18 +321,14 @@ export function TasksPage({
                   (state === "expired" || state === "dismissed"),
               )
               .map((state) => {
-                const rows = items?.filter(
-                  (t) =>
-                    t.state === state && t.title.toLowerCase().includes(search),
-                );
+                const rows = filtered?.filter((t) => t.state === state);
                 const { icon: Icon, tone, label, empty } = groups[state];
                 return (
                   <section
                     key={state}
                     aria-label={label}
-                    className={
-                      board ? "min-w-0 border-t border-border pt-1" : "min-w-0"
-                    }
+                    className="task-group"
+                    data-state={state}
                   >
                     <header className="flex items-center gap-2 px-1 py-2">
                       <Icon aria-hidden className={"size-4 " + tone} />
@@ -268,23 +347,17 @@ export function TasksPage({
                       />
                     )}
                     {rows?.length === 0 && (
-                      <p className="mt-1 rounded-xl bg-surface px-4 py-7 text-center text-sm leading-5 text-muted-foreground">
-                        {search ? "No matching tasks" : empty}
+                      <p className="task-empty">
+                        {search || filter ? "No matching tasks" : empty}
                       </p>
                     )}
-                    <ul
-                      className={
-                        board
-                          ? "grid grid-cols-1 gap-2.5 pt-1"
-                          : "divide-y divide-border border-y border-border"
-                      }
-                    >
+                    <ul>
                       {rows?.map((task) => (
                         <TaskCard
                           key={task.id}
                           asOf={asOf}
                           task={task}
-                          board={board}
+                          saving={saving === task.id}
                           busy={busy}
                           openMeeting={onOpenMeeting}
                           move={(next) => void save({ state: next }, task.id)}
@@ -297,6 +370,9 @@ export function TasksPage({
           </TabsContent>
         </PageBody>
       </Tabs>
+      <div role="status" className="task-notice">
+        {notice}
+      </div>
     </PageContainer>
   );
 }

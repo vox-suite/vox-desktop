@@ -1,31 +1,63 @@
-import { ArrowUpRight, CalendarClock, Check } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarClock,
+  Check,
+  Undo2,
+  Mic,
+  MessageCircle,
+  NotebookPen,
+  Sun,
+  Sparkles,
+  UserRound,
+  Loader2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-
 import { groups, type Task, type Status } from "./task-model";
 
-const origins: Partial<Record<Task["origin"], string>> = {
-  voice: "Voice chat",
-  chat: "Vox chat",
-  day_event: "Day review",
-  agent: "From Vox",
-};
+const origins = {
+  voice: [Mic, "Voice chat"],
+  chat: [MessageCircle, "Vox chat"],
+  day_event: [Sun, "Day review"],
+  agent: [Sparkles, "From Vox"],
+  manual: [UserRound, "Personal"],
+  meeting: [NotebookPen, "Meeting"],
+  meeting_unassigned: [NotebookPen, "Meeting"],
+} as const;
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
 });
+const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
+const shortFormat = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+function deadline(due: Date, asOf: number) {
+  const day = new Date(asOf);
+  if (day.toDateString() === due.toDateString())
+    return "today, " + timeFormat.format(due);
+  if (day.getFullYear() !== due.getFullYear()) return dateFormat.format(due);
+  day.setDate(day.getDate() + 1);
+  return day.toDateString() === due.toDateString()
+    ? "tomorrow, " + timeFormat.format(due)
+    : shortFormat.format(due);
+}
 
 export function TaskCard({
   asOf,
   task,
-  board,
   busy,
+  saving,
   openMeeting,
   move,
 }: {
   asOf: number;
   task: Task;
-  board: boolean;
   busy: boolean;
+  saving: boolean;
   openMeeting: (id: string) => void;
   move: (state: Status) => void;
 }) {
@@ -36,66 +68,55 @@ export function TaskCard({
     task.origin === "meeting_unassigned" &&
     state !== "confirmed" &&
     state !== "done";
+  const [Icon, origin] = origins[task.origin] ?? origins.manual;
   const action = groups[state].action;
+  const prefix = overdue
+    ? "Overdue · "
+    : state === "suggested"
+      ? "Expires "
+      : state === "expired"
+        ? "Expired "
+        : state === "confirmed"
+          ? "Due "
+          : "Deadline · ";
   return (
-    <li
-      className={
-        board
-          ? "min-w-0 rounded-xl border border-border bg-surface p-4"
-          : "flex flex-wrap items-center justify-between gap-2 py-3 px-1"
-      }
-    >
-      <div className={board ? "" : "min-w-48 flex-1"}>
-        <div className="flex min-h-5 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+    <li className="task-entry" data-state={state} aria-busy={saving}>
+      <div className="task-content">
+        <h3>{task.title}</h3>
+        <div className="task-metadata">
           {meeting ? (
             <Button
               variant="link"
               size="xs"
               aria-label="Open meeting"
-              className="h-auto gap-1 p-0 text-xs text-muted-foreground hover:text-foreground"
+              className="h-auto gap-1 p-0 text-xs"
               onClick={() => openMeeting(meeting)}
             >
+              <NotebookPen />
               Meeting
-              <ArrowUpRight className="size-3" />
+              <ArrowUpRight />
             </Button>
           ) : (
-            (origins[task.origin] ?? "Personal")
-          )}
-          {unclear && (
-            <span className="rounded-md bg-warning/10 px-1.5 py-0.5 font-medium text-warning">
-              Review ownership
+            <span>
+              <Icon />
+              {origin}
             </span>
           )}
+          {unclear && <span className="task-ownership">Review ownership</span>}
         </div>
-        <h3
-          className={
-            "my-2 font-sans text-sm font-semibold leading-5 [overflow-wrap:anywhere] " +
-            (state === "done" ? "text-muted-foreground line-through" : "")
-          }
-        >
-          {task.title}
-        </h3>
-        <time
-          dateTime={task.due}
-          title={dateFormat.format(due)}
-          className={
-            "flex flex-wrap items-center gap-1.5 text-xs " +
-            (overdue ? "text-destructive" : "text-muted-foreground")
-          }
-        >
-          <CalendarClock aria-hidden className="size-3.5" />
-          {overdue ? "Overdue · " : state === "suggested" ? "Expires " : "Due "}
-          {dateFormat.format(due)}
-          {task.estimated && <span>· Estimated</span>}
-        </time>
       </div>
+      <time
+        dateTime={task.due}
+        title={dateFormat.format(due)}
+        className={overdue ? "text-destructive" : "text-muted-foreground"}
+      >
+        <CalendarClock aria-hidden />
+        {prefix}
+        {deadline(due, asOf)}
+        {task.estimated && <span>· Estimated</span>}
+      </time>
       {action && (
-        <div
-          className={
-            "flex flex-wrap items-center justify-end gap-1 " +
-            (board ? "mt-4" : "")
-          }
-        >
+        <div className="task-actions">
           {state === "suggested" && (
             <Button
               disabled={busy}
@@ -109,11 +130,17 @@ export function TaskCard({
           )}
           <Button
             size="sm"
-            variant={state === "suggested" ? "default" : "outline"}
+            variant={state === "suggested" ? "secondary" : "ghost"}
             disabled={busy}
             onClick={() => move(action.next)}
           >
-            {state !== "done" && <Check />}
+            {saving ? (
+              <Loader2 className="motion-safe:animate-spin" />
+            ) : state === "done" ? (
+              <Undo2 />
+            ) : (
+              <Check />
+            )}
             {action.label}
           </Button>
         </div>
