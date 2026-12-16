@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { CanvasPanel } from "@/components/ui/canvas-panel";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Textarea } from "@/components/ui/textarea";
+import { TaskChecklist, type ChecklistChange } from "./task-checklist";
 import { groups, type Task } from "./task-model";
 
 const fullDate = new Intl.DateTimeFormat(undefined, {
@@ -23,6 +24,7 @@ export function TaskDetails({
   origin,
   busy,
   onSave,
+  onChecklist,
   onOpenMeeting,
   children,
   onClose,
@@ -30,6 +32,7 @@ export function TaskDetails({
   task: Task;
   origin: string;
   busy: boolean;
+  onChecklist: (change: ChecklistChange) => Promise<boolean>;
   onSave: (text: string) => Promise<boolean>;
   onOpenMeeting: (id: string) => void;
   children: ReactNode;
@@ -180,6 +183,11 @@ export function TaskDetails({
             </p>
           )}
         </section>
+        <TaskChecklist
+          task={task}
+          busy={busy || editing}
+          onChange={onChecklist}
+        />
       </div>
     </CanvasPanel>
   );

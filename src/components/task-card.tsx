@@ -3,6 +3,7 @@ import {
   CalendarClock,
   Check,
   Undo2,
+  ListChecks,
   NotebookPen,
   Loader2,
 } from "lucide-react";
@@ -130,6 +131,13 @@ export function TaskCard({
             <span>
               <Icon />
               {origin}
+            </span>
+          )}
+          {!!task.subtasks?.length && (
+            <span title="Subtasks completed">
+              <ListChecks />
+              {task.subtasks.filter((step) => step.done).length}/
+              {task.subtasks.length}
             </span>
           )}
           {unclear && <span className="task-ownership">Review ownership</span>}

@@ -1,4 +1,5 @@
 import {
+  Blocks,
   Mic,
   MessageCircle,
   NotebookPen,
@@ -17,12 +18,14 @@ export type Status =
 export type Task = {
   id: string;
   title: string;
+  subtasks?: { id: string; title: string; done: boolean; manual: boolean }[];
   description?: string | null;
   created_at?: string;
   state: Status;
   due: string;
   estimated: boolean;
   origin:
+    | "devrev"
     | "chat"
     | "voice"
     | "day_event"
@@ -85,6 +88,7 @@ export const origins = {
   chat: [MessageCircle, "Vox chat"],
   day_event: [Sun, "Day review"],
   agent: [Sparkles, "From Vox"],
+  devrev: [Blocks, "DevRev"],
   manual: [UserRound, "Personal"],
   meeting: [NotebookPen, "Meeting"],
   meeting_unassigned: [NotebookPen, "Meeting"],

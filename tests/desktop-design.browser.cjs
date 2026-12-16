@@ -66,6 +66,10 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         theme,
       );
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      await expect(page.locator('[data-slot="sidebar-inner"]')).toHaveCSS(
+        "background-image",
+        /radial-gradient\(98% 32%/,
+      );
       let neutralPalette;
       for (const accent of ["Blue", "Red", "Orange"]) {
         await picker.getByText(accent, { exact: true }).click();

@@ -21,6 +21,7 @@ import {
 import { TaskDeadlines } from "./task-deadlines";
 import "./tasks.css";
 import { CanvasWorkbench } from "@/components/ui/canvas-panel";
+import type { ChecklistChange } from "./task-checklist";
 import { TaskDetails } from "./task-details";
 import { TaskCard, TaskActions } from "./task-card";
 import { groups, origins, type Task } from "./task-model";
@@ -145,7 +146,10 @@ export function TasksPage({
       void refresh(true);
     }
   }
-  async function save(body: Record<string, string>, id?: string) {
+  async function save(
+    body: Record<string, string> | ChecklistChange,
+    id?: string,
+  ) {
     setSaving(id ?? "");
     setNotice("");
     setFailure("");
@@ -155,7 +159,13 @@ export function TasksPage({
         path: id ? path + "/" + id : path,
         body,
       });
-      setNotice(id ? "Description saved" : "Task added");
+      setNotice(
+        !id
+          ? "Task added"
+          : "description" in body
+            ? "Description saved"
+            : "Subtasks updated",
+      );
       if (!id) {
         setFilter("");
         setOpen(false);
@@ -213,6 +223,7 @@ export function TasksPage({
               busy={busy || moves.has(selected.id)}
               onClose={closeDetails}
               onOpenMeeting={onOpenMeeting}
+              onChecklist={(change) => save(change, selected.id)}
               onSave={(description) => save({ description }, selected.id)}
             >
               {groups[selected.state].action && (

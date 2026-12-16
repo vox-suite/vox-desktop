@@ -56,3 +56,5 @@ Run `npm run build` and `npm run lint`. Start `npm run dev -- --host 127.0.0.1 -
 Check both themes, theme switching, narrow and wide windows, keyboard focus, reduced motion, inactive/loading/error states and long content. Check 4.5 to 1 contrast for normal text. Keep status meaning available to assistive technology. Use fictional records in previews. Browser fixtures cannot verify native window behavior, device permissions or actual calls.
 
 For earlier architecture and prototype notes see the [previous specification](https://github.com/vox-suite/vox-desktop/blob/2763d600814be9a62042437a08b6301326c1e2b7/design.md). Current module boundaries are in [AGENTS.md](AGENTS.md).
+
+Keep the sidebar sheen inside its own width so it fades before the divider in either theme. Task cards show completed and total steps alongside the source. Keep the interactive checklist in the split detail panel, with labeled native checkboxes, visible completion text and a keyboard-accessible add field. Completing a step leaves the parent stage unchanged.

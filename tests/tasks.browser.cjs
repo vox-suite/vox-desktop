@@ -37,6 +37,12 @@ const {
       .toBeGreaterThan(before.width);
     await expect(details).toContainText("Estimated deadline");
     await expect(details).toContainText("Include milestones");
+    await details.getByLabel("Estimate costs").check();
+    await expect(details).toContainText("1 of 1 done");
+    await details.getByLabel("New subtask").fill("Share draft");
+    await click("Add subtask");
+    await expect(details).toContainText("1 of 2 done");
+    await expect(details.getByLabel("Share draft")).not.toBeChecked();
     await click("Edit");
     await details
       .getByLabel("Description")

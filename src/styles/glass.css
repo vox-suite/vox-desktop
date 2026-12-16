@@ -1,7 +1,7 @@
 @layer components {
   [data-slot="sidebar-inner"] {
     background-image: radial-gradient(
-      ellipse 155% 32% at 0% 0%,
+      ellipse 98% 32% at 0% 0%,
       var(--vox-glass-sheen),
       transparent
     );
