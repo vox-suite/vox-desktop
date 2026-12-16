@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   Check,
+  CalendarDays,
+  Clock3,
+  Mic,
+  Monitor,
   CircleAlert,
   Download,
   Info,
@@ -41,6 +45,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { TranscribeRecording } from "./recording-controls";
+import { MeetingConversation } from "./meeting-conversation";
+import { conversationTurns } from "./conversation-turns";
 import { MeetingTranscript } from "./meeting-transcript";
 import { meetingProgress } from "@/features/meetings/progress";
 
@@ -83,9 +89,16 @@ export function MeetingDetail({
   const evidenceOpener = useRef<HTMLButtonElement>(null);
   const [jump, setJump] = useState(0);
   const jumpToTranscript = useRef(false);
-  const hasTranscript = meeting.tracks.some(
-    (track) => track.segments.length > 0,
+  const turns = useMemo(
+    () => conversationTurns(meeting.tracks),
+    [meeting.tracks],
   );
+  const hasTranscript = turns.length > 0;
+  function jumpToTurn(id: string) {
+    setSegment(id);
+    setJump((value) => value + 1);
+    setActiveTab("transcript");
+  }
   const recapReady = !!meeting.analysis && !meeting.analysis.stale;
   const progress = meetingProgress(meeting, processing, hasTranscript);
   const progressLabel = progress?.label;
@@ -144,13 +157,16 @@ export function MeetingDetail({
                     {meeting.title}
                   </h2>
                   <div className="meeting-document-meta">
-                    <time dateTime={new Date(meeting.created_ms).toISOString()}>
-                      {new Date(meeting.created_ms).toLocaleString(undefined, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                        timeZone: timezone,
-                      })}
+                    <time
+                      className="inline-flex items-center gap-1.5"
+                      dateTime={new Date(meeting.created_ms).toISOString()}
+                    >
+                      <CalendarDays aria-hidden className="size-3.5" />
+                      {date.format(meeting.created_ms)}
                     </time>
+                    {meeting.state === "recording" && (
+                      <span className="meeting-live">Recording</span>
+                    )}
                     {recapReady && (
                       <span className="meeting-ready">
                         <Check className="size-3" aria-hidden /> Recap ready
@@ -326,6 +342,14 @@ export function MeetingDetail({
                   </AlertDescription>
                 </Alert>
               )}
+              {hasTranscript && (
+                <MeetingConversation
+                  turns={turns}
+                  duration={recordedMs}
+                  selected={segment}
+                  onJump={jumpToTurn}
+                />
+              )}
               <TabsList
                 variant="line"
                 aria-label="Meeting content"
@@ -348,6 +372,7 @@ export function MeetingDetail({
           <TabsContent value="transcript">
             <div className="meeting-reading-column py-5">
               <MeetingTranscript
+                turns={turns}
                 key={jump}
                 meeting={meeting}
                 segmentId={segment}
@@ -363,36 +388,45 @@ export function MeetingDetail({
             <h3 id="meeting-details-title">Meeting details</h3>
             <dl className="meeting-context-facts">
               <div>
-                <dt>Recorded duration</dt>
-                <dd>
+                <dt>
+                  <Clock3 aria-hidden />
+                  Recorded duration
+                </dt>
+                <dd className="meeting-duration">
                   {recordedMs > 0
                     ? formatTranscriptTime(recordedMs)
                     : "Unavailable"}
                 </dd>
               </div>
               <div>
-                <dt>Started</dt>
-                <dd>
-                  <time dateTime={new Date(meeting.created_ms).toISOString()}>
-                    {date.format(meeting.created_ms)}
-                  </time>
-                </dd>
-              </div>
-              <div>
                 <dt>Audio sources</dt>
-                <dd>
-                  {[
-                    meeting.mic_frames > 0 ||
-                    meeting.tracks.some((track) => track.source === "mic")
-                      ? "Microphone"
-                      : "",
-                    meeting.system_frames > 0 ||
-                    meeting.tracks.some((track) => track.source === "system")
-                      ? "Computer audio"
-                      : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ") || "Unavailable"}
+                <dd className="meeting-audio-sources">
+                  {(["mic", "system"] as const).map((source) => {
+                    const count = turns.filter(
+                      (turn) => turn.source === source,
+                    ).length;
+                    const mic = source === "mic";
+                    if (
+                      !(mic ? meeting.mic_frames : meeting.system_frames) &&
+                      !meeting.tracks.some((track) => track.source === source)
+                    )
+                      return null;
+                    return (
+                      <div key={source} data-source={source}>
+                        {mic ? <Mic aria-hidden /> : <Monitor aria-hidden />}
+                        {mic ? "Microphone" : "Computer audio"}
+                        {count > 0 && (
+                          <span>
+                            {count} {count === 1 ? "turn" : "turns"}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {!meeting.mic_frames &&
+                    !meeting.system_frames &&
+                    !meeting.tracks.length &&
+                    "Unavailable"}
                 </dd>
               </div>
             </dl>
@@ -434,9 +468,7 @@ export function MeetingDetail({
             event.preventDefault();
             if (jumpToTranscript.current) {
               jumpToTranscript.current = false;
-              setSegment(evidence?.id);
-              setJump((current) => current + 1);
-              setActiveTab("transcript");
+              if (evidence) jumpToTurn(evidence.id);
             } else {
               evidenceOpener.current?.focus();
             }

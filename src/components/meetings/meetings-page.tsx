@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -16,6 +17,8 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { meetingLibrary } from "@/features/meetings/api";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
 import { platform } from "@/platform";
+import { WindowForegroundContext } from "@/hooks/use-window-foreground";
+import type { MeetingSummary } from "@/features/meetings/types";
 import { MeetingDiscovery } from "./meeting-discovery";
 import { MeetingDetail } from "./meeting-detail";
 import "./meetings.css";
@@ -29,6 +32,43 @@ const processingLabel = {
   awaiting_transcription: "Audio ready",
   preparing_recap: "Preparing recap",
 } as const;
+
+function MeetingStatus({ meeting }: { meeting: MeetingSummary }) {
+  if (meeting.state === "recording")
+    return <span className="meeting-live">Recording</span>;
+  if (meeting.processing)
+    return (
+      <span className="meeting-list-status" data-stage={meeting.processing}>
+        {processingLabel[meeting.processing]}
+      </span>
+    );
+  if (
+    meeting.state === "failed" ||
+    meeting.state === "interrupted" ||
+    meeting.state === "partial"
+  )
+    return (
+      <span className="meeting-list-status" data-stage="warning">
+        {meeting.state === "failed"
+          ? "Needs attention"
+          : meeting.state === "partial"
+            ? "Partial"
+            : "Interrupted"}
+      </span>
+    );
+  return (
+    <span
+      className="meeting-list-status"
+      data-stage={meeting.has_recap ? "ready" : "saved"}
+    >
+      {meeting.has_recap
+        ? "Recap ready"
+        : meeting.has_transcript
+          ? "Transcript"
+          : "Saved"}
+    </span>
+  );
+}
 
 function MeetingDetailLoading() {
   return (
@@ -56,6 +96,7 @@ export function MeetingsPage({
   navigation?: boolean;
   onOpenSettings?: () => void;
 }) {
+  const foreground = useContext(WindowForegroundContext);
   const { timezone } = useDesktopContext();
   const library = meetingLibrary(accountId);
   const state = useSyncExternalStore(library.subscribe, library.snapshot);
@@ -204,6 +245,7 @@ export function MeetingsPage({
   return (
     <PageContainer
       className="meetings-page no-drag"
+      data-motion={foreground}
       aria-label="Meeting library"
     >
       <h1 className="sr-only">Meetings</h1>
@@ -333,7 +375,7 @@ export function MeetingsPage({
                           }
                           onClick={() => void library.select(meeting.id)}
                         >
-                          <span className="line-clamp-2 min-w-0 text-[13px] leading-5 whitespace-normal wrap-anywhere">
+                          <span className="col-span-full line-clamp-2 min-w-0 text-sm leading-5 whitespace-normal wrap-anywhere">
                             {meeting.title}
                           </span>
                           <time
@@ -347,14 +389,7 @@ export function MeetingsPage({
                               ? dates.time.format(meeting.created_ms)
                               : dates.day.format(meeting.created_ms)}
                           </time>
-                          {(meeting.processing ||
-                            meeting.state === "recording") && (
-                            <span className="meeting-list-status">
-                              {meeting.processing
-                                ? processingLabel[meeting.processing]
-                                : "Recording"}
-                            </span>
-                          )}
+                          <MeetingStatus meeting={meeting} />
                         </Button>
                       </li>
                     ))}

@@ -116,6 +116,18 @@ const assert = require("node:assert/strict");
       "true",
     );
     await expect(turns.last()).toBeFocused();
+    const strip = page.getByRole("button", { name: /Jump to transcript/ });
+    await page.getByRole("tab", { name: "Recap" }).click();
+    await strip.focus();
+    await strip.press("ArrowLeft");
+    await expect(strip).toHaveAccessibleName(/Computer audio.*0:03/);
+    await strip.press("Enter");
+    await expect(turns.nth(1)).toBeFocused();
+    const bounds = await strip.boundingBox();
+    await strip.click({ position: { x: bounds.width * 0.22, y: 8 } });
+    await expect(turns.first()).toBeFocused();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(page.locator(".meeting-ready")).toHaveCSS("animation-name", "none");
     const search = page.getByRole("searchbox", { name: "Search meetings" });
     await search.fill("planning notes 22");
     await expect(open("Planning notes 22")).toBeVisible();
