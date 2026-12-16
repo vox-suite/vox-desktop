@@ -6,7 +6,7 @@ const {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({
-      viewport: { width: 780, height: 640 },
+      viewport: { width: 1120, height: 640 },
     });
     const url =
       (process.env.VOX_MEETINGS_TEST_URL || "http://127.0.0.1:1432") +
@@ -19,7 +19,36 @@ const {
       page
         .getByRole("tab", { name: new RegExp(name, "i") })
         .click({ timeout: 4000 });
-    await expect(page.getByText(/Estimated/)).toBeVisible();
+    const details = page.locator("#task-details");
+    await expect(page.getByRole("heading", { name: "To do" })).toBeVisible();
+    await expect(page.locator(".task-entry time")).toHaveAttribute(
+      "datetime",
+      "2029-01-11T11:00:00Z",
+    );
+    await expect(page.locator(".task-entry time")).toContainText("Created");
+    await click("Send the launch proposal");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(".task-open")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    const handle = page.getByLabel("Resize task details");
+    await expect(handle).toBeVisible();
+    const before = await details.boundingBox();
+    await handle.press("ArrowLeft");
+    await expect
+      .poll(async () => (await details.boundingBox()).width)
+      .toBeGreaterThan(before.width);
+    await expect(details).toContainText("Estimated deadline");
+    await expect(details).toContainText("Include milestones");
+    await click("Edit");
+    await details
+      .getByLabel("Description")
+      .fill("Send to Priya before review.");
+    await click("Save description");
+    await expect(details).toContainText("Send to Priya");
+    await page.keyboard.press("Escape");
+    await expect(details).toHaveCount(0);
     await expect(page.getByText("Review ownership")).toBeVisible();
     const reads = await page.evaluate(() => {
       let count = 0;
@@ -32,6 +61,8 @@ const {
     });
     expect(reads).toBe(1);
     const search = page.getByRole("searchbox");
+    await search.fill("priya");
+    await expect(page.locator(".task-entry")).toHaveCount(1);
     await search.fill("nothing");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
     await search.fill("");
@@ -43,6 +74,11 @@ const {
     await click("Confirm");
     await expect(page.getByText(/0 of 1 done/)).toBeVisible();
     await tab("List");
+    await expect(page.locator(".task-entry time")).toHaveAttribute(
+      "datetime",
+      "2030-02-01T09:00:00Z",
+    );
+    await expect(page.locator(".task-entry time")).toContainText("Due");
     await click("Mark done");
     await expect(page.getByText(/1 of 1 done/)).toBeVisible();
     await tab("Board");
@@ -51,9 +87,19 @@ const {
     await page
       .getByPlaceholder("Send the project proposal")
       .fill("Review budget");
+    await page
+      .getByPlaceholder("Add context or next steps")
+      .fill("Compare January invoices");
     await page.getByLabel("Deadline").fill("2029-01-12T09:30");
     await click("Add task");
-    await expect(page.getByText("Review budget")).toBeVisible();
+    await click("Review budget");
+    await expect(details).toContainText("Compare January invoices");
+    await click("Edit");
+    await details.getByLabel("Description").fill("");
+    await click("Save description");
+    await expect(details).toContainText("No description yet.");
+    await page.keyboard.press("Escape");
+    await expect(details).toHaveCount(0);
     await page.getByRole("button", { name: /^Overdue/ }).click();
     await tab("List");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
@@ -72,9 +118,17 @@ const {
     await expect(page.getByRole("button", { name: /^Overdue/ })).toBeVisible();
     expect(
       await page
-        .locator("[data-page-body]")
+        .locator(".tasks-page [data-page-body]")
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
     ).toBe(true);
+    await click("Review budget");
+    await expect(details.getByLabel("Close details")).toBeFocused();
+    await expect(handle).toBeHidden();
+    await expect(
+      details.getByText("Created", { exact: true }),
+    ).toBeInViewport();
+    await click("Close details");
+    await expect(page.locator(".task-open")).toBeFocused();
     await page.reload();
     await click("Dismiss");
     await tab("Archive");

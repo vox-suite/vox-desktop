@@ -186,7 +186,9 @@ export function HomeShell({
         <SidebarInset
           data-tauri-drag-region
           className={
-            activeTab === "connections" || activeTab === "timeline"
+            activeTab === "connections" ||
+            activeTab === "timeline" ||
+            activeTab === "tasks"
               ? "vox-canvas-inset"
               : activeTab === "agent"
                 ? "vox-content-frame vox-map-inset pointer-events-none"

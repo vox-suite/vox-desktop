@@ -25,7 +25,9 @@ export function BrandMark({
     );
   }
   return (
-    <div
+    <span
+      aria-hidden="true"
+      data-slot="icon-tile"
       className={cn(
         "flex size-12 shrink-0 items-center justify-center rounded-lg",
         className,
@@ -40,13 +42,17 @@ export function BrandMark({
           src={brand.logo}
           alt=""
           className={cn(
-            "size-7 object-contain",
+            "size-[58%] object-contain",
             brand.monochrome && "dark:invert",
           )}
         />
       ) : (
-        <brand.icon className="size-6" style={{ color: brand.color }} />
+        <brand.icon
+          strokeWidth={2.8}
+          className="size-[62%]"
+          style={{ color: brand.color }}
+        />
       )}
-    </div>
+    </span>
   );
 }

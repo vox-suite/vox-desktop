@@ -3,26 +3,12 @@ import {
   CalendarClock,
   Check,
   Undo2,
-  Mic,
-  MessageCircle,
   NotebookPen,
-  Sun,
-  Sparkles,
-  UserRound,
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { groups, type Task, type Status } from "./task-model";
+import { groups, origins, type Task, type Status } from "./task-model";
 
-const origins = {
-  voice: [Mic, "Voice chat"],
-  chat: [MessageCircle, "Vox chat"],
-  day_event: [Sun, "Day review"],
-  agent: [Sparkles, "From Vox"],
-  manual: [UserRound, "Personal"],
-  meeting: [NotebookPen, "Meeting"],
-  meeting_unassigned: [NotebookPen, "Meeting"],
-} as const;
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
@@ -52,6 +38,8 @@ export function TaskCard({
   busy,
   saving,
   openMeeting,
+  selected,
+  onSelect,
   move,
 }: {
   asOf: number;
@@ -59,6 +47,8 @@ export function TaskCard({
   busy: boolean;
   saving: boolean;
   openMeeting: (id: string) => void;
+  selected: boolean;
+  onSelect: (button: HTMLButtonElement) => void;
   move: (state: Status) => void;
 }) {
   const { state, meeting_id: meeting } = task;
@@ -69,7 +59,7 @@ export function TaskCard({
     state !== "confirmed" &&
     state !== "done";
   const [Icon, origin] = origins[task.origin] ?? origins.manual;
-  const action = groups[state].action;
+
   const prefix = overdue
     ? "Overdue · "
     : state === "suggested"
@@ -79,10 +69,30 @@ export function TaskCard({
         : state === "confirmed"
           ? "Due "
           : "Deadline · ";
+  const controls = (
+    <TaskActions state={state} busy={busy} saving={saving} move={move} />
+  );
+  const created = state === "suggested" && task.created_at;
+  const displayed = created ? new Date(created) : due;
   return (
-    <li className="task-entry" data-state={state} aria-busy={saving}>
+    <li
+      className="task-entry"
+      data-state={state}
+      data-selected={selected}
+      aria-busy={saving}
+    >
       <div className="task-content">
-        <h3>{task.title}</h3>
+        <h3>
+          <button
+            type="button"
+            className="task-open"
+            aria-expanded={selected}
+            aria-controls={selected ? "task-details" : undefined}
+            onClick={(e) => onSelect(e.currentTarget)}
+          >
+            {task.title}
+          </button>
+        </h3>
         <div className="task-metadata">
           {meeting ? (
             <Button
@@ -106,45 +116,62 @@ export function TaskCard({
         </div>
       </div>
       <time
-        dateTime={task.due}
-        title={dateFormat.format(due)}
+        dateTime={created || task.due}
+        title={dateFormat.format(displayed)}
         className={overdue ? "text-destructive" : "text-muted-foreground"}
       >
         <CalendarClock aria-hidden />
-        {prefix}
-        {deadline(due, asOf)}
-        {task.estimated && <span>· Estimated</span>}
+        {created ? "Created " : prefix}
+        {deadline(displayed, asOf)}
+        {!created && task.estimated && <span>· Estimated</span>}
       </time>
-      {action && (
-        <div className="task-actions">
-          {state === "suggested" && (
-            <Button
-              disabled={busy}
-              size="sm"
-              variant="ghost"
-              className="mr-auto text-muted-foreground"
-              onClick={() => move("dismissed")}
-            >
-              Dismiss
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant={state === "suggested" ? "secondary" : "ghost"}
-            disabled={busy}
-            onClick={() => move(action.next)}
-          >
-            {saving ? (
-              <Loader2 className="motion-safe:animate-spin" />
-            ) : state === "done" ? (
-              <Undo2 />
-            ) : (
-              <Check />
-            )}
-            {action.label}
-          </Button>
-        </div>
-      )}
+      {controls}
     </li>
+  );
+}
+
+export function TaskActions({
+  state,
+  busy,
+  saving,
+  move,
+}: {
+  state: Status;
+  busy: boolean;
+  saving: boolean;
+  move: (state: Status) => void;
+}) {
+  const action = groups[state].action;
+  return (
+    action && (
+      <div className="task-actions">
+        {state === "suggested" && (
+          <Button
+            disabled={busy}
+            size="sm"
+            variant="ghost"
+            className="mr-auto text-muted-foreground"
+            onClick={() => move("dismissed")}
+          >
+            Dismiss
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant={state === "suggested" ? "secondary" : "ghost"}
+          disabled={busy}
+          onClick={() => move(action.next)}
+        >
+          {saving ? (
+            <Loader2 className="motion-safe:animate-spin" />
+          ) : state === "done" ? (
+            <Undo2 />
+          ) : (
+            <Check />
+          )}
+          {action.label}
+        </Button>
+      </div>
+    )
   );
 }

@@ -13,7 +13,6 @@ import {
   Activity,
   BrainCircuit,
   ContactRound,
-  NotebookPen,
   PanelsTopLeft,
   AudioWaveform,
   AudioLines,
@@ -64,7 +63,8 @@ import {
 import { Card } from "@/components/ui/card";
 import { IconTile } from "@/components/ui/icon-tile";
 import { VoxLogo } from "@/components/vox-logo";
-import devrevLogo from "@/assets/brands/devrev.svg";
+import { BrandMark } from "@/components/connected-apps/brand-mark";
+import { getBrand } from "@/components/connected-apps/brands";
 import githubLogo from "@/assets/brands/github.svg";
 import gmailLogo from "@/assets/brands/gmail.svg";
 import googleCalendarLogo from "@/assets/brands/google-calendar.svg";
@@ -86,7 +86,6 @@ const icons: Record<string, string | LucideIcon> = {
   agent: AudioLines,
   agent_identity: ContactRound,
   model: BrainCircuit,
-  meetings: NotebookPen,
   orchestrator: Route,
   database: Database,
   timeline: CalendarDays,
@@ -94,7 +93,6 @@ const icons: Record<string, string | LucideIcon> = {
   playstation: playstationLogo,
   google_calendar: googleCalendarLogo,
   gmail: gmailLogo,
-  devrev: devrevLogo,
   youtube: youtubeLogo,
   github: githubLogo,
   steam: Gamepad2,
@@ -155,6 +153,8 @@ export function FunctionIcon({ icon }: { icon?: string }) {
 
 export function ModuleIcon({ module }: { module: ModuleDefinition }) {
   const { id } = module;
+  if (id === "devrev" || id === "meetings")
+    return <BrandMark brand={getBrand(id)} className="size-9 rounded-md" />;
   const Icon = Object.hasOwn(icons, id) ? icons[id] : Blocks;
   const tone =
     id === "orchestrator"
@@ -167,9 +167,7 @@ export function ModuleIcon({ module }: { module: ModuleDefinition }) {
       {typeof Icon === "string" ? (
         <img
           alt=""
-          className={
-            id === "devrev" || id === "github" ? "dark:invert" : undefined
-          }
+          className={id === "github" ? "dark:invert" : undefined}
           src={Icon}
         />
       ) : (

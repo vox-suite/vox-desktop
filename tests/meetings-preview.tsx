@@ -27,6 +27,8 @@ const tasks = [
     id: "one",
     state: "suggested",
     title: "Send the launch proposal",
+    created_at: "2029-01-11T11:00:00Z",
+    description: "Include milestones and implementation costs.",
     due: "2030-02-01T09:00:00Z",
     estimated: true,
     origin: "meeting_unassigned",
@@ -45,6 +47,8 @@ installPlatform({
         tasks.push({
           ...tasks[0],
           id: "two",
+          description: "",
+          created_at: new Date().toISOString(),
           origin: "manual",
           meeting_id: "",
           estimated: false,
@@ -55,7 +59,7 @@ installPlatform({
       }
       if (request.path.startsWith("/v1/connector-accounts/tasks/")) {
         const task = tasks.find((t) => request.path.endsWith("/" + t.id))!;
-        task.state = (request.body as { state: string }).state;
+        Object.assign(task, request.body);
         return {} as T;
       }
       const body = request.body as {

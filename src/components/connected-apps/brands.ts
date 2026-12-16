@@ -32,7 +32,7 @@ export const BRANDS: Record<string, BrandConfig> = {
   devrev: {
     icon: Boxes,
     logo: devrevLogo,
-    bare: true,
+    monochrome: true,
     color: token("slate"),
     tagline: "Assigned work",
   },
@@ -86,7 +86,7 @@ export const BRANDS: Record<string, BrandConfig> = {
   },
   meetings: {
     icon: AudioLines,
-    color: token("slate"),
+    color: token("sky"),
     tagline: "Recorded meetings",
   },
   spotify: {

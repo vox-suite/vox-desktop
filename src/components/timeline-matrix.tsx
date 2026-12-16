@@ -18,7 +18,6 @@ import type {
 } from "@/features/timeline/api";
 import { dayKey } from "@/features/timeline/day-store";
 import type { TimelineFrontier } from "@/hooks/use-timeline-days";
-import { cn } from "@/lib/utils";
 import { formatDuration } from "./spans/span-date-utils";
 import {
   hour,
@@ -38,10 +37,7 @@ function TimelineMark({ source }: { source: string }) {
   return (
     <BrandMark
       brand={getBrand(source)}
-      className={cn(
-        "timeline-matrix-mark size-5 rounded-sm [&>img]:size-3.5 [&>svg]:size-3.5",
-        source === "devrev" && "dark:invert",
-      )}
+      className="timeline-matrix-mark size-5 rounded-sm [&>img]:size-[65%] [&>svg]:size-[70%]"
     />
   );
 }

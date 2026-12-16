@@ -1,4 +1,9 @@
 import {
+  Mic,
+  MessageCircle,
+  NotebookPen,
+  Sun,
+  UserRound,
   CalendarClock,
   Circle,
   CircleCheck,
@@ -12,6 +17,8 @@ export type Status =
 export type Task = {
   id: string;
   title: string;
+  description?: string | null;
+  created_at?: string;
   state: Status;
   due: string;
   estimated: boolean;
@@ -37,7 +44,7 @@ export const groups = {
   confirmed: {
     action: { label: "Mark done", next: "done" },
     empty: "Confirm a suggestion or add a task to get started.",
-    label: "Confirmed",
+    label: "To do",
     icon: Circle,
     tone: "text-foreground",
   },
@@ -72,3 +79,13 @@ export const groups = {
     action: { label: string; next: Status } | null;
   }
 >;
+
+export const origins = {
+  voice: [Mic, "Voice chat"],
+  chat: [MessageCircle, "Vox chat"],
+  day_event: [Sun, "Day review"],
+  agent: [Sparkles, "From Vox"],
+  manual: [UserRound, "Personal"],
+  meeting: [NotebookPen, "Meeting"],
+  meeting_unassigned: [NotebookPen, "Meeting"],
+} as const;
