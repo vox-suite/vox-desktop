@@ -59,7 +59,7 @@ export function TaskDeadlines({
         onClick={() => onFilter(filter === "overdue" ? "" : "overdue")}
       >
         <ClockAlert />
-        Overdue <span>{overdue}</span>
+        Overdue {overdue > 0 && <span>{overdue}</span>}
       </Button>
       <div className="task-week">
         {days.map(({ date, key, items }, i) => {
@@ -82,10 +82,9 @@ export function TaskDeadlines({
               </span>
               <strong>{date.getDate()}</strong>
               <span aria-hidden className="task-dots">
-                {items.slice(0, items.length > 4 ? 1 : 4).map((task) => (
+                {items.slice(0, 3).map((task) => (
                   <i key={task.id} data-state={task.state} />
                 ))}
-                {items.length > 4 && <span>+{items.length - 1}</span>}
               </span>
             </button>
           );

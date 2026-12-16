@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { List, Archive, Columns3, Search, Plus, RefreshCw } from "lucide-react";
+import { Search, Plus, RefreshCw } from "lucide-react";
 import { platform } from "@/platform";
 import {
   PageBody,
@@ -17,7 +17,6 @@ import {
   DialogDescription,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 
 import { TaskDeadlines } from "./task-deadlines";
 import "./tasks.css";
@@ -27,7 +26,10 @@ import { TaskCard, TaskActions } from "./task-card";
 import { groups, origins, type Task } from "./task-model";
 
 const path = "/v1/connector-accounts/tasks";
-const states = Object.keys(groups) as Task["state"][];
+const states = ["suggested", "confirmed", "done"] as const;
+function created(task: Task) {
+  return Date.parse(task.created_at ?? "") || 0;
+}
 
 export function TasksPage({
   onOpenMeeting,
@@ -35,8 +37,12 @@ export function TasksPage({
   onOpenMeeting: (id: string) => void;
 }) {
   const [asOf, setAsOf] = useState(Date.now);
-  const [items, setItems] = useState<Task[]>();
-  const [active, setActive] = useState("board");
+  const [saved, setItems] = useState<Task[]>();
+  const [moves, setMoves] = useState(new Map<string, Task["state"]>());
+  const items = saved?.map((task) => {
+    const state = moves.get(task.id);
+    return state ? { ...task, state } : task;
+  });
   const [selectedId, select] = useState<string>();
   const selected = items?.find((task) => task.id === selectedId);
   const trigger = useRef<HTMLButtonElement | null>(null);
@@ -44,7 +50,7 @@ export function TasksPage({
     select(undefined);
     trigger.current?.focus({ preventScroll: true });
   }
-  const board = active === "board";
+
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState<string>();
@@ -96,6 +102,43 @@ export function TasksPage({
       window.removeEventListener("focus", reload);
     };
   }, [refresh]);
+  async function move(task: Task, state: Task["state"]) {
+    const { id } = task;
+    if (moves.has(id)) return;
+    setMoves((current) => new Map(current).set(id, state));
+    setFailure("");
+    setNotice("");
+    try {
+      await platform().http.request({
+        method: "POST",
+        path: path + "/" + id,
+        body: { state },
+      });
+      setItems((current) =>
+        current?.map((item) => (item.id === id ? { ...item, state } : item)),
+      );
+      if (state === "dismissed")
+        select((current) => (current === id ? undefined : current));
+      setNotice(
+        state === "done"
+          ? "Task completed"
+          : state === "dismissed"
+            ? "Suggestion dismissed"
+            : task.state === "done"
+              ? "Task reopened"
+              : "Added to your To do list",
+      );
+    } catch {
+      setFailure("Couldn’t move “" + task.title + "”. The change was undone.");
+    } finally {
+      setMoves((current) => {
+        const next = new Map(current);
+        next.delete(id);
+        return next;
+      });
+      void refresh(true);
+    }
+  }
   async function save(body: Record<string, string>, id?: string) {
     setSaving(id ?? "");
     setNotice("");
@@ -106,24 +149,11 @@ export function TasksPage({
         path: id ? path + "/" + id : path,
         body,
       });
-      setNotice(
-        !id
-          ? "Task added"
-          : body.description !== undefined
-            ? "Description saved"
-            : body.state === "done"
-              ? "Task completed"
-              : body.state === "dismissed"
-                ? "Suggestion dismissed"
-                : items?.some((task) => task.id === id && task.state === "done")
-                  ? "Task reopened"
-                  : "Added to your To do list",
-      );
+      setNotice(id ? "Description saved" : "Task added");
       if (!id) {
         setFilter("");
         setOpen(false);
         setQuery("");
-        if (active === "archive") setActive("board");
       }
       return true;
     } catch {
@@ -145,8 +175,8 @@ export function TasksPage({
   const total = confirmed + done;
   const matching = items?.filter(
     (t) =>
-      (active === "archive") ===
-        (t.state === "expired" || t.state === "dismissed") &&
+      t.state !== "expired" &&
+      t.state !== "dismissed" &&
       (t.title.toLowerCase().includes(search) ||
         t.description?.toLowerCase().includes(search)),
   );
@@ -169,7 +199,7 @@ export function TasksPage({
               key={selected.id}
               task={selected}
               origin={(origins[selected.origin] ?? origins.manual)[1]}
-              busy={busy}
+              busy={busy || moves.has(selected.id)}
               onClose={closeDetails}
               onOpenMeeting={onOpenMeeting}
               onSave={(description) => save({ description }, selected.id)}
@@ -177,9 +207,9 @@ export function TasksPage({
               {groups[selected.state].action && (
                 <TaskActions
                   state={selected.state}
-                  busy={busy}
-                  saving={saving === selected.id}
-                  move={(state) => void save({ state }, selected.id)}
+                  busy={busy || moves.has(selected.id)}
+                  saving={saving === selected.id || moves.has(selected.id)}
+                  move={(state) => void move(selected, state)}
                 />
               )}
             </TaskDetails>
@@ -187,7 +217,7 @@ export function TasksPage({
         }
       >
         <PageContainer className="vox-canvas-panel @container/tasks tasks-page min-w-0 [grid-area:canvas]">
-          <PageHeader>
+          <PageHeader className="flex-wrap gap-2">
             <div className="flex min-w-0 items-center gap-3">
               {items && (
                 <svg className="task-ring" viewBox="0 0 40 40" aria-hidden>
@@ -216,6 +246,20 @@ export function TasksPage({
                 )}
               </div>
             </div>
+            <label className="relative order-last w-full @min-[36rem]/tasks:order-none @min-[36rem]/tasks:ml-auto @min-[36rem]/tasks:w-52">
+              <Search
+                aria-hidden
+                className="absolute left-2.5 top-2 size-4 text-muted-foreground"
+              />
+              <Input
+                type="search"
+                className="pl-8"
+                placeholder="Search tasks"
+                aria-label="Search tasks"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
             <div className="flex items-center gap-2">
               <Button
                 size="icon-sm"
@@ -308,142 +352,92 @@ export function TasksPage({
               </Dialog>
             </div>
           </PageHeader>
-          <Tabs
-            value={active}
-            onValueChange={(next) => {
-              if (next === "archive") setFilter("");
-              if ((active === "archive") !== (next === "archive"))
-                select(undefined);
-              setActive(next);
-            }}
-            className="min-h-0 flex-1 gap-0"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3 px-(--vox-page-inset) py-4">
-              <TabsList aria-label="Task view">
-                <TabsTrigger value="board" aria-label="Board">
-                  <Columns3 />
-                  <span>Board</span>
-                </TabsTrigger>
-                <TabsTrigger value="list" aria-label="List">
-                  <List />
-                  <span>List</span>
-                </TabsTrigger>
-                <TabsTrigger value="archive" aria-label="Archive">
-                  <Archive />
-                  <span>Archive</span>
-                </TabsTrigger>
-              </TabsList>
-              <label className="relative w-full @min-[36rem]/tasks:w-56">
-                <Search
-                  aria-hidden
-                  className="absolute left-2.5 top-2 size-4 text-muted-foreground"
-                />
-                <Input
-                  type="search"
-                  className="pl-8"
-                  placeholder="Search tasks"
-                  aria-label="Search tasks"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
-            </div>
-            {stale && (
-              <p role="alert" className="px-5 text-sm">
-                Couldn’t refresh tasks.{" "}
-                <Button variant="link" onClick={() => void refresh()}>
-                  Retry
-                </Button>
-              </p>
+          {stale && (
+            <p role="alert" className="px-5 text-sm">
+              Couldn’t refresh tasks.{" "}
+              <Button variant="link" onClick={() => void refresh()}>
+                Retry
+              </Button>
+            </p>
+          )}
+          {!open && failure && (
+            <p role="alert" className="px-5 text-sm">
+              {failure}
+            </p>
+          )}
+          <PageBody className="@container px-(--vox-page-inset) pb-5">
+            {!matching && !stale && (
+              <div aria-hidden className="task-deadlines task-loading" />
             )}
-            {!open && failure && (
-              <p role="alert" className="px-5 text-sm">
-                {failure}
-              </p>
+            {matching && (
+              <TaskDeadlines
+                tasks={matching}
+                asOf={asOf}
+                filter={filter}
+                onFilter={setFilter}
+              />
             )}
-            <PageBody className="@container px-(--vox-page-inset) pb-5">
-              {active !== "archive" && !matching && !stale && (
-                <div aria-hidden className="task-deadlines task-loading" />
-              )}
-              {active !== "archive" && matching && (
-                <TaskDeadlines
-                  tasks={matching}
-                  asOf={asOf}
-                  filter={filter}
-                  onFilter={setFilter}
-                />
-              )}
 
-              <TabsContent
-                value={active}
-                key={active}
-                className={board ? "task-board" : "task-list"}
-              >
-                {states
-                  .filter(
-                    (state) =>
-                      (active === "archive") ===
-                      (state === "expired" || state === "dismissed"),
-                  )
-                  .map((state) => {
-                    const rows = filtered?.filter((t) => t.state === state);
-                    const { icon: Icon, tone, label, empty } = groups[state];
-                    return (
-                      <section
-                        key={state}
-                        aria-label={label}
-                        className="task-group"
-                        data-state={state}
-                      >
-                        <header className="flex items-center gap-2 px-1 py-2">
-                          <Icon aria-hidden className={"size-4 " + tone} />
-                          <h2 className="vox-section-title">{label}</h2>
-                          {rows && (
-                            <span className="rounded-md bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
-                              {rows.length}
-                            </span>
-                          )}
-                        </header>
-                        {!rows && !stale && (
-                          <div
-                            role="status"
-                            aria-label="Loading tasks"
-                            className="my-2 h-28 rounded-xl bg-muted motion-safe:animate-pulse"
-                          />
-                        )}
-                        {rows?.length === 0 && (
-                          <p className="task-empty">
-                            {search || filter ? "No matching tasks" : empty}
-                          </p>
-                        )}
-                        <ul>
-                          {rows?.map((task) => (
-                            <TaskCard
-                              key={task.id}
-                              asOf={asOf}
-                              task={task}
-                              saving={saving === task.id}
-                              busy={busy}
-                              openMeeting={onOpenMeeting}
-                              selected={selectedId === task.id}
-                              onSelect={(button) => {
-                                trigger.current = button;
-                                select(
-                                  selectedId === task.id ? undefined : task.id,
-                                );
-                              }}
-                              move={(next) =>
-                                void save({ state: next }, task.id)
-                              }
-                            />
-                          ))}
-                        </ul>
-                      </section>
-                    );
-                  })}
-              </TabsContent>
-            </PageBody>
-          </Tabs>
+            <div className="task-board">
+              {states.map((state) => {
+                const rows = filtered
+                  ?.filter((t) => t.state === state)
+                  .sort((a, b) => created(b) - created(a));
+                const { icon: Icon, tone, label, empty } = groups[state];
+                return (
+                  <section
+                    key={state}
+                    aria-label={label}
+                    className="task-group"
+                    data-state={state}
+                  >
+                    <header className="flex items-center gap-2 px-1 py-2">
+                      <Icon aria-hidden className={"size-4 " + tone} />
+                      <h2 className="vox-section-title">{label}</h2>
+                      {rows && (
+                        <span className="rounded-md bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
+                          {rows.length}
+                        </span>
+                      )}
+                    </header>
+                    {!rows && !stale && (
+                      <div
+                        role="status"
+                        aria-label="Loading tasks"
+                        className="my-2 h-28 rounded-xl bg-muted motion-safe:animate-pulse"
+                      />
+                    )}
+                    {rows?.length === 0 && (
+                      <p className="task-empty">
+                        {search || filter ? "No matching tasks" : empty}
+                      </p>
+                    )}
+                    <ul>
+                      {rows?.map((task) => (
+                        <TaskCard
+                          key={task.id}
+                          asOf={asOf}
+                          task={task}
+                          saving={saving === task.id || moves.has(task.id)}
+                          busy={busy || moves.has(task.id)}
+                          openMeeting={onOpenMeeting}
+                          selected={selectedId === task.id}
+                          onSelect={(button) => {
+                            trigger.current = button;
+                            select(
+                              selectedId === task.id ? undefined : task.id,
+                            );
+                          }}
+                          move={(next) => void move(task, next)}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
+          </PageBody>
+
           <div role="status" className="task-notice">
             {notice}
           </div>

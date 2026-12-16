@@ -15,10 +15,6 @@ const {
     await page.goto(url);
     const click = (name) =>
       page.getByRole("button", { name, exact: true }).click({ timeout: 4000 });
-    const tab = (name) =>
-      page
-        .getByRole("tab", { name: new RegExp(name, "i") })
-        .click({ timeout: 4000 });
     const details = page.locator("#task-details");
     await expect(page.getByRole("heading", { name: "To do" })).toBeVisible();
     await expect(page.locator(".task-entry time")).toHaveAttribute(
@@ -71,9 +67,25 @@ const {
     await page.getByRole("button", { name: /^Today,/ }).click();
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
     await click("All dates");
+    await expect(page.getByRole("tab")).toHaveCount(0);
+    await expect(
+      page.locator("[data-page-header] input[type=search]"),
+    ).toBeVisible();
+    await page.evaluate(() => sessionStorage.setItem("holdMove", "yes"));
+    await click("Confirm");
+    await expect(
+      page.locator('.task-entry[data-state="confirmed"][aria-busy="true"]'),
+    ).toHaveCount(1);
+    await page.evaluate(() => {
+      sessionStorage.removeItem("holdMove");
+      window.dispatchEvent(new Event("release-move"));
+    });
+    await expect(page.getByRole("alert")).toContainText("undone");
+    await expect(
+      page.locator('.task-entry[data-state="suggested"]'),
+    ).toHaveCount(1);
     await click("Confirm");
     await expect(page.getByText(/0 of 1 done/)).toBeVisible();
-    await tab("List");
     await expect(page.locator(".task-entry time")).toHaveAttribute(
       "datetime",
       "2030-02-01T09:00:00Z",
@@ -81,7 +93,6 @@ const {
     await expect(page.locator(".task-entry time")).toContainText("Due");
     await click("Mark done");
     await expect(page.getByText(/1 of 1 done/)).toBeVisible();
-    await tab("Board");
     await click("Reopen");
     await click("New task");
     await page
@@ -92,6 +103,10 @@ const {
       .fill("Compare January invoices");
     await page.getByLabel("Deadline").fill("2029-01-12T09:30");
     await click("Add task");
+    await expect(page.locator(".task-entry .task-open")).toHaveText([
+      "Review budget",
+      "Send the launch proposal",
+    ]);
     await click("Review budget");
     await expect(details).toContainText("Compare January invoices");
     await click("Edit");
@@ -101,14 +116,12 @@ const {
     await page.keyboard.press("Escape");
     await expect(details).toHaveCount(0);
     await page.getByRole("button", { name: /^Overdue/ }).click();
-    await tab("List");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
     await expect(page.getByText("Review budget")).toBeVisible();
     await click("Mark done");
     await expect(page.getByText("Review budget")).toHaveCount(0);
     await page.getByRole("button", { name: /^Today,/ }).click();
     await expect(page.getByText("Review budget")).toBeVisible();
-    await tab("Board");
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 760 });
     await expect(page.locator(".task-entry").first()).toHaveCSS(
@@ -131,8 +144,7 @@ const {
     await expect(page.locator(".task-open")).toBeFocused();
     await page.reload();
     await click("Dismiss");
-    await tab("Archive");
-    await expect(page.getByText("Send the launch proposal")).toBeVisible();
+    await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
     console.log("Task flows passed");
   } finally {
     await browser.close();

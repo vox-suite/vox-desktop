@@ -59,6 +59,15 @@ installPlatform({
       }
       if (request.path.startsWith("/v1/connector-accounts/tasks/")) {
         const task = tasks.find((t) => request.path.endsWith("/" + t.id))!;
+        if (sessionStorage.getItem("holdMove")) {
+          await new Promise<void>((_resolve, reject) =>
+            window.addEventListener(
+              "release-move",
+              () => reject(new Error("Save failed")),
+              { once: true },
+            ),
+          );
+        }
         Object.assign(task, request.body);
         return {} as T;
       }

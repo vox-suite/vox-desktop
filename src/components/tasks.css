@@ -14,11 +14,10 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 18px;
-  padding: 10px;
-  border-radius: var(--radius-xl);
-  background: var(--vox-surface);
-  border: 1px solid var(--border);
+  margin-bottom: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
 }
 .task-deadlines button {
   color: var(--muted-foreground);
@@ -43,11 +42,11 @@
 .task-week button {
   border-radius: var(--radius-lg);
   display: flex;
-  flex-wrap: wrap;
+  position: relative;
   justify-content: center;
   align-items: center;
   gap: 4px 6px;
-  padding: 7px 0;
+  padding: 7px 0 10px;
   cursor: pointer;
   line-height: 1.25;
 }
@@ -70,9 +69,8 @@
   gap: 3px;
   justify-content: center;
   align-items: center;
-  width: 100%;
-  height: 10px;
-  font-size: 10px;
+  position: absolute;
+  bottom: 3px;
 }
 .tasks-page [data-state="suggested"] {
   --task-tone: var(--vox-violet);
@@ -84,13 +82,12 @@
   --task-tone: var(--vox-success);
 }
 .task-dots i {
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   border-radius: 50%;
   background: var(--task-tone);
 }
-.task-board,
-.task-list {
+.task-board {
   display: grid;
   align-items: start;
   gap: 18px;
@@ -184,23 +181,6 @@
 .task-board .task-entry:focus-within {
   border-color: var(--vox-border-strong);
 }
-.task-list .task-entry {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  padding: 14px 8px;
-  border-top: 1px solid var(--border);
-}
-.task-list .task-entry:hover {
-  background: var(--vox-surface);
-}
-.task-list .task-content {
-  min-width: min(100%, 210px);
-  flex: 1;
-}
-.task-list .task-actions {
-  margin-left: auto;
-}
 .task-empty {
   color: var(--muted-foreground);
   font-size: 13px;
@@ -230,7 +210,17 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-@container tasks (max-width: 840px) {
+@container tasks (max-width: 800px) {
+  .task-week button {
+    flex-direction: column;
+    gap: 2px;
+  }
+  .task-week {
+    min-width: 320px;
+    gap: 0;
+  }
+}
+@container tasks (max-width: 620px) {
   .task-deadlines {
     flex-wrap: wrap;
     justify-content: center;
@@ -239,25 +229,10 @@
     flex-basis: 100%;
     padding: 0;
     border: 0;
+    min-width: 0;
   }
-}
-@container tasks (max-width: 620px) {
-  .task-week button {
-    flex-direction: column;
-    gap: 3px;
-  }
-  .task-week {
-    gap: 0;
-  }
-  .task-deadlines {
-    padding: 6px 2px;
-  }
-
   .task-day-label {
     font-size: 11px;
-  }
-  .task-list .task-content {
-    flex-basis: 100%;
   }
   .task-ring {
     display: none;
@@ -269,11 +244,11 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .task-ring circle + circle {
-    transition: stroke-dashoffset 400ms ease-out;
+    transition: stroke-dashoffset 160ms ease-out;
   }
   .task-entry,
   .task-notice:not(:empty) {
-    animation: task-appear 180ms ease-out;
+    animation: task-appear 90ms ease-out;
   }
   .task-week button,
   .task-board .task-entry {
@@ -290,15 +265,14 @@
 }
 
 .task-loading {
-  min-height: 68px;
+  min-height: 56px;
 }
-@container tasks (max-width:840px) {
+@container tasks (max-width:620px) {
   .task-loading {
     min-height: 102px;
   }
 }
 @container tasks (max-width:340px) {
-  .tasks-page [role="tab"] span,
   .tasks-page button[aria-label="New task"] span {
     display: none;
   }
