@@ -1,4 +1,9 @@
-import { ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  RotateCw,
+} from "lucide-react";
 import type { DateRange } from "react-day-picker";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -19,6 +24,7 @@ export function TimelineHeader({
   onPrev,
   onNext,
   onReload,
+  onToday,
   loading,
   range,
   onRangeChange,
@@ -29,6 +35,7 @@ export function TimelineHeader({
   onModeChange: (mode: ViewMode) => void;
   onPrev: () => void;
   onNext: () => void;
+  onToday: () => void;
   onReload: () => void;
   loading: boolean;
   range: DateRange | null;
@@ -36,22 +43,19 @@ export function TimelineHeader({
 }) {
   return (
     <PageHeader className="flex-wrap gap-x-4 gap-y-2">
-      <div className="flex min-w-0 flex-1 items-center gap-3.5">
+      <div className="no-drag flex flex-wrap items-center gap-x-5 gap-y-1">
+        <h1 className="vox-page-title">Timeline</h1>
         <Popover>
           <PopoverTrigger asChild>
-            <button
-              type="button"
-              aria-label="Select date range"
+            <Button
+              variant="ghost"
+              size="sm"
               title="Select date range"
-              className="flex size-10 shrink-0 flex-col items-center justify-center rounded-lg border border-border bg-card shadow-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+              className="text-reading"
             >
-              <span className="text-[10px] font-semibold tracking-wide text-action leading-none">
-                {anchor.toLocaleDateString(undefined, { month: "short" })}
-              </span>
-              <span className="text-sm font-bold text-foreground leading-tight">
-                {anchor.getDate()}
-              </span>
-            </button>
+              <CalendarDays aria-hidden />
+              {rangeLabel(range ? "week" : mode, anchor, days)}
+            </Button>
           </PopoverTrigger>
           <PopoverContent align="start" className="w-auto p-0">
             <Calendar
@@ -63,29 +67,21 @@ export function TimelineHeader({
             />
           </PopoverContent>
         </Popover>
-
-        <div className="min-w-0">
-          <h1 className="vox-page-title truncate">
-            {anchor.toLocaleDateString(undefined, {
-              month: "long",
-              year: "numeric",
-            })}
-          </h1>
-          <p className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground leading-tight">
-            {rangeLabel(mode, anchor, days)}
-          </p>
-        </div>
       </div>
-
-      <div className="no-drag flex w-full flex-wrap items-center justify-between gap-2.5 @min-[36rem]/timeline:w-auto @min-[36rem]/timeline:justify-end">
+      <div className="no-drag flex flex-wrap items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onToday}>
+          Today
+        </Button>
         <Button
-          variant="secondary"
+          variant="ghost"
           size="icon"
           onClick={onReload}
           disabled={loading}
           title="Refresh"
         >
-          <RotateCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+          <RotateCw
+            className={`size-3.5 ${loading ? "motion-safe:animate-spin" : ""}`}
+          />
         </Button>
 
         <div className="flex h-8 items-center rounded-lg border border-border bg-card p-0.5 shadow-sm">

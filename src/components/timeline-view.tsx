@@ -21,10 +21,9 @@ import {
   TIMELINE_PAGE_SIZE,
   timelineApi,
   type TimelineEntry,
-  type TimelineGroup,
   type TimelineEventType,
 } from "@/features/timeline/api";
-import { timelineDays } from "@/features/timeline/day-store";
+import { dayKey, timelineDays } from "@/features/timeline/day-store";
 import { loadMoreDay, useTimelineDays } from "@/hooks/use-timeline-days";
 import { TimelineHeader, type ViewMode } from "./spans";
 
@@ -38,7 +37,6 @@ export function TimelineView({
   const [mode, setMode] = useState<ViewMode>("week");
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [range, setRange] = useState<DateRange | null>(null);
-  const [groups, setGroups] = useState<TimelineGroup[]>([]);
   const [types, setTypes] = useState<TimelineEventType[]>([]);
   const [selected, setSelected] = useState<TimelineEntry | null>(null);
   const [metaError, setMetaError] = useState("");
@@ -71,16 +69,14 @@ export function TimelineView({
 
   useEffect(() => {
     let active = true;
-    void Promise.allSettled([timelineApi.groups(), timelineApi.types()]).then(
-      ([nextGroups, nextTypes]) => {
+    void timelineApi.types().then(
+      (types) => {
         if (!active) return;
-        if (nextGroups.status === "fulfilled") setGroups(nextGroups.value);
-        if (nextTypes.status === "fulfilled") setTypes(nextTypes.value);
-        setMetaError(
-          nextGroups.status === "rejected" || nextTypes.status === "rejected"
-            ? "Some event details are unavailable."
-            : "",
-        );
+        setTypes(types);
+        setMetaError("");
+      },
+      () => {
+        if (active) setMetaError("Some event details are unavailable.");
       },
     );
     return () => {
@@ -216,6 +212,10 @@ export function TimelineView({
           }}
         >
           <TimelineHeader
+            onToday={() => {
+              if (voiceFilter) desktopStore.patch({ timeline: null });
+              openDay(new Date());
+            }}
             range={range}
             onRangeChange={(next) => {
               setRange(next);
@@ -341,11 +341,13 @@ export function TimelineView({
               </div>
             ) : (
               <TimelineMatrix
+                key={scope + dayKey(days[0]) + days.length}
+                counts={store.counts}
+                selectedId={selected?.event.id}
                 days={days}
                 scope={scope}
                 entries={store.entries}
                 totalCount={totalCount}
-                groups={groups}
                 loading={loading}
                 unavailable={!!error}
                 onRetry={reload}

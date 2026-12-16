@@ -1,16 +1,21 @@
 import {
+  Fragment,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
 } from "react";
-import { ArrowDownRight, ArrowUpRight, Circle, Loader2, X } from "lucide-react";
+import { ArrowDownRight, ChevronRight, Circle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { BrandMark } from "@/components/connected-apps/brand-mark";
 import { getBrand } from "@/components/connected-apps/brands";
-import type { TimelineEntry, TimelineGroup } from "@/features/timeline/api";
+import type {
+  TimelineEntry,
+  TimelineDaySummary,
+} from "@/features/timeline/api";
 import { dayKey } from "@/features/timeline/day-store";
 import type { TimelineFrontier } from "@/hooks/use-timeline-days";
 import { cn } from "@/lib/utils";
@@ -21,11 +26,11 @@ import {
   calendarDay,
   dateOnly,
   type Scope,
-  type Mark,
   sourceLabel,
   cellSources,
   buildTimelineMatrix,
 } from "./timeline-matrix-model";
+import { TimelineActivity } from "./timeline-activity";
 import "./timeline-matrix.css";
 function TimelineMark({ source }: { source: string }) {
   if (source === "manual")
@@ -45,9 +50,10 @@ export function TimelineMatrix({
   days,
   scope,
   entries,
-  groups,
   frontiers,
   totalCount,
+  counts,
+  selectedId,
   loading,
   unavailable,
   onRetry,
@@ -58,8 +64,9 @@ export function TimelineMatrix({
   days: Date[];
   scope: Scope;
   entries: TimelineEntry[];
-  groups: TimelineGroup[];
   frontiers: TimelineFrontier[];
+  counts: Map<string, TimelineDaySummary>;
+  selectedId?: string;
   totalCount: number | null;
   loading: boolean;
   unavailable: boolean;
@@ -68,27 +75,55 @@ export function TimelineMatrix({
   onSelect: (entry: TimelineEntry) => void;
   onLoadMore: (day: string) => void;
 }) {
+  const plot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const viewport = plot.current;
+    if (!viewport || viewport.scrollWidth <= viewport.clientWidth) return;
+    const current = viewport.querySelector<HTMLElement>("[aria-current]");
+    if (!current) return;
+    const offset =
+      current.getBoundingClientRect().left -
+      viewport.getBoundingClientRect().left;
+    viewport.scrollLeft +=
+      offset - (viewport.clientWidth - current.offsetWidth) / 2;
+  }, [days, scope]);
   const eventScroll = useRef<HTMLDivElement>(null);
   const pageSentinel = useRef<HTMLDivElement>(null);
-  const [entryId, setEntryId] = useState<string | null>(null);
   const [showDateOnly, setShowDateOnly] = useState(false);
-  const { buckets, start, end, columnFor, lanes, marks, withoutTime } = useMemo(
-    () => buildTimelineMatrix(days, scope, entries, groups),
-    [days, scope, entries, groups],
+  const { buckets, start, end, cells, spans, marks, withoutTime } = useMemo(
+    () => buildTimelineMatrix(days, scope, entries),
+    [days, scope, entries],
   );
-  const active = marks.find((mark) => mark.entry.event.id === entryId);
-  const activeGroup = active?.entry.event.group_id;
-  const activeColumn = active ? columnFor(active) : undefined;
+  const [chosenSource, setSource] = useState<string | null>(null);
+  const [activeColumn, setColumn] = useState<number>();
   const activeBucket =
     activeColumn === undefined ? undefined : buckets[activeColumn];
-  const activeLane = lanes.find((lane) => lane.groupId === activeGroup);
   const dateOnlyActive =
     scope === "day" && showDateOnly && withoutTime.length > 0;
+  const sources = cellSources(marks);
+  const source = sources.some(([id]) => id === chosenSource)
+    ? chosenSource
+    : null;
+  const filtered = !!(dateOnlyActive || activeBucket || source);
   const scopedMarks = dateOnlyActive
     ? withoutTime
-    : activeColumn !== undefined && activeLane
-      ? (activeLane.cells.get(activeColumn) ?? [])
-      : marks;
+    : activeColumn !== undefined
+      ? cells[activeColumn]
+      : source
+        ? marks.filter((mark) => mark.source === source)
+        : marks;
+  const levels = buckets.map((bucket, index) => {
+    const summary =
+      scope !== "day" && counts.get(dayKey(new Date(bucket.start)));
+    if (summary) return summary.count;
+    return cells[index].length;
+  });
+  const clearFilters = () => {
+    setSource(null);
+    setShowDateOnly(false);
+    setColumn(undefined);
+    if (eventScroll.current) eventScroll.current.scrollTop = 0;
+  };
   const more = [...frontiers].reverse().find(({ day, ms }) => {
     if (dateOnlyActive) return day === dayKey(days[0]);
     if (!activeBucket) return true;
@@ -101,11 +136,8 @@ export function TimelineMatrix({
   const visibleMarks = scopedMarks
     .filter((mark) => !more || mark.start >= more.ms)
     .reverse();
-  const count =
-    dateOnlyActive || activeBucket
-      ? scopedMarks.length
-      : (totalCount ?? marks.length);
-  const countText = `${count.toLocaleString()}${more && (dateOnlyActive || activeBucket || totalCount === null) ? "+" : ""}`;
+  const count = filtered ? scopedMarks.length : (totalCount ?? marks.length);
+  const countText = `${count.toLocaleString()}${more && (filtered || totalCount === null) ? "+" : ""}`;
   const moreDay = more?.day;
   useEffect(() => {
     const root = eventScroll.current;
@@ -138,12 +170,12 @@ export function TimelineMatrix({
       buckets.length
     );
   };
-  const sourceLimit = scope === "month" ? 1 : 2;
-  const open = (mark: Mark) => {
-    setEntryId(mark.entry.event.id);
-    onSelect(mark.entry);
+  const today = dayKey(new Date());
+  const sourceLimit = scope === "month" ? 1 : scope === "day" ? 2 : 3;
+  const toggleColumn = (index: number) => {
+    clearFilters();
+    if (activeColumn !== index) setColumn(index);
   };
-
   return (
     <div className="timeline-matrix-view">
       <section
@@ -152,12 +184,20 @@ export function TimelineMatrix({
       >
         <header className="timeline-matrix-toolbar">
           <div>
-            <h2>Activity matrix</h2>
-            <span className="timeline-matrix-caption">
-              {scope === "day"
-                ? "Local time · 1 hour per cell"
-                : "1 day per cell"}
-            </span>
+            <h2>
+              {loading && !marks.length
+                ? "Loading activity…"
+                : unavailable && !marks.length
+                  ? "Activity unavailable"
+                  : `${(totalCount ?? marks.length).toLocaleString()}${totalCount === null && frontiers.length ? "+" : ""} ${(totalCount ?? marks.length) === 1 ? "event" : "events"}`}
+            </h2>
+            {sources.length > 0 && (
+              <span className="timeline-matrix-caption">
+                {sources.length}
+                {frontiers.length ? "+" : ""}{" "}
+                {sources.length === 1 ? "source" : "sources"}
+              </span>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {withoutTime.length > 0 && (
@@ -166,21 +206,17 @@ export function TimelineMatrix({
                 variant={dateOnlyActive ? "secondary" : "ghost"}
                 aria-pressed={dateOnlyActive}
                 onClick={() => {
-                  setEntryId(null);
+                  clearFilters();
                   setShowDateOnly(!dateOnlyActive);
                 }}
               >
                 Date only · {withoutTime.length}
               </Button>
             )}
-            <span className="timeline-matrix-caption">
-              {loading
-                ? "Updating…"
-                : `${(totalCount ?? marks.length).toLocaleString()}${totalCount === null && frontiers.length ? "+" : ""} events`}
-            </span>
           </div>
         </header>
         <div
+          ref={plot}
           className="timeline-matrix-scroll"
           tabIndex={0}
           role="region"
@@ -191,232 +227,197 @@ export function TimelineMatrix({
             data-scope={scope}
             style={{ "--timeline-columns": buckets.length } as CSSProperties}
           >
-            <div className="timeline-matrix-row timeline-matrix-axis">
+            <TimelineActivity
+              buckets={buckets}
+              counts={levels}
+              partialBefore={scope === "day" ? frontiers[0]?.ms : undefined}
+              scope={scope}
+              active={activeColumn}
+              loading={loading && !marks.length}
+              onOpenDay={onOpenDay}
+              onHour={toggleColumn}
+            />
+            <div className="timeline-matrix-row">
               <div className="timeline-matrix-columns">
-                {buckets.map((bucket, index) =>
-                  scope === "day" ? (
-                    <span
-                      key={bucket.start}
-                      className="timeline-matrix-tick"
-                      data-active={activeColumn === index}
-                    >
-                      {bucket.label}
-                    </span>
-                  ) : (
+                {buckets.map((bucket, index) => {
+                  const cell = cells[index];
+                  if (!cell.length)
+                    return (
+                      <span
+                        key={bucket.start}
+                        className="timeline-matrix-cell"
+                        aria-hidden
+                      />
+                    );
+                  const sources = cellSources(cell);
+                  const tooltip = `${bucket.name} · ${sources.map(([source, count]) => `${sourceLabel(source)} ×${count}`).join(", ")}`;
+                  return (
                     <button
                       type="button"
+                      className="timeline-matrix-cell timeline-matrix-occupied"
                       key={bucket.start}
-                      className="timeline-matrix-tick"
-                      data-active={activeColumn === index}
-                      aria-label={`Open ${bucket.name}`}
-                      onClick={() => onOpenDay(new Date(bucket.start))}
+                      aria-pressed={index === activeColumn}
+                      aria-label={tooltip}
+                      title={tooltip}
+                      onClick={() => toggleColumn(index)}
                     >
-                      {bucket.label}
+                      {sources.slice(0, sourceLimit).map(([source, count]) => (
+                        <span
+                          key={source}
+                          className="timeline-matrix-cell-source"
+                        >
+                          <TimelineMark source={source} />
+                          {count > 1 && (
+                            <span className="timeline-matrix-count">
+                              {count > 99 ? "99+" : `×${count}`}
+                            </span>
+                          )}
+                        </span>
+                      ))}
+                      {sources.length > sourceLimit && (
+                        <span className="timeline-matrix-extra">
+                          +{sources.length - sourceLimit}
+                        </span>
+                      )}
                     </button>
-                  ),
-                )}
+                  );
+                })}
+                {spans.map((mark) => (
+                  <span
+                    key={mark.entry.event.id}
+                    className="timeline-matrix-duration"
+                    data-active={mark.entry.event.id === selectedId}
+                    aria-hidden
+                    style={{
+                      left: `${progress(mark.start) * 100}%`,
+                      width: `${(progress(Math.min(mark.end, end)) - progress(mark.start)) * 100}%`,
+                    }}
+                  />
+                ))}
               </div>
             </div>
-            {lanes.map((lane) => (
-              <div className="timeline-matrix-row" key={lane.groupId}>
-                {lanes.length > 1 && (
-                  <span className="timeline-matrix-lane-label">
-                    {lane.label}
-                  </span>
-                )}
-                <div className="timeline-matrix-columns">
-                  {buckets.map((bucket, index) => {
-                    const cell = lane.cells.get(index);
-                    if (!cell)
-                      return (
-                        <span
-                          key={bucket.start}
-                          className="timeline-matrix-cell"
-                          aria-hidden
-                        />
-                      );
-                    const sources = cellSources(cell);
-                    const tooltip = `${lane.label} · ${bucket.name} · ${sources.map(([source, count]) => `${sourceLabel(source)} ×${count}`).join(", ")}`;
-                    return (
-                      <button
-                        type="button"
-                        className="timeline-matrix-cell timeline-matrix-occupied"
-                        key={bucket.start}
-                        data-density={
-                          cell.length >= 6
-                            ? "high"
-                            : cell.length >= 2
-                              ? "medium"
-                              : "low"
-                        }
-                        style={
-                          {
-                            "--timeline-source": getBrand(sources[0][0]).color,
-                          } as CSSProperties
-                        }
-                        aria-pressed={
-                          lane.groupId === activeGroup && index === activeColumn
-                        }
-                        aria-label={tooltip}
-                        title={tooltip}
-                        onClick={() => {
-                          setShowDateOnly(false);
-                          setEntryId(cell[0].entry.event.id);
-                        }}
-                      >
-                        {sources
-                          .slice(0, sourceLimit)
-                          .map(([source, count]) => (
-                            <span
-                              key={source}
-                              className="timeline-matrix-cell-source"
-                            >
-                              <TimelineMark source={source} />
-                              {count > 1 && (
-                                <span className="timeline-matrix-count">
-                                  {count > 99 ? "99+" : `×${count}`}
-                                </span>
-                              )}
-                            </span>
-                          ))}
-                        {sources.length > sourceLimit && (
-                          <span className="timeline-matrix-extra">
-                            +{sources.length - sourceLimit}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  {lane.spans.map((mark) => (
-                    <span
-                      key={mark.entry.event.id}
-                      className="timeline-matrix-duration"
-                      data-active={mark.entry.event.id === entryId}
-                      aria-hidden
-                      style={{
-                        left: `${progress(mark.start) * 100}%`,
-                        width: `${(progress(Math.min(mark.end, end)) - progress(mark.start)) * 100}%`,
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-            {scope === "day" && active && activeColumn !== undefined && (
-              <span
-                className="timeline-matrix-crosshair"
-                aria-hidden
-                style={
-                  {
-                    "--timeline-position": progress(active.start),
-                  } as CSSProperties
-                }
-              />
-            )}
           </div>
-          {!lanes.length && (
+          {marks.length === withoutTime.length && withoutTime.length > 0 && (
             <p className="timeline-matrix-empty" role="status">
-              {loading ? (
-                <>
-                  <Loader2
-                    aria-hidden
-                    className="size-4 animate-spin motion-reduce:animate-none"
-                  />{" "}
-                  Loading timeline…
-                </>
-              ) : unavailable ? (
-                "Timeline activity is unavailable."
-              ) : withoutTime.length ? (
-                "These events have a date but no recorded time."
-              ) : (
-                "No activity in this range."
-              )}
+              These events have a date but no recorded time.
             </p>
           )}
         </div>
       </section>
       <section className="timeline-matrix-readout" aria-label="Timeline events">
-        <header className="timeline-matrix-toolbar">
-          <div>
-            <h2>
-              {dateOnlyActive
-                ? "Date-only events"
-                : activeBucket && activeLane
-                  ? activeLane.label
-                  : "Events"}
-            </h2>
-            <span className="timeline-matrix-caption">
-              {loading && !scopedMarks.length
-                ? "Updating…"
-                : unavailable && !scopedMarks.length
-                  ? "Unavailable"
-                  : `${countText} ${count === 1 && !countText.endsWith("+") ? "event" : "events"}`}
-            </span>
-            {activeBucket && (
+        <header className="timeline-feed-tools">
+          {filtered && !source ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h2 className="vox-section-title">
+                {dateOnlyActive ? "Date only" : "Activity"}
+              </h2>
+              {activeBucket && (
+                <span className="timeline-matrix-caption">
+                  {activeBucket.name}
+                </span>
+              )}
               <span className="timeline-matrix-caption">
-                {scope === "day" && active
-                  ? clock.format(active.start)
-                  : activeBucket.name}
+                {countText} {countText === "1" ? "event" : "events"}
               </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            {scope !== "day" && activeBucket && (
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={() => onOpenDay(new Date(activeBucket.start))}
+            </div>
+          ) : (
+            <div
+              className="timeline-sources"
+              role="group"
+              aria-label="Filter by source"
+            >
+              <button
+                type="button"
+                aria-pressed={!source}
+                onClick={clearFilters}
               >
-                <ArrowDownRight aria-hidden /> Open day
-              </Button>
-            )}
-            {(active || dateOnlyActive) && (
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={() => {
-                  setEntryId(null);
-                  setShowDateOnly(false);
-                }}
-              >
+                All activity
+              </button>
+              {sources.map(([name]) => (
+                <button
+                  type="button"
+                  key={name}
+                  aria-pressed={source === name}
+                  onClick={() => {
+                    clearFilters();
+                    if (source !== name) setSource(name);
+                  }}
+                >
+                  <TimelineMark source={name} />
+                  {sourceLabel(name)}
+                  {source === name && <span>{countText}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+          {filtered && !source && (
+            <div className="flex items-center gap-2">
+              {scope !== "day" && activeBucket && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => onOpenDay(new Date(activeBucket.start))}
+                >
+                  <ArrowDownRight aria-hidden /> Open day
+                </Button>
+              )}
+              <Button size="xs" variant="ghost" onClick={clearFilters}>
                 <X aria-hidden /> All events
               </Button>
-            )}
-          </div>
+            </div>
+          )}
         </header>
         <div className="timeline-matrix-events" ref={eventScroll}>
-          {visibleMarks.map((mark) => {
+          {visibleMarks.map((mark, index) => {
             const event = mark.entry.event;
             const hasTime = !dateOnly.has(event.time_precision);
             const duration =
               hasTime && event.ended_at
                 ? formatDuration(event.occurred_at, event.ended_at)
                 : null;
+            const date = new Date(mark.start);
+            const first =
+              index === 0 ||
+              dayKey(date) !== dayKey(new Date(visibleMarks[index - 1].start));
             return (
-              <button
-                type="button"
-                className="timeline-matrix-event"
-                key={event.id}
-                data-active={entryId === event.id}
-                onClick={() => open(mark)}
-              >
-                <span className="timeline-matrix-event-time">
-                  {scope !== "day" && `${calendarDay.format(mark.start)} · `}
-                  {hasTime ? clock.format(mark.start) : "Date only"}
-                </span>
-                <TimelineMark source={mark.source} />
-                <span className="timeline-matrix-event-title">
-                  {event.title}
-                </span>
-                <span className="timeline-matrix-event-source">
-                  {sourceLabel(mark.source)}
-                  {duration && ` · ${duration}`}
-                </span>
-                <ArrowUpRight
-                  aria-hidden
-                  className="size-3.5 text-muted-foreground"
-                />
-              </button>
+              <Fragment key={event.id}>
+                {first && (
+                  <h3 className="timeline-day-heading">
+                    {dayKey(date) === today ? "Today · " : ""}
+                    {calendarDay.format(date)}
+                  </h3>
+                )}
+                <button
+                  type="button"
+                  className="timeline-matrix-event"
+                  data-active={selectedId === event.id}
+                  onClick={() => onSelect(mark.entry)}
+                  title={event.title}
+                >
+                  <span className="timeline-matrix-event-time">
+                    {hasTime ? clock.format(mark.start) : "Date only"}
+                  </span>
+                  <span className="timeline-node">
+                    <TimelineMark source={mark.source} />
+                  </span>
+                  <span className="timeline-copy">
+                    <span className="timeline-matrix-event-title">
+                      {event.title}
+                    </span>
+                    {event.summary && event.summary !== event.title && (
+                      <span className="timeline-summary">{event.summary}</span>
+                    )}
+                  </span>
+                  <span className="timeline-meta">
+                    {sourceLabel(mark.source)}
+                    {duration && <span>{duration}</span>}
+                  </span>
+                  <ChevronRight
+                    aria-hidden
+                    className="size-3.5 text-muted-foreground"
+                  />
+                </button>
+              </Fragment>
             );
           })}
           {moreDay && (

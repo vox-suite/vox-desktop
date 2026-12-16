@@ -1,5 +1,5 @@
 import { BRANDS } from "@/components/connected-apps/brands";
-import type { TimelineEntry, TimelineGroup } from "@/features/timeline/api";
+import type { TimelineEntry } from "@/features/timeline/api";
 import { dayKey } from "@/features/timeline/day-store";
 import { addDays } from "@/lib/span-layout";
 
@@ -23,12 +23,6 @@ export type Mark = {
   end: number;
   source: string;
 };
-type Lane = {
-  groupId: string;
-  label: string;
-  cells: Map<number, Mark[]>;
-  spans: Mark[];
-};
 export type Scope = "day" | "week" | "month";
 
 function connector(entry: TimelineEntry): string {
@@ -51,6 +45,7 @@ function connector(entry: TimelineEntry): string {
 }
 
 const sourceLabels: Record<string, string> = {
+  meetings: "Meetings",
   gmail: "Gmail",
   google_calendar: "Google Calendar",
   maps_timeline: "Google Maps",
@@ -105,7 +100,6 @@ export function buildTimelineMatrix(
   days: Date[],
   scope: Scope,
   entries: TimelineEntry[],
-  groups: TimelineGroup[],
 ) {
   const buckets = makeBuckets(days, scope);
   const start = buckets[0].start;
@@ -116,8 +110,8 @@ export function buildTimelineMatrix(
     if (dateOnly.has(mark.entry.event.time_precision)) return undefined;
     return Math.floor((mark.start - start) / hour);
   }
-  const lanes = new Map<string, Lane>();
-  const groupsById = new Map(groups.map((group) => [group.id, group]));
+  const cells = buckets.map((): Mark[] => []);
+  const spans: Mark[] = [];
   const marks = entries
     .map((entry): Mark => ({
       entry,
@@ -137,34 +131,9 @@ export function buildTimelineMatrix(
     }
     const index = columnFor(mark);
     if (index === undefined) continue;
-    let lane = lanes.get(event.group_id);
-    if (!lane) {
-      lane = {
-        groupId: event.group_id,
-        label: groupsById.get(event.group_id)?.label ?? "Other activity",
-        cells: new Map(),
-        spans: [],
-      };
-      lanes.set(event.group_id, lane);
-    }
-    const cell = lane.cells.get(index) ?? [];
-    cell.push(mark);
-    lane.cells.set(index, cell);
-    if (scope === "day" && mark.end > mark.start) lane.spans.push(mark);
+    cells[index].push(mark);
+    if (scope === "day" && mark.end > mark.start) spans.push(mark);
   }
 
-  return {
-    buckets,
-    start,
-    end,
-    columnFor,
-    lanes: Array.from(lanes.values()).sort(
-      (a, b) =>
-        (groupsById.get(a.groupId)?.sort_order ?? Infinity) -
-          (groupsById.get(b.groupId)?.sort_order ?? Infinity) ||
-        a.label.localeCompare(b.label),
-    ),
-    marks,
-    withoutTime,
-  };
+  return { buckets, start, end, cells, spans, marks, withoutTime };
 }

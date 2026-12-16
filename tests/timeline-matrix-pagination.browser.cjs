@@ -33,7 +33,7 @@ const assert = require("node:assert/strict");
             const all = Array.from({length: 48}, (_, index) => ({
               ...example,
               event: { ...example.event, id: 'paged-'+index, title: 'Paged event '+index,
-                group_id: groups[0].id, occurred_at: new Date(start.getTime() + index*60000).toISOString(),
+                group_id: groups[index%2].id, occurred_at: new Date(start.getTime() + index*60000).toISOString(),
                 time_precision: 'minute', ended_at: null },
               evidence: [{ source_type: index % 2 ? 'github' : 'spotify' }]
             })).reverse();
@@ -63,7 +63,9 @@ const assert = require("node:assert/strict");
     await page.getByRole("tab", { name: "Day", exact: true }).click();
     const list = page.getByRole("region", { name: "Timeline events" });
     const rows = list.locator(".timeline-matrix-event");
-    await expect(list.getByText("48 events", { exact: true })).toBeVisible();
+    await expect(
+      activity.getByText("48 events", { exact: true }),
+    ).toBeVisible();
     await expect(rows).toHaveCount(30);
     await expect(rows.first()).toContainText("Paged event 47");
     assert.deepEqual(await page.evaluate(() => window.timelinePageRequests), [
@@ -74,7 +76,9 @@ const assert = require("node:assert/strict");
     });
     await expect(rows).toHaveCount(48);
     await expect(rows.last()).toContainText("Paged event 0");
-    await expect(list.getByText("48 events", { exact: true })).toBeVisible();
+    await expect(
+      activity.getByText("48 events", { exact: true }),
+    ).toBeVisible();
     assert.deepEqual(await page.evaluate(() => window.timelinePageRequests), [
       null,
       "second-page",
@@ -86,9 +90,20 @@ const assert = require("node:assert/strict");
       matrix.locator(".timeline-matrix-axis .timeline-matrix-tick").first(),
     ).toHaveText("00:00");
     await expect(matrix.locator(".timeline-matrix-lane")).toHaveCount(0);
+    await list.getByRole("button", { name: "GitHub", exact: true }).click();
+    await expect(rows).toHaveCount(24);
+    await list.getByRole("button", { name: "All activity" }).click();
+    await expect(rows).toHaveCount(48);
+    await activity.locator(".timeline-matrix-tick").first().click();
+    await expect(list.getByText("00:00–01:00")).toBeVisible();
+    await list.getByRole("button", { name: "All events" }).click();
     const cell = matrix.getByRole("button", {
       name: /GitHub ×24.*Spotify ×24|Spotify ×24.*GitHub ×24/,
     });
+    await expect(matrix.locator(".timeline-matrix-row")).toHaveCount(1);
+    await cell.click();
+    await expect(rows).toHaveCount(48);
+    await list.getByRole("button", { name: "All events" }).click();
     const gitHubMark = cell.locator("img").nth(1);
     await expect(gitHubMark).toBeVisible();
     const reference = await page.request.get(
