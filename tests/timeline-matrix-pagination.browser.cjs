@@ -90,10 +90,8 @@ const assert = require("node:assert/strict");
       matrix.locator(".timeline-matrix-axis .timeline-matrix-tick").first(),
     ).toHaveText("00:00");
     await expect(matrix.locator(".timeline-matrix-lane")).toHaveCount(0);
-    await list.getByRole("button", { name: "GitHub", exact: true }).click();
-    await expect(rows).toHaveCount(24);
-    await list.getByRole("button", { name: "All activity" }).click();
-    await expect(rows).toHaveCount(48);
+    await expect(list.getByRole("group", { name: "Filter by source" })).toHaveCount(0);
+    await expect(list.locator(".timeline-feed-tools")).toHaveCount(0);
     await activity.locator(".timeline-matrix-tick").first().click();
     await expect(list.getByText("00:00–01:00")).toBeVisible();
     await list.getByRole("button", { name: "All events" }).click();

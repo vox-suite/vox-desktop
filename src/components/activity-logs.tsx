@@ -60,9 +60,9 @@ export function ActivityLogs() {
     <Popover>
       <PopoverTrigger asChild>
         <Button
-          className="home-activity"
+          className="home-activity text-muted-foreground"
           size="sm"
-          variant="outline"
+          variant="ghost"
           aria-label="Agent activity"
         >
           <Activity /> <span>Activity</span>

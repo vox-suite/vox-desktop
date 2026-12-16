@@ -374,3 +374,36 @@
   .home-dock[data-layout] .home-shortcut { padding-block: 5px; }
   .home-dock[data-layout] small { display: block; }
 }
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media not all and (prefers-reduced-transparency: reduce) {
+    .home-dock {
+      background: color-mix(in srgb, var(--vox-surface) 74%, transparent);
+      -webkit-backdrop-filter: blur(16px);
+      backdrop-filter: blur(16px);
+    }
+  }
+}
+.home-dock[data-layout] .home-shortcut {
+  position: relative;
+}
+.home-dock[data-layout] .home-shortcut + .home-shortcut::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--foreground) 15%, transparent);
+  inset: 18% auto 18% -2px;
+  width: 1px;
+}
+.home-dock[data-layout="stack"] .home-shortcut + .home-shortcut::before {
+  inset: -2px 12px auto;
+  width: auto;
+  height: 1px;
+}
+@container home (width < 740px) {
+  .home-dock[data-layout] .home-shortcut + .home-shortcut::before {
+    inset: -2px 12px auto;
+    width: auto;
+    height: 1px;
+  }
+}

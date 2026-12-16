@@ -310,37 +310,6 @@
   padding: 6px var(--vox-page-inset);
   border-bottom: 1px solid var(--border);
 }
-.timeline-sources {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  overflow: auto;
-  max-width: 100%;
-  white-space: nowrap;
-  scrollbar-width: thin;
-  font-size: 13px;
-}
-.timeline-sources button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  color: var(--vox-reading);
-}
-.timeline-sources .timeline-matrix-mark {
-  height: 16px;
-  width: 16px;
-}
-.timeline-sources button:hover {
-  background: var(--vox-surface-raised);
-  color: var(--foreground);
-}
-.timeline-sources button[aria-pressed="true"] {
-  background: var(--vox-selected);
-  color: var(--vox-action);
-  font-weight: 550;
-}
 .timeline-day-heading {
   display: flex;
   align-items: center;
@@ -374,8 +343,7 @@
 .timeline-matrix-event[data-active="true"] {
   background: var(--vox-selected);
 }
-.timeline-matrix-event:focus-visible,
-.timeline-sources button:focus-visible {
+.timeline-matrix-event:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
@@ -467,9 +435,7 @@
   }
 }
 
-.timeline-sources button[aria-pressed="true"] span {
-  font-size: 12px;
-}
+
 @media (prefers-reduced-motion: no-preference) {
   .timeline-curve {
     animation: timeline-in 0.38s ease-out;

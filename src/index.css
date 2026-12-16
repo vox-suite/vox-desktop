@@ -111,13 +111,6 @@ a,
   border-radius: var(--radius-xl);
 }
 
-/* Keep the map canvas pixel-aligned with the inset during live resize. */
-.vox-map-inset {
-  border: 0;
-  outline: 1px solid var(--border);
-  outline-offset: -1px;
-}
-
 /* Mission-control map chrome */
 .vox-map-host,
 .vox-map-host .maplibregl-map,

@@ -94,24 +94,18 @@ export function TimelineMatrix({
     () => buildTimelineMatrix(days, scope, entries),
     [days, scope, entries],
   );
-  const [chosenSource, setSource] = useState<string | null>(null);
   const [activeColumn, setColumn] = useState<number>();
   const activeBucket =
     activeColumn === undefined ? undefined : buckets[activeColumn];
   const dateOnlyActive =
     scope === "day" && showDateOnly && withoutTime.length > 0;
   const sources = cellSources(marks);
-  const source = sources.some(([id]) => id === chosenSource)
-    ? chosenSource
-    : null;
-  const filtered = !!(dateOnlyActive || activeBucket || source);
+  const filtered = !!(dateOnlyActive || activeBucket);
   const scopedMarks = dateOnlyActive
     ? withoutTime
     : activeColumn !== undefined
       ? cells[activeColumn]
-      : source
-        ? marks.filter((mark) => mark.source === source)
-        : marks;
+      : marks;
   const levels = buckets.map((bucket, index) => {
     const summary =
       scope !== "day" && counts.get(dayKey(new Date(bucket.start)));
@@ -119,7 +113,6 @@ export function TimelineMatrix({
     return cells[index].length;
   });
   const clearFilters = () => {
-    setSource(null);
     setShowDateOnly(false);
     setColumn(undefined);
     if (eventScroll.current) eventScroll.current.scrollTop = 0;
@@ -305,8 +298,8 @@ export function TimelineMatrix({
         </div>
       </section>
       <section className="timeline-matrix-readout" aria-label="Timeline events">
-        <header className="timeline-feed-tools">
-          {filtered && !source ? (
+        {filtered && (
+          <header className="timeline-feed-tools">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <h2 className="vox-section-title">
                 {dateOnlyActive ? "Date only" : "Activity"}
@@ -320,37 +313,6 @@ export function TimelineMatrix({
                 {countText} {countText === "1" ? "event" : "events"}
               </span>
             </div>
-          ) : (
-            <div
-              className="timeline-sources"
-              role="group"
-              aria-label="Filter by source"
-            >
-              <button
-                type="button"
-                aria-pressed={!source}
-                onClick={clearFilters}
-              >
-                All activity
-              </button>
-              {sources.map(([name]) => (
-                <button
-                  type="button"
-                  key={name}
-                  aria-pressed={source === name}
-                  onClick={() => {
-                    clearFilters();
-                    if (source !== name) setSource(name);
-                  }}
-                >
-                  <TimelineMark source={name} />
-                  {sourceLabel(name)}
-                  {source === name && <span>{countText}</span>}
-                </button>
-              ))}
-            </div>
-          )}
-          {filtered && !source && (
             <div className="flex items-center gap-2">
               {scope !== "day" && activeBucket && (
                 <Button
@@ -365,8 +327,8 @@ export function TimelineMatrix({
                 <X aria-hidden /> All events
               </Button>
             </div>
-          )}
-        </header>
+          </header>
+        )}
         <div className="timeline-matrix-events" ref={eventScroll}>
           {visibleMarks.map((mark, index) => {
             const event = mark.entry.event;
