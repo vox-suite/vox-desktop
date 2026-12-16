@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { CanvasPanel } from "@/components/ui/canvas-panel";
 import { IconTile } from "@/components/ui/icon-tile";
 import { Textarea } from "@/components/ui/textarea";
+import { Effort } from "./task-workload";
 import { TaskChecklist, type ChecklistChange } from "./task-checklist";
 import { groups, type Task } from "./task-model";
 
@@ -108,6 +109,32 @@ export function TaskDetails({
               origin
             )}
           </dd>
+          {(task.state === "confirmed" || suggestion) && (
+            <>
+              <dt className="text-muted-foreground">Time left</dt>
+              <dd>
+                <Effort
+                  task={task}
+                  busy={busy || editing}
+                  onChange={(remaining_minutes) =>
+                    void onChecklist({ remaining_minutes })
+                  }
+                />
+                {task.effort_sources?.length ? (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Vox used{" "}
+                    {task.effort_sources
+                      .map((s) => (s === "DevRev" ? s : s.toLowerCase()))
+                      .join(" · ")}
+                  </p>
+                ) : task.remaining_minutes ? (
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    Your estimate
+                  </p>
+                ) : null}
+              </dd>
+            </>
+          )}
         </dl>
         {suggestion && (
           <p className="text-sm text-reading">

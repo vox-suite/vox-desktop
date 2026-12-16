@@ -1,6 +1,6 @@
 import { ClockAlert, Layers } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { Task } from "./task-model";
+import { duration, type Task } from "./task-model";
 
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 const fullDate = new Intl.DateTimeFormat(undefined, { dateStyle: "full" });
@@ -27,12 +27,16 @@ export function TaskDeadlines({
     const date = new Date(asOf);
     date.setDate(date.getDate() + index);
     const key = date.toDateString();
-    return {
-      date,
-      key,
-      items: byDate.get(key) ?? [],
-    };
+    const items = byDate.get(key) ?? [];
+    const active = items.filter((task) => task.state === "confirmed");
+    const minutes = active.reduce(
+      (sum, t) => sum + (t.remaining_minutes ?? 0),
+      0,
+    );
+    const missing = active.filter((t) => !t.remaining_minutes).length;
+    return { date, key, items, active, minutes, missing };
   });
+  const peak = Math.max(1, ...days.map((day) => day.active.length));
   const overdue = tasks.filter(
     (task) => task.state === "confirmed" && Date.parse(task.due) <= asOf,
   ).length;
@@ -62,12 +66,17 @@ export function TaskDeadlines({
         Overdue {overdue > 0 && <span>{overdue}</span>}
       </Button>
       <div className="task-week">
-        {days.map(({ date, key, items }, i) => {
+        {days.map(({ date, key, items, active, minutes, missing }, i) => {
           const description =
             fullDate.format(date) +
             " · " +
             items.length +
-            (items.length === 1 ? " task" : " tasks");
+            (items.length === 1 ? " task" : " tasks") +
+            " · " +
+            active.length +
+            " to do" +
+            (minutes ? " · " + duration(minutes) + " estimated" : "") +
+            (missing ? " · " + missing + " unestimated" : "");
           return (
             <button
               type="button"
@@ -81,10 +90,25 @@ export function TaskDeadlines({
                 {i === 0 ? "Today" : weekday.format(date)}
               </span>
               <strong>{date.getDate()}</strong>
-              <span aria-hidden className="task-dots">
-                {items.slice(0, 3).map((task) => (
-                  <i key={task.id} data-state={task.state} />
-                ))}
+              <span aria-hidden className="task-day-load">
+                {active.length > 0 ? (
+                  <>
+                    <span className="task-day-bar">
+                      <i
+                        style={{ width: (100 * active.length) / peak + "%" }}
+                      />
+                    </span>
+                    <span>{active.length} to do</span>
+                  </>
+                ) : items.length ? (
+                  <span>
+                    {items.some((t) => t.state === "suggested")
+                      ? "Review"
+                      : "Done"}
+                  </span>
+                ) : (
+                  <span>–</span>
+                )}
               </span>
             </button>
           );

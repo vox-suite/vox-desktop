@@ -46,7 +46,8 @@
   justify-content: center;
   align-items: center;
   gap: 4px 6px;
-  padding: 7px 0 10px;
+  flex-wrap: wrap;
+  padding: 6px 0;
   cursor: pointer;
   line-height: 1.25;
 }
@@ -64,13 +65,33 @@
 .task-week button:first-child :is(strong, .task-day-label) {
   color: var(--vox-action);
 }
-.task-dots {
+.task-day-load {
   display: flex;
-  gap: 3px;
-  justify-content: center;
   align-items: center;
-  position: absolute;
-  bottom: 3px;
+  gap: 5px;
+  justify-content: center;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+}
+.task-day-bar {
+  height: 4px;
+  background: var(--border);
+  border-radius: 4px;
+  width: 28%;
+  max-width: 38px;
+  overflow: hidden;
+}
+.task-day-bar i {
+  display: block;
+  height: 100%;
+  background: var(--vox-action);
+  border-radius: inherit;
+}
+@container tasks (max-width:920px) {
+  .task-day-bar {
+    display: none;
+  }
 }
 .tasks-page [data-state="suggested"] {
   --task-tone: var(--vox-violet);
@@ -80,12 +101,6 @@
 }
 .tasks-page [data-state="done"] {
   --task-tone: var(--vox-success);
-}
-.task-dots i {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--task-tone);
 }
 .task-board {
   display: grid;
@@ -98,26 +113,156 @@
 .task-group header > svg {
   color: var(--task-tone);
 }
-.task-group header > span {
+.task-grouping {
   margin-left: auto;
+  display: flex;
+  padding: 2px;
+  background: var(--muted);
+  border-radius: var(--radius-lg);
+  color: var(--muted-foreground);
+}
+.task-grouping button[aria-pressed="true"] {
+  background: var(--vox-surface);
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.task-group header > span {
   padding: 2px 7px;
+}
+
+.task-group {
+  container-type: inline-size;
 }
 .task-board ul {
   display: grid;
-  gap: 10px;
-}
-.task-entry {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  overflow-wrap: anywhere;
-}
-.task-board .task-entry {
-  padding: 16px;
+  gap: 1px;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
+  background: var(--border);
+}
+.task-board ul:empty {
+  display: none;
+}
+.task-board .task-entry {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  overflow-wrap: anywhere;
   background: var(--vox-surface);
+}
+.task-entry:first-child {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+.task-entry:last-child {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+.task-content {
+  min-width: 0;
+  flex: 1;
+}
+.task-entry[data-state="confirmed"] {
+  padding-left: 9px;
+}
+.task-entry[data-state="suggested"] {
+  align-items: stretch;
+  flex-direction: column;
+}
+.task-entry .task-actions {
+  position: relative;
+  z-index: 1;
+}
+.task-entry[data-state="confirmed"] .task-actions button {
+  color: var(--muted-foreground);
+}
+.task-entry[data-state="confirmed"] .task-actions button:hover {
+  color: var(--vox-success);
+}
+.task-entry[data-state="confirmed"] .task-actions svg {
+  width: 19px;
+  height: 19px;
+}
+.task-entry .task-effort,
+#task-details .task-effort {
+  position: relative;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+.task-entry .task-effort:hover {
+  color: var(--foreground);
+  background: var(--muted);
+}
+.task-period {
+  margin: 4px 0 18px;
+}
+.task-period summary,
+.task-workload,
+.task-workload span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-period summary {
+  cursor: pointer;
+  flex-wrap: wrap;
+  padding: 8px 4px 10px;
+  font-size: 13px;
+  font-weight: 550;
+  list-style: none;
+}
+.task-period summary::-webkit-details-marker {
+  display: none;
+}
+.task-period summary > span,
+.task-workload {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.task-period:not([open]) summary > svg {
+  transform: rotate(-90deg);
+}
+.task-period[data-late="true"] summary {
+  color: var(--destructive);
+}
+.task-workload {
+  margin-left: auto;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.task-metadata .task-steps > span {
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.task-steps i {
+  width: 6px;
+  height: 9px;
+  border-radius: 2px;
+  background: var(--vox-border-strong);
+}
+.task-steps i[data-done="true"] {
+  background: var(--vox-success);
+}
+@container (max-width:480px) {
+  .task-period summary .task-workload {
+    flex-basis: 100%;
+    padding-left: 20px;
+    gap: 4px 10px;
+  }
+  .task-entry[data-state="confirmed"] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px;
+  }
+  .task-entry .task-effort {
+    grid-column: 2;
+  }
 }
 .task-entry h3 {
   font-family: var(--font-sans);
@@ -163,11 +308,7 @@
   gap: 4px;
   flex-wrap: wrap;
 }
-.task-board .task-actions {
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
-  margin: 0 -4px -5px;
-}
+
 .task-actions button:last-child {
   color: var(--vox-action);
 }
@@ -179,14 +320,14 @@
 }
 .task-board .task-entry:hover,
 .task-board .task-entry:focus-within {
-  border-color: var(--vox-border-strong);
+  background: var(--muted);
 }
 .task-empty {
   color: var(--muted-foreground);
   font-size: 13px;
   line-height: 1.6;
   text-align: center;
-  padding: 20px;
+  padding: 16px;
   border: 1px dashed var(--vox-border-strong);
   border-radius: var(--radius-xl);
 }
@@ -209,7 +350,14 @@
   .task-board {
     align-items: stretch;
     min-height: calc(100% - 80px);
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 2.2fr) minmax(255px, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 18px 24px;
+  }
+  .task-group[data-state="confirmed"] {
+    grid-row: span 2;
+    padding-right: 24px;
+    border-right: 1px solid var(--border);
   }
 }
 @container tasks (max-width: 800px) {
@@ -331,7 +479,8 @@
 }
 .tasks-page .task-entry[data-selected="true"] {
   background: var(--vox-selected);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vox-action) 38%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--vox-action) 38%, transparent);
 }
 #task-details .task-actions {
   display: flex;

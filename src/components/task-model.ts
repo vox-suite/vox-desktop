@@ -18,6 +18,8 @@ export type Status =
 export type Task = {
   id: string;
   title: string;
+  remaining_minutes?: number | null;
+  effort_sources?: string[] | null;
   subtasks?: { id: string; title: string; done: boolean; manual: boolean }[];
   description?: string | null;
   created_at?: string;
@@ -93,3 +95,10 @@ export const origins = {
   meeting: [NotebookPen, "Meeting"],
   meeting_unassigned: [NotebookPen, "Meeting"],
 } as const;
+
+export function duration(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  return [hours && hours + "h", minutes % 60 && (minutes % 60) + "m"]
+    .filter(Boolean)
+    .join(" ");
+}

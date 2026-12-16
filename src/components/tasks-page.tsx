@@ -18,16 +18,17 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+import { TaskRows } from "./task-workload";
 import { TaskDeadlines } from "./task-deadlines";
 import "./tasks.css";
 import { CanvasWorkbench } from "@/components/ui/canvas-panel";
 import type { ChecklistChange } from "./task-checklist";
 import { TaskDetails } from "./task-details";
 import { TaskCard, TaskActions } from "./task-card";
-import { groups, origins, type Task } from "./task-model";
+import { duration, groups, origins, type Task } from "./task-model";
 
 const path = "/v1/connector-accounts/tasks";
-const states = ["suggested", "confirmed", "done"] as const;
+const states = ["confirmed", "suggested", "done"] as const;
 function created(task: Task) {
   return Date.parse(task.created_at ?? "") || 0;
 }
@@ -37,6 +38,7 @@ export function TasksPage({
 }: {
   onOpenMeeting: (id: string) => void;
 }) {
+  const [byEffort, setByEffort] = useState(false);
   const [asOf, setAsOf] = useState(Date.now);
   const [saved, setItems] = useState<Task[]>();
   const [moves, setMoves] = useState(new Map<string, Task["state"]>());
@@ -109,6 +111,20 @@ export function TasksPage({
       window.removeEventListener("focus", reload);
     };
   }, [refresh]);
+  const waitingForEstimate = saved?.some(
+    (t) =>
+      (t.state === "confirmed" || t.state === "suggested") &&
+      !t.remaining_minutes,
+  );
+  useEffect(() => {
+    if (!waitingForEstimate || busy) return;
+    const handles = [7000, 20000].map((delay) =>
+      setTimeout(() => {
+        if (!document.hidden) void refresh();
+      }, delay),
+    );
+    return () => handles.forEach(clearTimeout);
+  }, [busy, waitingForEstimate, refresh]);
   async function move(task: Task, state: Task["state"]) {
     const { id } = task;
     if (moves.has(id)) return;
@@ -164,7 +180,9 @@ export function TasksPage({
           ? "Task added"
           : "description" in body
             ? "Description saved"
-            : "Subtasks updated",
+            : "remaining_minutes" in body
+              ? "Time estimate updated"
+              : "Subtasks updated",
       );
       if (!id) {
         setFilter("");
@@ -187,14 +205,22 @@ export function TasksPage({
   }, [notice]);
   const search = query.trim().toLowerCase();
   const done = items?.filter((t) => t.state === "done").length ?? 0;
-  const confirmed = items?.filter((t) => t.state === "confirmed").length ?? 0;
-  const total = confirmed + done;
+
+  const active = items?.filter((t) => t.state === "confirmed") ?? [];
+  const total = active.length + done;
+  const minutes = active.reduce(
+    (sum, t) => sum + (t.remaining_minutes ?? 0),
+    0,
+  );
+  const missing = active.filter((t) => !t.remaining_minutes).length;
+  const review = items?.filter((t) => t.state === "suggested").length ?? 0;
   const matching = items?.filter(
     (t) =>
       t.state !== "expired" &&
       t.state !== "dismissed" &&
       (t.title.toLowerCase().includes(search) ||
-        t.description?.toLowerCase().includes(search)),
+        t.description?.toLowerCase().includes(search) ||
+        t.subtasks?.some((step) => step.title.toLowerCase().includes(search))),
   );
   const filtered = matching?.filter(
     (t) =>
@@ -261,9 +287,14 @@ export function TasksPage({
                     className="text-xs text-muted-foreground"
                     aria-live="polite"
                   >
-                    {total ? `${done} of ${total} done · ` : ""}
-                    {items.filter((t) => t.state === "suggested").length} to
-                    review
+                    {[
+                      total ? `${done} of ${total} done` : "",
+                      minutes ? duration(minutes) + " estimated" : "",
+                      missing ? missing + " unestimated" : "",
+                      review || !total ? review + " to review" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </div>
                 )}
               </div>
@@ -450,6 +481,30 @@ export function TasksPage({
                           {rows.length}
                         </span>
                       )}
+                      {state === "confirmed" && (
+                        <div
+                          className="task-grouping"
+                          role="group"
+                          aria-label="Group to do by"
+                        >
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            aria-pressed={!byEffort}
+                            onClick={() => setByEffort(false)}
+                          >
+                            Deadline
+                          </Button>
+                          <Button
+                            size="xs"
+                            variant="ghost"
+                            aria-pressed={byEffort}
+                            onClick={() => setByEffort(true)}
+                          >
+                            Effort
+                          </Button>
+                        </div>
+                      )}
                     </header>
                     {!rows && !stale && (
                       <div
@@ -463,27 +518,36 @@ export function TasksPage({
                         {search || filter ? "No matching tasks" : empty}
                       </p>
                     )}
-                    <ul>
-                      {rows?.map((task) => (
-                        <TaskCard
-                          key={task.id}
-                          asOf={asOf}
-                          task={task}
-                          saving={saving === task.id || moves.has(task.id)}
-                          busy={busy || moves.has(task.id)}
-                          openMeeting={onOpenMeeting}
-                          onDragTask={dragTask}
-                          selected={selectedId === task.id}
-                          onSelect={(button) => {
-                            trigger.current = button;
-                            select(
-                              selectedId === task.id ? undefined : task.id,
-                            );
-                          }}
-                          move={(next) => void move(task, next)}
-                        />
-                      ))}
-                    </ul>
+                    {rows && (
+                      <TaskRows
+                        tasks={rows}
+                        active={state === "confirmed"}
+                        byEffort={byEffort}
+                        asOf={asOf}
+                        render={(task) => (
+                          <TaskCard
+                            key={task.id}
+                            asOf={asOf}
+                            task={task}
+                            estimate={(remaining_minutes) =>
+                              void save({ remaining_minutes }, task.id)
+                            }
+                            saving={saving === task.id || moves.has(task.id)}
+                            busy={busy || moves.has(task.id)}
+                            openMeeting={onOpenMeeting}
+                            onDragTask={dragTask}
+                            selected={selectedId === task.id}
+                            onSelect={(button) => {
+                              trigger.current = button;
+                              select(
+                                selectedId === task.id ? undefined : task.id,
+                              );
+                            }}
+                            move={(next) => void move(task, next)}
+                          />
+                        )}
+                      />
+                    )}
                   </section>
                 );
               })}

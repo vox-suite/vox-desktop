@@ -37,6 +37,46 @@ const tasks = [
     meeting_id: "meeting",
   },
 ];
+if (location.hash === "#workload") {
+  const example = tasks[0];
+  tasks.splice(0);
+  const titles = [
+    "ISS-403949 · Fix Customer Portal Playwright failures",
+    "Confirm the rollout plan with design",
+    "ISS-403711 · Enable visible timestamps in ticket timeline",
+    "Review the new composer interactions",
+    "ISS-404230 · Fix expired asset caching for portal pages",
+    "Share the weekly release notes",
+    "ISS-401789 · Sanitize portal Google Analytics ID",
+    "Schedule the portal strategy sync",
+  ];
+  titles.forEach((title, index) => {
+    const due = new Date();
+    due.setDate(due.getDate() + [-1, 0, 0, 1, 3, 4, 4, 1][index]);
+    due.setHours(22, 0, 0, 0);
+    const count = [5, 2, 4, 0, 3, 0, 3, 0][index];
+    const row = {
+      ...example,
+      id: "work-" + index,
+      title,
+      due: due.toISOString(),
+      created_at: new Date(Date.now() - index * 60000).toISOString(),
+      estimated: index > 3,
+      state: index === 7 ? "done" : "confirmed",
+      meeting_id: index % 2 ? "meeting" : "",
+      origin: index % 2 ? "meeting" : "devrev",
+      effort_sources: index === 0 ? ["Task details", "DevRev"] : null,
+      remaining_minutes: [90, 15, 60, null, 45, 30, null, null][index],
+      subtasks: Array.from({ length: count }, (_, i) => ({
+        id: String(i),
+        title: "Step " + (i + 1),
+        done: i < index % 3,
+        manual: false,
+      })),
+    };
+    tasks.push(row);
+  });
+}
 installPlatform({
   meetings: meetingFixturePort,
   http: {
@@ -88,7 +128,11 @@ installPlatform({
             edit.subtask,
             { manual: true },
           );
-        else Object.assign(task, request.body);
+        else {
+          if ("remaining_minutes" in edit)
+            Object.assign(task, { effort_sources: null });
+          Object.assign(task, request.body);
+        }
         return {} as T;
       }
       const body = request.body as {

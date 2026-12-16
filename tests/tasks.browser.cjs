@@ -171,6 +171,70 @@ const {
     await page.reload();
     await click("Dismiss");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
+    await page.setViewportSize({ width: 1160, height: 800 });
+    await page.goto(url + "#workload");
+    await page.reload();
+    const today = page
+      .locator(".task-period")
+      .filter({ hasText: "Confirm the rollout plan" });
+    await expect(today.locator("summary")).toContainText("1h 15m estimated");
+    await today.locator("summary").click();
+    await expect(today.locator("ul")).toBeHidden();
+    await today.locator("summary").click();
+    const estimate = page.getByRole("combobox", {
+      name: /Time left for ISS-403949/,
+    });
+    await expect(estimate).toContainText("Vox · 1h 30m");
+    await estimate.click();
+    await page.getByRole("option", { name: "1h 30m", exact: true }).click();
+    await expect(estimate).toHaveAttribute("title", "Your estimate");
+    await estimate.click();
+    await page
+      .getByRole("option", { name: "Let Vox estimate", exact: true })
+      .click();
+    await expect(estimate).toContainText("Auto");
+    await click("Effort");
+    await expect(
+      page.getByText("Up to 30 min", { exact: false }).first(),
+    ).toBeVisible();
+    await page
+      .getByRole("combobox", { name: /Time left for Review the new composer/ })
+      .click();
+    await page.getByRole("option", { name: "45m", exact: true }).click();
+    await expect(
+      page.getByRole("combobox", {
+        name: /Time left for Review the new composer/,
+      }),
+    ).toContainText("45m");
+    await click("Deadline");
+    await expect(
+      page
+        .locator(".task-period")
+        .filter({ hasText: "Review the new composer" })
+        .locator("summary"),
+    ).toContainText("45m estimated");
+    await search.fill("Step 5");
+    await expect(page.locator(".task-entry")).toHaveCount(1);
+    await search.fill("");
+    for (const mode of ["light", "dark"]) {
+      for (const accent of ["blue", "red", "orange"]) {
+        await page.evaluate(
+          ([mode, accent]) => {
+            document.documentElement.dataset.theme = mode;
+            document.documentElement.dataset.accent = accent;
+          },
+          [mode, accent],
+        );
+        for (const width of [1160, 820, 390]) {
+          await page.setViewportSize({ width, height: 760 });
+          expect(
+            await page
+              .locator(".tasks-page [data-page-body]")
+              .evaluate((el) => el.scrollWidth <= el.clientWidth),
+          ).toBe(true);
+        }
+      }
+    }
     console.log("Task flows passed");
   } finally {
     await browser.close();

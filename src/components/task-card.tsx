@@ -3,11 +3,12 @@ import {
   CalendarClock,
   Check,
   Undo2,
-  ListChecks,
+  Circle,
   NotebookPen,
   Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Effort } from "./task-workload";
 import { groups, origins, type Task, type Status } from "./task-model";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
@@ -34,6 +35,7 @@ function deadline(due: Date, asOf: number) {
 }
 
 export function TaskCard({
+  estimate,
   asOf,
   task,
   busy,
@@ -44,6 +46,7 @@ export function TaskCard({
   onDragTask,
   move,
 }: {
+  estimate: (minutes: number | null) => void;
   asOf: number;
   task: Task;
   busy: boolean;
@@ -72,8 +75,16 @@ export function TaskCard({
         : state === "confirmed"
           ? "Due "
           : "Deadline · ";
+  const active = state === "confirmed";
+  const steps = task.subtasks ?? [];
   const controls = (
-    <TaskActions state={state} busy={busy} saving={saving} move={move} />
+    <TaskActions
+      compact={state !== "suggested"}
+      state={state}
+      busy={busy}
+      saving={saving}
+      move={move}
+    />
   );
   const created = state === "suggested" && task.created_at;
   const displayed = created ? new Date(created) : due;
@@ -84,6 +95,7 @@ export function TaskCard({
       data-selected={selected}
       aria-busy={saving}
     >
+      {active && controls}
       <div className="task-content">
         <h3>
           <button
@@ -133,37 +145,51 @@ export function TaskCard({
               {origin}
             </span>
           )}
-          {!!task.subtasks?.length && (
-            <span title="Subtasks completed">
-              <ListChecks />
-              {task.subtasks.filter((step) => step.done).length}/
-              {task.subtasks.length}
+          {steps.length > 0 && state !== "done" && (
+            <span
+              className="task-steps"
+              title={
+                steps.find((step) => !step.done)?.title ?? "All steps complete"
+              }
+            >
+              <span aria-hidden>
+                {steps.map((step) => (
+                  <i key={step.id} data-done={step.done} />
+                ))}
+              </span>
+              {steps.filter((step) => step.done).length}/{steps.length} steps
             </span>
           )}
           {unclear && <span className="task-ownership">Review ownership</span>}
+          <time
+            dateTime={created || task.due}
+            title={dateFormat.format(displayed)}
+            className={overdue ? "text-destructive" : "text-muted-foreground"}
+          >
+            <CalendarClock aria-hidden />
+            {created ? "Created " : prefix}
+            {deadline(displayed, asOf)}
+            {!created && task.estimated && <span>· Est. date</span>}
+          </time>
         </div>
       </div>
-      <time
-        dateTime={created || task.due}
-        title={dateFormat.format(displayed)}
-        className={overdue ? "text-destructive" : "text-muted-foreground"}
-      >
-        <CalendarClock aria-hidden />
-        {created ? "Created " : prefix}
-        {deadline(displayed, asOf)}
-        {!created && task.estimated && <span>· Estimated</span>}
-      </time>
-      {controls}
+      {active ? (
+        <Effort task={task} busy={busy} onChange={estimate} />
+      ) : (
+        controls
+      )}
     </li>
   );
 }
 
 export function TaskActions({
+  compact = false,
   state,
   busy,
   saving,
   move,
 }: {
+  compact?: boolean;
   state: Status;
   busy: boolean;
   saving: boolean;
@@ -185,7 +211,9 @@ export function TaskActions({
           </Button>
         )}
         <Button
-          size="sm"
+          size={compact ? "icon-sm" : "sm"}
+          aria-label={action.label}
+          title={action.label}
           variant={state === "suggested" ? "secondary" : "ghost"}
           disabled={busy}
           onClick={() => move(action.next)}
@@ -194,10 +222,12 @@ export function TaskActions({
             <Loader2 className="motion-safe:animate-spin" />
           ) : state === "done" ? (
             <Undo2 />
+          ) : compact ? (
+            <Circle />
           ) : (
             <Check />
           )}
-          {action.label}
+          {!compact && action.label}
         </Button>
       </div>
     )

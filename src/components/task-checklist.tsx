@@ -5,7 +5,9 @@ import { Input } from "@/components/ui/input";
 import type { Task } from "./task-model";
 
 export type ChecklistChange =
-  { add_subtask: string } | { subtask: { id: string; done: boolean } };
+  | { remaining_minutes: number | null }
+  | { add_subtask: string }
+  | { subtask: { id: string; done: boolean } };
 
 export function TaskChecklist({
   task,
