@@ -98,6 +98,18 @@
 
 /* Elevation follows the theme: deep in dark, soft in light */
 :root {
+  --vox-glass-glint: rgb(255 255 255 / 0.15);
+  --vox-glass-sheen: rgb(255 255 255 / 0.065);
+  --vox-glass-shade: rgb(0 0 0 / 0.09);
+  --vox-glass-panel: color-mix(in srgb, var(--vox-modal) 86%, transparent);
+  --vox-glass-reflection: linear-gradient(
+    160deg,
+    var(--vox-glass-sheen),
+    transparent 48%,
+    var(--vox-glass-shade)
+  );
+  --vox-glass-rim: inset 0 1px 0 var(--vox-glass-glint),
+    inset 0 -1px 0 var(--vox-glass-shade);
   --vox-content-gutter: 10px;
   --vox-page-inset: clamp(1rem, 1.8vw, 1.5rem);
   --vox-header-height: 4rem;
@@ -123,6 +135,9 @@
     color-mix(in srgb, var(--vox-shade) 80%, transparent);
 }
 [data-theme="light"] {
+  --vox-glass-glint: rgb(255 255 255 / 0.85);
+  --vox-glass-sheen: rgb(255 255 255 / 0.4);
+  --vox-glass-shade: rgb(0 0 0 / 0.035);
   --vox-scrollbar-thumb: color-mix(in srgb, var(--vox-ink) 50%, transparent);
   --vox-shadow-float: 0 16px 48px
     color-mix(in srgb, var(--vox-shade) 14%, transparent);

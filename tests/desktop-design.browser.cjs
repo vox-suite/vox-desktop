@@ -15,6 +15,21 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await page.goto(url + "/screenshots.html?screen=meetings");
     const selected = page.locator('.meeting-list-item[aria-current="true"]');
     await expect(selected).toBeVisible();
+    await page.getByRole("button", { name: "Ask Vox", exact: true }).click();
+    const dialog = page.locator('[data-slot="dialog-content"]');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveCSS("backdrop-filter", /blur/);
+    await expect(dialog).toHaveCSS("background-color", /0\.86/);
+    const media = await page.context().newCDPSession(page);
+    await media.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+    });
+    await expect(dialog).toHaveCSS("backdrop-filter", "none");
+    await expect(dialog).toHaveCSS("background-image", "none");
+    await media.send("Emulation.setEmulatedMedia", { features: [] });
+    await media.detach();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
     const themeButton = page.getByRole("button", { name: /Change theme/ });
     await expect(
       page.getByRole("button", { name: /Accent color,/ }),

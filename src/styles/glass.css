@@ -1,0 +1,71 @@
+@layer components {
+  [data-slot="sidebar-inner"] {
+    background-image: radial-gradient(
+      ellipse 155% 32% at 0% 0%,
+      var(--vox-glass-sheen),
+      transparent
+    );
+  }
+
+  [data-page-header],
+  .vox-glass-header {
+    background-image: linear-gradient(
+      175deg,
+      var(--vox-glass-sheen),
+      transparent 70%
+    );
+    box-shadow: inset 0 1px var(--vox-glass-glint);
+  }
+
+  .vox-glass-control,
+  [data-slot="tabs-list"][data-variant="default"],
+  [data-slot="button"]:is(
+    [data-variant="outline"],
+    [data-variant="secondary"]
+  ) {
+    background-image: var(--vox-glass-reflection);
+    box-shadow: var(--vox-glass-rim);
+  }
+
+  [data-slot="button"][data-variant="default"] {
+    box-shadow: var(--vox-glass-rim);
+  }
+}
+
+:is(
+  [data-slot="dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="select-content"]
+) {
+  background-image: var(--vox-glass-reflection);
+  box-shadow:
+    var(--vox-glass-rim),
+    0 0 0 1px var(--border),
+    var(--vox-shadow-float);
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    background-color: var(--vox-glass-panel);
+    -webkit-backdrop-filter: blur(22px) saturate(120%);
+    backdrop-filter: blur(22px) saturate(120%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-slot="dialog-overlay"] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :is(
+    [data-slot="dialog-content"],
+    [data-slot="popover-content"],
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="select-content"]
+  ) {
+    background: var(--vox-modal);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

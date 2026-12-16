@@ -108,7 +108,7 @@ export function SidebarVoiceControls({
     <Popover open={open} onOpenChange={setOpen}>
       <SidebarMenu>
         <SidebarMenuItem>
-          <div className="overflow-hidden rounded-xl border border-border bg-surface-raised p-2 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
+          <div className="vox-glass-control overflow-hidden rounded-xl border border-border bg-surface-raised p-2 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
             <div className="flex items-center gap-2 group-data-[collapsible=icon]:flex-col">
               <button
                 type="button"

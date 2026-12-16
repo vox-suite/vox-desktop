@@ -146,7 +146,7 @@ export function MeetingDetail({
     >
       <div className="meeting-detail-workspace">
         <div className="meeting-detail-document">
-          <header className="border-b border-border">
+          <header className="vox-glass-header border-b border-border">
             <div className="meeting-reading-column meeting-document-top">
               <div className="meeting-document-heading">
                 <Button
