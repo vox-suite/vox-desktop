@@ -6443,7 +6443,7 @@ dependencies = [
 
 [[package]]
 name = "vox-desktop"
-version = "0.1.28"
+version = "0.1.29"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -7555,8 +7555,8 @@ dependencies = [
  "cookie",
  "crossbeam-channel",
  "dirs",
- "dom_query",
  "dispatch2",
+ "dom_query",
  "dpi",
  "dunce",
  "gdkx11",
