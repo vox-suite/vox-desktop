@@ -8,3 +8,8 @@ lto = true
 opt-level = 3
 panic = "abort"
 strip = true
+
+# Serialize WKURLSchemeTask delivery with cancellation on Apple's main queue.
+# Remove after Tauri supports a Wry release containing tauri-apps/wry#1988.
+[patch.crates-io]
+wry = { path = "vendor/wry" }
