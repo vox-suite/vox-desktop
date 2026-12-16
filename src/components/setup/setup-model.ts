@@ -104,7 +104,8 @@ export type SetupNode = Node<
   {
     module: ModuleDefinition;
     capabilities: (ModuleFunction & { kind: "resource" | "tool" })[];
-    status?: "linked" | "unlinked" | "syncing" | "failed" | "unavailable";
+    status?:
+      "linked" | "unlinked" | "syncing" | "failed" | "paused" | "unavailable";
   },
   "setup"
 >;
@@ -381,13 +382,13 @@ export function compatibleExports(
   return choices;
 }
 
-export const agentDialRadius = 162;
-const agentSize = 112;
-const tileWidth = 154;
-const tileHeight = 50;
-const rowStep = 66;
-const bankStep = 290;
-const coreX = agentDialRadius + tileWidth / 2 + 72;
+export const agentDialRadius = 103;
+const agentSize = 132;
+const tileWidth = 194;
+const tileHeight = 58;
+const rowStep = 72;
+const bankStep = 286;
+const coreX = agentDialRadius + tileWidth / 2 + 66;
 
 export function exportLabel(module: ModuleDefinition, id: string) {
   const source = module.exports.find((port) => port.id === id)?.resource;

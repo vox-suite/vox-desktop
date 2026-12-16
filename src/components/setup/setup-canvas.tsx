@@ -1,5 +1,11 @@
 import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from "@/components/ui/popover";
+import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useRef,
@@ -8,6 +14,9 @@ import {
 } from "react";
 import {
   ArrowLeft,
+  ChevronUp,
+  List,
+  Workflow,
   Blocks,
   X,
   Ellipsis,
@@ -57,6 +66,9 @@ import { PageContainer } from "@/components/ui/page-container";
 import { CanvasWorkbench, CanvasPanel } from "@/components/ui/canvas-panel";
 import { connectionsTitle } from "@/components/shell/shell-tabs";
 import { useTheme } from "@/lib/theme";
+import { WindowForegroundContext } from "@/hooks/use-window-foreground";
+import { ConnectionActivity } from "./connection-activity";
+import { ConnectionList } from "./connection-list";
 import { SetupDial } from "./setup-dial";
 import { SetupDither } from "./setup-dither";
 import { useCanvasActivity } from "./use-canvas-activity";
@@ -83,7 +95,7 @@ import { ModuleDetails, ModuleInputs } from "./module-details";
 
 const nodeTypes = { setup: SetupModuleNode };
 const edgeTypes = { setup: SetupWire };
-const fitOptions = { padding: 0.1, maxZoom: 1.08 };
+const fitOptions = { padding: 0.035, maxZoom: 1.08 };
 const inspectorWidthKey = "vox.connections.inspector-width";
 const noPermissions: readonly PermissionEdge[] = [];
 const noModules: readonly ModuleDefinition[] = [];
@@ -129,6 +141,8 @@ function connectorStatus(
     return "syncing";
   if (matches.some((account) => account.sync_state === "failed"))
     return "failed";
+  if (matches.some((account) => account.sync_state === "paused"))
+    return "paused";
   if (matches.length) return "linked";
   return module.available ? "unlinked" : "unavailable";
 }
@@ -192,7 +206,8 @@ function SetupWorkbench({
   const [saveError, setSaveError] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const graph = useRef<HTMLDivElement>(null);
-  const heading = useRef<HTMLElement>(null);
+  const [view, setView] = useState("map");
+  const foreground = useContext(WindowForegroundContext);
   const {
     getNodes,
     getNodesBounds,
@@ -332,8 +347,6 @@ function SetupWorkbench({
     const element = graph.current;
     if (!viewportInitialized || !element?.clientWidth || !element.clientHeight)
       return;
-    const controls = heading.current;
-    const topInset = controls ? controls.offsetTop + controls.offsetHeight : 0;
     const bounds = getNodesBounds(getNodes());
     const left = Math.min(bounds.x, -agentDialRadius) - 22;
     const top = Math.min(bounds.y, -agentDialRadius) - 22;
@@ -345,12 +358,12 @@ function SetupWorkbench({
         height: Math.max(bounds.y + bounds.height, agentDialRadius) + 22 - top,
       },
       element.clientWidth,
-      element.clientHeight - topInset,
+      element.clientHeight,
       0.25,
       fitOptions.maxZoom,
       fitOptions.padding,
     );
-    void setViewport({ ...viewport, y: viewport.y + topInset });
+    void setViewport(viewport);
   }, [getNodes, getNodesBounds, viewportInitialized, setViewport]);
 
   useEffect(() => {
@@ -420,6 +433,7 @@ function SetupWorkbench({
       event.target.closest(".setup-marketplace")
     )
       return false;
+    if (view !== "map") return false;
     const bounds = graph.current?.getBoundingClientRect();
     return (
       bounds &&
@@ -570,6 +584,8 @@ function SetupWorkbench({
         <section
           aria-label="Module graph"
           className="vox-canvas-panel setup-graph no-drag"
+          data-view={view}
+          data-motion={active && foreground}
           data-playback-ready={playbackReady || undefined}
           onDrop={drop}
           onDragOver={(event) => {
@@ -615,17 +631,41 @@ function SetupWorkbench({
               />
             </div>
           )}
-          <header className="setup-console-heading" ref={heading}>
+          <header className="setup-console-heading">
             <div>
               <h1 className="vox-page-title">{connectionsTitle}</h1>
               {topology.status === "ready" && (
                 <p className="setup-topology-status" role="status">
-                  {topology.snapshot.coverage === "partial"
-                    ? "Live permissions · partial coverage"
-                    : "Live permissions"}
+                  {coreAccounts.loadError
+                    ? "Accounts unavailable · "
+                    : linkedAccounts && (
+                        <>
+                          {linkedAccounts.length}{" "}
+                          {linkedAccounts.length === 1 ? "account" : "accounts"}{" "}
+                          ·{" "}
+                        </>
+                      )}
+                  {visibleModules.length}{" "}
+                  {visibleModules.length === 1 ? "node" : "nodes"}
                 </p>
               )}
             </div>
+            <Tabs
+              value={view}
+              onValueChange={setView}
+              className="connection-view-switch"
+            >
+              <TabsList aria-label="Connection view">
+                <TabsTrigger value="map" aria-label="Map">
+                  <Workflow />
+                  <span>Map</span>
+                </TabsTrigger>
+                <TabsTrigger value="list" aria-label="List">
+                  <List />
+                  <span>List</span>
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
             <Dialog
               open={active && marketplaceOpen}
               onOpenChange={setMarketplaceOpen}
@@ -750,78 +790,136 @@ function SetupWorkbench({
               )}
             </Dialog>
           </header>
-          <SetupDither />
-          <ReactFlow<SetupNode, SetupEdge>
-            ref={graph}
-            aria-label={`${connectionsTitle} canvas`}
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            colorMode={theme}
-            proOptions={{ hideAttribution: true }}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onNodeClick={(_event, node) => {
-              select(node.id);
-            }}
-            onEdgeClick={(_event, edge) => {
-              if (edge.selectable !== false)
-                setInspector({ type: "edge", id: edge.id });
-            }}
-            onPaneClick={clearSelection}
-            connectionMode={ConnectionMode.Loose}
-            nodesConnectable={false}
-            nodesDraggable={false}
-            edgesReconnectable={false}
-            deleteKeyCode={null}
-            multiSelectionKeyCode={null}
-            minZoom={0.25}
-            maxZoom={1.6}
-          >
-            <ViewportPortal>
-              {chatModule && (
-                <SetupDial
-                  counts={wireCounts}
-                  muted={focus && !focus.nodes.has(chatModule.id)}
-                />
-              )}
-            </ViewportPortal>
-          </ReactFlow>
-          {topology.status === "ready" && visibleModules.length > 0 && (
-            <div
-              role="group"
-              aria-label="Canvas zoom"
-              className="no-drag absolute bottom-4 left-4 z-10 flex items-center gap-0.5 rounded-xl border border-border bg-surface p-1 shadow-sm"
+          {view === "list" &&
+            topology.status === "ready" &&
+            nodes.length > 0 && (
+              <ConnectionList
+                nodes={nodes}
+                accounts={coreAccounts.loadError ? [] : (linkedAccounts ?? [])}
+                onSelect={select}
+              />
+            )}
+          <div className="connection-map" inert={view === "list"}>
+            <SetupDither />
+            <ReactFlow<SetupNode, SetupEdge>
+              ref={graph}
+              aria-label={`${connectionsTitle} canvas`}
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              colorMode={theme}
+              proOptions={{ hideAttribution: true }}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onNodeClick={(_event, node) => {
+                select(node.id);
+              }}
+              onEdgeClick={(_event, edge) => {
+                if (edge.selectable !== false)
+                  setInspector({ type: "edge", id: edge.id });
+              }}
+              onPaneClick={clearSelection}
+              connectionMode={ConnectionMode.Loose}
+              nodesConnectable={false}
+              nodesDraggable={false}
+              edgesReconnectable={false}
+              deleteKeyCode={null}
+              multiSelectionKeyCode={null}
+              minZoom={0.25}
+              maxZoom={1.6}
             >
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title="Zoom out"
-                aria-label="Zoom out"
-                onClick={() => void zoomOut()}
-              >
-                <Minus />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title="Zoom in"
-                aria-label="Zoom in"
-                onClick={() => void zoomIn()}
-              >
-                <Plus />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title="Fit all nodes"
-                aria-label="Fit all nodes"
-                onClick={fitCanvas}
-              >
-                <Maximize />
-              </Button>
-            </div>
+              <ViewportPortal>
+                {chatModule && (
+                  <SetupDial
+                    counts={wireCounts}
+                    muted={focus && !focus.nodes.has(chatModule.id)}
+                  />
+                )}
+              </ViewportPortal>
+            </ReactFlow>
+          </div>
+          {topology.status === "ready" && visibleModules.length > 0 && (
+            <footer className="connection-footer">
+              {view === "map" ? (
+                <div
+                  role="group"
+                  aria-label="Canvas zoom"
+                  className="flex items-center gap-0.5"
+                >
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    title="Zoom out"
+                    aria-label="Zoom out"
+                    onClick={() => void zoomOut()}
+                  >
+                    <Minus />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    title="Zoom in"
+                    aria-label="Zoom in"
+                    onClick={() => void zoomIn()}
+                  >
+                    <Plus />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    title="Fit all nodes"
+                    aria-label="Fit all nodes"
+                    onClick={fitCanvas}
+                  >
+                    <Maximize />
+                  </Button>
+                </div>
+              ) : null}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="connection-coverage"
+                  >
+                    {topology.snapshot.coverage === "partial"
+                      ? "Partial permissions view"
+                      : "All permissions"}
+                    <ChevronUp />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  side="top"
+                  align="start"
+                  className="w-72 space-y-3"
+                >
+                  <h2 className="vox-section-title">
+                    Connections by permission
+                  </h2>
+                  <ul className="setup-operation-labels">
+                    {wireCounts.map(({ kind, label, count }) => (
+                      <li key={kind} data-wire={kind} className="text-xs">
+                        {label} · {count}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs text-muted-foreground">
+                    Each line can carry more than one permission.
+                    {topology.snapshot.coverage === "partial" &&
+                      " Only a subset of permissions is visible."}
+                  </p>
+                </PopoverContent>
+              </Popover>
+              <ConnectionActivity
+                active={active}
+                connected={coreAccounts.liveConnected}
+                accounts={coreAccounts.loadError ? [] : (linkedAccounts ?? [])}
+                modules={visibleModules}
+                routes={routes}
+                onSelect={select}
+              />
+            </footer>
           )}
           {topology.status === "ready" && hasSpotify && (
             <aside

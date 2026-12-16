@@ -3,12 +3,11 @@ import {
   ChevronDown,
   CircleAlert,
   ExternalLink,
-  Loader2,
   RefreshCw,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { WorkspaceState, StateRows } from "@/components/ui/workspace-state";
-import { Badge } from "@/components/ui/badge";
+import { AccountStatus } from "./connection-status";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -23,14 +22,6 @@ import type {
   useCoreConnectorAccounts,
 } from "./core-connector-accounts";
 import type { ModuleDefinition } from "./setup-model";
-
-const syncState: Record<CoreAccount["sync_state"], string> = {
-  never: "Never synced",
-  running: "Syncing",
-  paused: "Waiting to resume",
-  succeeded: "Synced",
-  failed: "Sync failed",
-};
 
 export function CoreAccountPanel({
   module,
@@ -222,19 +213,7 @@ export function CoreAccountPanel({
               {account.display_name || account.account_id}
             </p>
             <span role="status">
-              <Badge
-                variant={
-                  account.sync_state === "failed" ? "destructive" : "secondary"
-                }
-              >
-                {account.sync_state === "running" && (
-                  <Loader2 className="motion-safe:animate-spin" />
-                )}
-                {account.account_id === "import" &&
-                account.sync_state === "succeeded"
-                  ? "Imported"
-                  : syncState[account.sync_state]}
-              </Badge>
+              <AccountStatus account={account} />
             </span>
           </div>
           {account.sync_error && (

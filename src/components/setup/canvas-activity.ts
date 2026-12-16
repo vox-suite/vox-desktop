@@ -90,6 +90,11 @@ export function publishCanvasActivity(event: LiveEvent) {
           ? event.count
           : undefined,
     };
+    updates.dispatchEvent(
+      new CustomEvent("storage_activity", {
+        detail: { ...activity, from: event.from, to: event.to },
+      }),
+    );
     recent.set(route, { activity, receivedAt: performance.now() });
     updates.dispatchEvent(new CustomEvent(route, { detail: activity }));
   }
@@ -130,4 +135,14 @@ export function subscribeCanvasEdge(
     consume(buffered.activity);
   }
   return () => updates.removeEventListener(route, listener);
+}
+
+type StorageActivity = CanvasActivity & { from: string; to: string };
+export function subscribeStorageActivity(
+  onActivity: (activity: StorageActivity) => void,
+) {
+  const listener = (event: Event) =>
+    onActivity((event as CustomEvent<StorageActivity>).detail);
+  updates.addEventListener("storage_activity", listener);
+  return () => updates.removeEventListener("storage_activity", listener);
 }

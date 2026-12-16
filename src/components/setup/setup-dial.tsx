@@ -1,7 +1,7 @@
 import { agentDialRadius, type Operation } from "./setup-model";
 
 const radius = agentDialRadius;
-const ringRadius = 85;
+const ringRadius = 84;
 
 export function SetupDial({
   counts,
@@ -31,20 +31,33 @@ export function SetupDial({
       aria-hidden="true"
       focusable="false"
     >
+      <circle
+        r="100"
+        className="setup-dial-track"
+        fill="none"
+        strokeDasharray="1 6"
+        strokeWidth="2"
+      />
+      <circle r="74" className="setup-dial-track" fill="none" />
       <g fill="none" transform="rotate(-90)">
-        <circle className="setup-dial-track" r={ringRadius} strokeWidth={9} />
+        <circle className="setup-dial-track" r={ringRadius} strokeWidth={3} />
         {segments.map(({ kind, start, length }) => (
           <circle
             key={kind}
             className="setup-dial-segment"
             data-wire={kind}
             r={ringRadius}
-            strokeWidth={9}
+            strokeWidth={3}
             pathLength={100}
             strokeDasharray={`${length} ${100 - length}`}
             strokeDashoffset={-start}
           />
         ))}
+      </g>
+      <g className="connection-orbit">
+        <circle r="107" fill="none" />
+        <circle cx="0" cy="-100" r="7" fill="var(--vox-action)" opacity=".15" />
+        <circle cx="0" cy="-100" r="3.5" fill="var(--vox-action)" />
       </g>
     </svg>
   );

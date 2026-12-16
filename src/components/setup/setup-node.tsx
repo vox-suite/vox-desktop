@@ -1,3 +1,4 @@
+import { NodeStatus } from "./connection-status";
 import { useEffect, useState, type CSSProperties } from "react";
 import {
   BaseEdge,
@@ -10,6 +11,9 @@ import {
 } from "@xyflow/react";
 import {
   Activity,
+  BrainCircuit,
+  ContactRound,
+  NotebookPen,
   AudioWaveform,
   AudioLines,
   CalendarCheck,
@@ -78,6 +82,9 @@ import { subscribeCanvasEdge, type CanvasActivity } from "./canvas-activity";
 
 const icons: Record<string, string | LucideIcon> = {
   agent: AudioLines,
+  agent_identity: ContactRound,
+  model: BrainCircuit,
+  meetings: NotebookPen,
   orchestrator: Route,
   database: Database,
   timeline: CalendarDays,
@@ -143,14 +150,6 @@ export function FunctionIcon({ icon }: { icon?: string }) {
   return <Icon data-function-icon={icon} aria-hidden />;
 }
 
-const statusText = {
-  linked: "Linked",
-  unlinked: "Account needed",
-  syncing: "Syncing",
-  failed: "Sync failed",
-  unavailable: "Setup unavailable",
-} satisfies Record<NonNullable<SetupNode["data"]["status"]>, string>;
-
 export function ModuleIcon({ module }: { module: ModuleDefinition }) {
   const { id } = module;
   const Icon = Object.hasOwn(icons, id) ? icons[id] : Blocks;
@@ -182,19 +181,20 @@ export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
   const family = moduleFamily(module);
   const portPosition =
     portSide(module) === "left" ? Position.Left : Position.Right;
-  const subtitle = status ? statusText[status] : module.description;
 
   return (
     <Card
       className="setup-module"
       data-kind={module.id}
       data-family={family}
+      data-status={status}
+      title={module.label + " · " + module.description}
       data-selected={selected}
       data-trace-target={id}
     >
       {module.setup?.kind === "chat" ? (
         <>
-          <VoxLogo size={70} />
+          <VoxLogo size={90} />
           <div className="setup-agent-label">{module.label}</div>
         </>
       ) : (
@@ -206,7 +206,7 @@ export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
               className="setup-module-subtitle truncate"
               data-status={status}
             >
-              {subtitle}
+              {status ? <NodeStatus status={status} /> : module.description}
             </div>
           </div>
         </>
@@ -222,7 +222,8 @@ export function SetupModuleNode({ id, data, selected }: NodeProps<SetupNode>) {
               data-trace-target={capabilityId(id, kind, tool)}
               data-operation={operation}
             >
-              <FunctionIcon icon={icon} /> {label}
+              <FunctionIcon icon={icon} />{" "}
+              <span className="truncate">{label}</span>
             </li>
           ))}
         </ul>
