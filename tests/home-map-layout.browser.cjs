@@ -66,6 +66,22 @@ const {
       null,
       { timeout: 30000 },
     );
+    const dock = page.getByRole("navigation", { name: "Home shortcuts" });
+    await expect(dock.getByText("Connections")).toBeVisible();
+    await expect(dock.getByText("Timeline")).toBeVisible();
+    await expect(dock.getByText("Latest meeting")).toHaveCount(0);
+    const tools = page.getByRole("group", { name: "Map controls" });
+    for (const name of ["Zoom in", "Zoom out", "Reset map view"]) {
+      await tools.getByRole("button", { name, exact: true }).click();
+    }
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect
+      .poll(() =>
+        page
+          .locator(".vox-hud-marker__pin")
+          .evaluate((el) => getComputedStyle(el, "::after").animationName),
+      )
+      .toBe("none");
     const fs = require("node:fs/promises");
     const output = require("node:path").resolve(
       __dirname,

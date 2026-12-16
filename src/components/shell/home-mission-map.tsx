@@ -1,3 +1,5 @@
+import { Plus, Minus, LocateFixed } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useMissionMap } from "@/hooks/use-mission-map";
 
@@ -10,7 +12,7 @@ export default function HomeMissionMap({
   voxSpeaking: boolean;
   foreground: boolean;
 }) {
-  const { mapNode, mapReady, mapError } = useMissionMap({
+  const { mapNode, mapReady, mapError, adjustView } = useMissionMap({
     callActive,
     voxSpeaking,
     foreground,
@@ -18,18 +20,52 @@ export default function HomeMissionMap({
 
   return (
     <>
-      <div className="vox-map-frame pointer-events-auto absolute inset-0">
+      <div
+        data-motion={foreground}
+        className="vox-map-frame pointer-events-auto absolute inset-0"
+      >
         <div ref={mapNode} className="vox-map-host size-full" />
       </div>
+      {mapReady && (
+        <div className="home-map-tools" role="group" aria-label="Map controls">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="Zoom in"
+            aria-label="Zoom in"
+            onClick={() => adjustView(0.5)}
+          >
+            <Plus />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="Zoom out"
+            aria-label="Zoom out"
+            onClick={() => adjustView(-0.5)}
+          >
+            <Minus />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="Reset map view"
+            aria-label="Reset map view"
+            onClick={() => adjustView(0)}
+          >
+            <LocateFixed />
+          </Button>
+        </div>
+      )}
       {mapError ? (
-        <Alert
-          variant="destructive"
-          className="absolute bottom-20 left-1/2 z-40 w-auto max-w-md -translate-x-1/2"
-        >
+        <Alert variant="destructive" className="home-map-message">
           <AlertDescription>{mapError}</AlertDescription>
         </Alert>
       ) : !mapReady ? (
-        <p className="pointer-events-none absolute bottom-20 left-1/2 z-40 -translate-x-1/2 text-xs text-muted-foreground">
+        <p
+          role="status"
+          className="home-map-message text-xs text-muted-foreground"
+        >
           Loading map…
         </p>
       ) : null}

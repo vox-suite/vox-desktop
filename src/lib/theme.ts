@@ -70,7 +70,7 @@ export const alpha = (name: VoxColor, percent: number) =>
   fade(token(name), percent);
 
 /** Resolved token value, for canvas, WebGL, map styles and SVG attributes that cannot read CSS variables. */
-export function readToken(name: VoxColor): string {
+export function readToken(name: VoxColor | "action"): string {
   return getComputedStyle(root()).getPropertyValue(`--vox-${name}`).trim();
 }
 

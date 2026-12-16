@@ -34,6 +34,7 @@ export function useMissionMap({
   mapNode: RefObject<HTMLDivElement | null>;
   mapReady: boolean;
   mapError: string;
+  adjustView: (change: number) => void;
 } {
   const foregroundRef = useRef(foreground);
   const markerState = useRef({ callActive, voxSpeaking });
@@ -52,7 +53,12 @@ export function useMissionMap({
   const accent = useAccent();
 
   useEffect(() => {
-    foregroundRef.current = foreground;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => {
+      foregroundRef.current = foreground && !motion.matches;
+    };
+    update();
+    motion.addEventListener("change", update);
     markerState.current = { callActive, voxSpeaking };
     const element = markerRef.current?.getElement();
     element?.classList.toggle("vox-hud-marker--active", callActive);
@@ -60,6 +66,7 @@ export function useMissionMap({
       "vox-hud-marker--speaking",
       foreground && voxSpeaking,
     );
+    return () => motion.removeEventListener("change", update);
   }, [callActive, foreground, voxSpeaking]);
 
   useEffect(() => {
@@ -317,7 +324,30 @@ export function useMissionMap({
     } // end init
   }, []);
 
+  function adjustView(change: number) {
+    const map = mapRef.current;
+    if (!map) return;
+    const duration = foregroundRef.current ? 300 : 0;
+    if (change)
+      map.zoomTo(
+        Math.min(
+          map.getMaxZoom(),
+          Math.max(map.getMinZoom(), map.getZoom() + change),
+        ),
+        { duration },
+      );
+    else
+      map.easeTo({
+        center: userLngLat.current ?? markerRef.current?.getLngLat(),
+        zoom: MAP_ZOOM,
+        pitch: MAP_PITCH,
+        bearing: -28,
+        duration,
+      });
+  }
+
   return {
+    adjustView,
     mapNode,
     mapReady,
     mapError,

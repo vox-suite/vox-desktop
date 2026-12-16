@@ -53,6 +53,24 @@ const {
     releaseStyle();
     await expect(map).toHaveAttribute("data-ready", "true", { timeout: 45000 });
     await expect(map.locator("canvas")).toHaveCSS("visibility", "visible");
+    await page.evaluate(() => {
+      const bridge = window.__TAURI_INTERNALS__;
+      const invoke = bridge.invoke;
+      window.homeCalls = 0;
+      bridge.invoke = (command, ...args) => {
+        if (command === "start_call") window.homeCalls++;
+        return invoke(command, ...args);
+      };
+    });
+    await page
+      .getByRole("button", { name: "Zoom in", exact: true })
+      .press("Enter");
+    expect(await page.evaluate(() => window.homeCalls)).toBe(0);
+    const shortcuts = page.getByRole("navigation", { name: "Home shortcuts" });
+    await shortcuts.getByText("Product planning").click({ timeout: 5000 });
+    await expect(
+      page.getByRole("heading", { name: "Product planning" }),
+    ).toBeVisible();
     expect(errors).toEqual([]);
     console.log(
       "PASS: verified accounts enter Home; the map reveals after themed render",

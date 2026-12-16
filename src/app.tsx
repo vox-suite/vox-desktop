@@ -60,11 +60,14 @@ export default function App({
   useEffect(() => {
     if (!showWorkspaceFeatures) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.repeat) return;
       if (
         e.key === "Enter" &&
         !(
-          e.target instanceof HTMLElement &&
-          e.target.closest("input,textarea,[contenteditable=true]")
+          e.target instanceof Element &&
+          e.target.closest(
+            "input,textarea,button,select,a,[role=button],[role=menuitem],[role=dialog],[contenteditable=true]",
+          )
         ) &&
         authState.signed_in &&
         activeTab === "agent" &&

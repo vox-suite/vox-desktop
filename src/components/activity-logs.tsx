@@ -1,47 +1,76 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Card } from "@/components/ui/card";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Activity } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+
 import { api, type LocalEvent } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 
 const KIND: Record<LocalEvent["kind"], { glyph: string; tone: string }> = {
-  command: { glyph: "$", tone: "text-foreground/60" },
-  output: { glyph: "", tone: "text-muted-foreground/70" },
-  success: { glyph: "✓", tone: "text-foreground/60" },
+  command: { glyph: "$", tone: "text-foreground" },
+  output: { glyph: "", tone: "text-muted-foreground" },
+  success: { glyph: "✓", tone: "text-foreground" },
   error: { glyph: "✗", tone: "text-destructive" },
-  system: { glyph: "→", tone: "text-muted-foreground/70" },
-  status: { glyph: "•", tone: "text-muted-foreground/70 italic" },
+  system: { glyph: "→", tone: "text-muted-foreground" },
+  status: { glyph: "•", tone: "text-muted-foreground italic" },
 };
 
 export function ActivityLogs() {
   const [events, setEvents] = useState<LocalEvent[]>([]);
 
   useEffect(() => {
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     void api
       .getLocalEvents()
       .then((initial) => {
-        if (initial?.length) setEvents(initial);
+        if (!disposed && initial?.length)
+          setEvents((prev) =>
+            [
+              ...initial.filter(
+                (item) => !prev.some((event) => event.id === item.id),
+              ),
+              ...prev,
+            ].slice(-150),
+          );
       })
       .catch(() => undefined);
     void listen<LocalEvent>("local-agent-event", (event) => {
       setEvents((prev) => [...prev.slice(-150), event.payload]);
-    }).then((fn) => {
-      unlisten = fn;
-    });
-    return () => unlisten?.();
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, []);
 
   if (events.length === 0) return null;
 
   return (
-    <Card
-      aria-label="Activity Logs"
-      className="pointer-events-auto absolute right-2 top-2 z-[5] w-85 max-w-[calc(100%-1rem)] gap-0 rounded-none border-0 bg-transparent p-0 shadow-none ring-0 select-text"
-    >
-      <ScrollArea className="max-h-[50vh] [mask-image:linear-gradient(to_bottom,black_55%,transparent)]">
-        <div className="flex flex-col gap-1 p-1 font-mono text-[9px] leading-snug">
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          className="home-activity"
+          size="sm"
+          variant="outline"
+          aria-label="Agent activity"
+        >
+          <Activity /> <span>Activity</span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[min(90vw,380px)] p-4">
+        <h2 className="vox-section-title">Agent activity</h2>
+        <div className="flex max-h-[50vh] flex-col gap-2 overflow-auto select-text font-mono text-xs">
           {[...events].reverse().map((ev) => {
             const { glyph, tone } = KIND[ev.kind] ?? KIND.status;
             const text =
@@ -50,10 +79,10 @@ export function ActivityLogs() {
                 : ev.text;
             return (
               <div key={ev.id} className="flex items-baseline gap-2">
-                <span className="shrink-0 text-[8px] text-muted-foreground/50">
+                <span className="shrink-0 text-muted-foreground">
                   {ev.timestamp}
                 </span>
-                <span className={cn("min-w-0 flex-1 break-words", tone)}>
+                <span className={cn("min-w-0 flex-1 wrap-anywhere", tone)}>
                   {glyph ? (
                     <span className="mr-1.5 select-none">{glyph}</span>
                   ) : null}
@@ -63,7 +92,7 @@ export function ActivityLogs() {
             );
           })}
         </div>
-      </ScrollArea>
-    </Card>
+      </PopoverContent>
+    </Popover>
   );
 }

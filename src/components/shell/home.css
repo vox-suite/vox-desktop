@@ -1,0 +1,312 @@
+.vox-map-inset {
+  container: home / size;
+  isolation: isolate;
+  --home-inset: clamp(16px, 3vw, 36px);
+}
+.home-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 360px 225px at top left,
+      var(--background),
+      transparent
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--background) 97%, transparent),
+      transparent min(42%, 300px)
+    );
+}
+.home-clock {
+  position: absolute;
+  top: var(--home-inset);
+  left: var(--home-inset);
+  max-width: calc(100% - 2 * var(--home-inset) - 116px);
+  font-weight: 500;
+}
+.home-clock h1 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+  max-width: 24ch;
+}
+.home-clock svg {
+  width: 18px;
+  height: 18px;
+  color: var(--vox-action);
+  flex: none;
+}
+.home-clock time {
+  display: block;
+  font: 500 clamp(34px, 5cqw, 60px)/1.12 var(--font-heading);
+  letter-spacing: -0.055em;
+  margin: 7px 0;
+  font-variant-numeric: tabular-nums;
+}
+.home-clock p {
+  font-size: 14px;
+  color: var(--vox-reading);
+}
+.home-activity {
+  position: absolute;
+  right: var(--home-inset);
+  top: var(--home-inset);
+  pointer-events: auto;
+}
+.home-map-tools,
+.home-dock,
+.home-call,
+.home-map-message,
+.vox-hud-marker__label {
+  background: var(--vox-surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--vox-shade) 14%, transparent);
+  border-radius: var(--radius-xl);
+}
+.home-map-tools,
+.home-dock,
+.home-call,
+.home-map-message {
+  display: flex;
+  position: absolute;
+  pointer-events: auto;
+  align-items: center;
+  padding: 5px;
+  gap: 3px;
+}
+.home-map-tools {
+  right: var(--home-inset);
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  z-index: 2;
+}
+.home-map-tools button:last-child {
+  border-top: 1px solid var(--border);
+}
+.home-dock {
+  bottom: var(--home-inset);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 2 * var(--home-inset));
+  width: max-content;
+}
+.home-shortcut {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+}
+.home-shortcut:not(:last-child) {
+  max-width: 350px;
+}
+.home-shortcut:hover {
+  background: var(--muted);
+}
+.home-shortcut:focus-visible {
+  outline: 2px solid var(--ring);
+}
+.home-shortcut > span {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.home-shortcut :is(small, strong) {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 500;
+  font-size: 14px;
+}
+.home-shortcut small {
+  font-size: 12px;
+}
+.home-shortcut svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--vox-action);
+}
+.home-shortcut svg:last-child {
+  width: 14px;
+  color: var(--muted-foreground);
+  margin-left: auto;
+}
+.home-placeholder {
+  height: 60px;
+  width: 200px;
+}
+.home-call,
+.home-map-message {
+  top: var(--home-inset);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 12px;
+  font-size: 13px;
+  gap: 10px;
+  max-width: 50%;
+}
+.home-call > svg {
+  color: var(--vox-action);
+  width: 18px;
+}
+.home-map-message {
+  top: 65%;
+  width: max-content;
+  max-width: 80%;
+  overflow-wrap: anywhere;
+  z-index: 4;
+}
+.vox-hud-marker {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.vox-hud-marker__pin {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--vox-action);
+  border: 3px solid var(--vox-surface);
+  box-shadow: 0 0 0 1px var(--vox-action);
+}
+.vox-hud-marker__pin::before,
+.vox-hud-marker__pin::after {
+  content: "";
+  position: absolute;
+  inset: -13px;
+  border-radius: 50%;
+  border: 1px solid var(--vox-action);
+  opacity: 0.6;
+}
+.vox-hud-marker__pin::after {
+  inset: -22px;
+  opacity: 0.3;
+}
+.vox-hud-marker__stem {
+  height: 26px;
+  width: 2px;
+  background: var(--vox-action);
+}
+.vox-hud-marker__label {
+  position: absolute;
+  bottom: calc(100% + 28px);
+  white-space: nowrap;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  max-width: min(290px, 70cqw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vox-map-frame[data-motion="true"] .vox-hud-marker__pin::after {
+    animation: home-ripple 3.8s ease-out infinite;
+  }
+  .vox-map-frame[data-motion="true"]
+    .vox-hud-marker--active
+    .vox-hud-marker__pin::after {
+    animation-duration: 2s;
+  }
+  .vox-map-frame[data-motion="true"]
+    .vox-hud-marker--speaking
+    .vox-hud-marker__pin::after {
+    animation-duration: 0.9s;
+  }
+  .home-shortcut {
+    transition: background-color 150ms ease;
+  }
+  .home-shortcut svg:last-child {
+    transition: transform 160ms ease;
+  }
+  .home-shortcut:hover svg:last-child {
+    transform: translate(2px, -2px);
+  }
+}
+@keyframes home-ripple {
+  from {
+    opacity: 0.8;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2);
+  }
+}
+@container home (width < 740px) {
+  .home-call {
+    top: auto;
+    bottom: calc(var(--home-inset) + 90px);
+    max-width: 85%;
+    width: max-content;
+  }
+  .home-shortcut {
+    padding: 10px;
+    gap: 6px;
+  }
+  .home-shortcut > svg:last-child {
+    display: none;
+  }
+  .home-clock {
+    max-width: calc(100% - 2 * var(--home-inset) - 50px);
+  }
+  .home-activity span {
+    display: none;
+  }
+}
+@container home (width < 540px) {
+  .home-dock {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-shortcut:not(:last-child) {
+    max-width: 100%;
+  }
+  .home-shortcut {
+    padding: 7px 10px;
+    gap: 10px;
+  }
+  .home-shortcut strong {
+    font-size: 13px;
+  }
+  .home-shortcut small {
+    font-size: 11px;
+  }
+  .home-shortcut > span {
+    gap: 1px;
+  }
+  .home-shortcut > svg:last-child {
+    display: block;
+  }
+  .home-call {
+    bottom: calc(var(--home-inset) + 170px);
+  }
+}
+@container home (height < 580px) {
+  .home-clock time {
+    font-size: 24px;
+  }
+  .home-clock p,
+  .home-shortcut small {
+    display: none;
+  }
+  .home-dock {
+    display: flex;
+  }
+  .home-shortcut > svg:last-child {
+    display: none;
+  }
+}

@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/page-container";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { AgentPane } from "@/components/shell/agent-pane";
-import { ActivityLogs } from "@/components/activity-logs";
+
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import {
   connectionsTitle,
@@ -100,8 +100,14 @@ export function HomeShell({
   };
   let body: ReactNode;
   if (activeTab === "agent") {
-    body = showWorkspaceFeatures && (
+    body = (
       <AgentPane
+        key={connectionAccount}
+        name={userName}
+        workspace={showWorkspaceFeatures}
+        navigate={onTabChange}
+        openMeeting={openMeeting}
+        speaking={voxSpeaking}
         isActive={isActive}
         callState={callState}
         callError={callError}
@@ -194,7 +200,7 @@ export function HomeShell({
               />
             </Suspense>
           )}
-          {showWorkspaceFeatures && activeTab === "agent" && <ActivityLogs />}
+
           {body}
           {openedConnections && (
             <div hidden={!connectionsVisible} className="min-h-0 flex-1">
