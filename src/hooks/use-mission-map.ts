@@ -12,6 +12,8 @@ const VIEW_PAD_DEG = 0.01; // ~1.1km box — keeps pan near home
 const POS_CACHE_KEY = "vox-map-pos";
 const MAP_ZOOM = 16;
 const MAP_PITCH = 62;
+const ORBIT_DEGREES_PER_SECOND = 4;
+const ORBIT_FPS = 24;
 
 function setHomeBounds(map: maplibregl.Map, lng: number, lat: number) {
   map.setMaxBounds([
@@ -68,6 +70,38 @@ export function useMissionMap({
     );
     return () => motion.removeEventListener("change", update);
   }, [callActive, foreground, voxSpeaking]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!mapReady || !map || !foreground) return;
+
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number | undefined;
+    const syncOrbit = () => {
+      window.clearInterval(timer);
+      if (motion.matches || document.hidden) return;
+      let last = performance.now();
+      timer = window.setInterval(() => {
+        const now = performance.now();
+        const elapsed = Math.min(now - last, 100) / 1000;
+        last = now;
+        if (sceneActive.current || map.isMoving() || !foregroundRef.current)
+          return;
+        const speed = markerState.current.callActive ? 0.35 : 1;
+        map.setBearing(
+          map.getBearing() + elapsed * ORBIT_DEGREES_PER_SECOND * speed,
+        );
+      }, 1000 / ORBIT_FPS);
+    };
+    syncOrbit();
+    motion.addEventListener("change", syncOrbit);
+    document.addEventListener("visibilitychange", syncOrbit);
+    return () => {
+      window.clearInterval(timer);
+      motion.removeEventListener("change", syncOrbit);
+      document.removeEventListener("visibilitychange", syncOrbit);
+    };
+  }, [foreground, mapReady]);
 
   useEffect(() => {
     const map = mapRef.current;

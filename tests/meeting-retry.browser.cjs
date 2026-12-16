@@ -16,6 +16,10 @@ const {
     const alert = page.locator(".meeting-detail-document").getByRole("alert");
     const dot = page.locator('[data-recording-indicator="error"]');
     await expect(alert).toContainText("502 Bad Gateway");
+    await expect(alert).toContainText("Automatic retry at");
+    const timer = alert.getByRole("timer");
+    await expect(timer).toBeVisible();
+    await expect(timer).not.toHaveText(await timer.innerText());
     await expect(page.getByText(/502 Bad Gateway/)).toHaveCount(1);
     await expect(dot).toBeVisible();
     await expect(page.getByText("Waiting for the transcript")).toBeVisible();
@@ -56,7 +60,7 @@ const {
     await expect(page.getByText(/502 Bad Gateway/)).toHaveCount(0);
     await expect(dot).toBeVisible();
     await page.getByRole("button", { name: /Product planning/ }).click();
-    await alert.getByRole("button", { name: "Retry transcription" }).click();
+    await alert.getByRole("button", { name: "Retry now" }).click();
     await expect(dot).toHaveCount(0);
     await expect(alert).toHaveCount(0);
     console.log(

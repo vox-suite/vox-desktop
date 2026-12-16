@@ -26,6 +26,7 @@ export type MeetingSummary = {
     | "awaiting_transcription"
     | "preparing_recap";
   cloud_transcription?: boolean;
+  transcription_retry_ms?: number | null;
 };
 export type TranscriptSegment = {
   id: string;

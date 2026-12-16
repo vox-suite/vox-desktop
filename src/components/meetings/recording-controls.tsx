@@ -437,17 +437,55 @@ function Controls({
     </>
   );
 }
+function RetrySchedule({ at }: { at: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (at <= Date.now()) return;
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= at) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [at]);
+  const seconds = Math.ceil((at - now) / 1000);
+  const date = new Date(at);
+  return (
+    <span className="block font-medium text-foreground tabular-nums">
+      {seconds > 0 ? (
+        <>
+          Automatic retry at{" "}
+          <time dateTime={date.toISOString()}>
+            {date.toLocaleTimeString(undefined, {
+              hour: "numeric",
+              minute: "2-digit",
+            })}
+          </time>{" "}
+          <span role="timer" aria-live="off">
+            (in {Math.floor(seconds / 60)}:
+            {String(seconds % 60).padStart(2, "0")})
+          </span>
+        </>
+      ) : (
+        "Retry queued"
+      )}
+    </span>
+  );
+}
+
 export function TranscribeRecording({
   accountId,
   id,
   available,
   cloud = false,
+  retryAt,
   processing,
 }: {
   accountId: string;
   id: string;
   available: boolean;
   cloud?: boolean;
+  retryAt?: number | null;
   processing: "failed" | "retrying_transcription" | "awaiting_transcription";
 }) {
   const session = meetingRecording(accountId);
@@ -477,7 +515,8 @@ export function TranscribeRecording({
     >
       {remote ? (
         <>
-          <RotateCw aria-hidden /> Retry transcription
+          <RotateCw aria-hidden />{" "}
+          {retrying ? "Retry now" : "Retry transcription"}
         </>
       ) : modelReady ? (
         "Transcribe local audio"
@@ -506,9 +545,12 @@ export function TranscribeRecording({
       </AlertTitle>
       <AlertDescription className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="min-w-0 flex-1 basis-52">
+          {retrying && retryAt && <RetrySchedule key={retryAt} at={retryAt} />}
           {available && "Audio saved on this Mac. "}
           {retrying
-            ? "Vox will automatically retry only the unfinished audio through Gemini."
+            ? retryAt
+              ? "Only unfinished audio goes to Gemini."
+              : "Vox will automatically retry only the unfinished audio through Gemini."
             : available
               ? remote
                 ? "Retry sends only unfinished audio to Gemini through Vox."

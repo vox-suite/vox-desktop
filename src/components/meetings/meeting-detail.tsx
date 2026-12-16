@@ -326,6 +326,7 @@ export function MeetingDetail({
                       !meeting.audio_cleanup_pending
                     }
                     cloud={pending?.cloud_transcription}
+                    retryAt={pending?.transcription_retry_ms}
                     processing={processing}
                   />
                 )}

@@ -239,7 +239,7 @@ impl Store {
             .collect())
     }
 
-    pub fn pending_meetings(&self) -> Result<Vec<(Meeting, bool)>> {
+    pub fn pending_meetings(&self) -> Result<Vec<(Meeting, bool, i64)>> {
         Ok(self
             .ids()?
             .into_iter()
@@ -251,7 +251,13 @@ impl Store {
                         && job.published_revision != Some(job.meeting.revision)))
                     && job.meeting.state != MeetingState::Prepared
             })
-            .map(|job| (job.meeting, job.cloud_transcription))
+            .map(|job| {
+                (
+                    job.meeting,
+                    job.cloud_transcription,
+                    job.transcription_retry_ms,
+                )
+            })
             .collect())
     }
 
@@ -306,10 +312,6 @@ impl Store {
             Ok(())
         })?;
         Ok(())
-    }
-
-    pub fn transcription_deferred(&self, id: Uuid) -> Result<bool> {
-        Ok(self.load(id)?.transcription_retry_ms > now_ms()?)
     }
 
     pub fn pending_auto_transcriptions(&self) -> Result<Vec<Uuid>> {
@@ -811,7 +813,7 @@ mod tests {
             "kal deploy"
         );
         reopened.defer_transcription(id, 1).unwrap();
-        assert_eq!(reopened.load(id).unwrap().transcription_retry_ms, 60001);
+        assert_eq!(reopened.pending_meetings().unwrap()[0].2, 60001);
         assert_eq!(reopened.pending_auto_transcriptions().unwrap(), vec![id]);
     }
 

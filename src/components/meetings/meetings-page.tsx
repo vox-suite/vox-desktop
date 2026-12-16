@@ -39,7 +39,14 @@ function MeetingStatus({ meeting }: { meeting: MeetingSummary }) {
   if (meeting.processing)
     return (
       <span className="meeting-list-status" data-stage={meeting.processing}>
-        {processingLabel[meeting.processing]}
+        {meeting.processing === "retrying_transcription" &&
+        meeting.transcription_retry_ms
+          ? "Retry at " +
+            new Date(meeting.transcription_retry_ms).toLocaleTimeString(
+              undefined,
+              { hour: "numeric", minute: "2-digit" },
+            )
+          : processingLabel[meeting.processing]}
       </span>
     );
   if (

@@ -110,6 +110,7 @@ pub struct PendingMeeting {
     summary: MeetingSummary,
     processing: Option<&'static str>,
     cloud_transcription: bool,
+    transcription_retry_ms: Option<i64>,
 }
 
 #[tauri::command]
@@ -122,10 +123,11 @@ pub async fn meeting_pending(
         .state::<crate::meeting_recording::RecordingState>()
         .statuses_for_owner(&owner);
     access_for_owner(app, &auth, owner, move |store| {
+        let now = now_ms()?;
         Ok(store
             .pending_meetings()?
             .into_iter()
-            .map(|(m, cloud_transcription)| {
+            .map(|(m, cloud_transcription, retry_at)| {
                 let phase = status
                     .iter()
                     .rev()
@@ -135,8 +137,7 @@ pub async fn meeting_pending(
                     None
                 } else if phase == Some("transcribing") {
                     Some("transcribing")
-                } else if cloud_transcription && store.transcription_deferred(m.id).unwrap_or(false)
-                {
+                } else if cloud_transcription && retry_at > now {
                     Some("retrying_transcription")
                 } else if phase == Some("failed") {
                     Some("failed")
@@ -157,6 +158,8 @@ pub async fn meeting_pending(
                     summary: m.listing(),
                     processing,
                     cloud_transcription,
+                    transcription_retry_ms: (processing == Some("retrying_transcription"))
+                        .then_some(retry_at),
                 }
             })
             .collect())

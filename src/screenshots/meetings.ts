@@ -388,12 +388,14 @@ if (new URLSearchParams(location.search).has("transcriptionRetry")) {
     phase: "failed",
     error: "Transcription failed (502 Bad Gateway)",
   };
+  const retryAt = Date.now() + 180_000;
   meetingFixturePort.pending = async () =>
     recordingStatus.phase === "failed"
       ? [
           {
             ...summary(meeting),
             processing: "retrying_transcription",
+            transcription_retry_ms: retryAt,
             cloud_transcription: true,
           },
         ]

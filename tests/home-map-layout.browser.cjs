@@ -38,7 +38,11 @@ const {
         page.locator('[data-slot="sidebar-inset"]').boundingBox(),
       ]);
       expect(Math.abs(m.x - (s.x + s.width))).toBeLessThanOrEqual(1);
-      expect(Math.abs(m.width - inset.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(m.width - (inset.width - 2))).toBeLessThanOrEqual(1);
+      await expect(page.locator(".vox-map-inset")).toHaveCSS(
+        "border-width",
+        "1px",
+      );
       expect(m.width).toBeGreaterThan(0);
       expect(
         await canvas.evaluate(
@@ -70,6 +74,16 @@ const {
     await expect(dock.getByText("Connections")).toBeVisible();
     await expect(dock.getByText("Timeline")).toBeVisible();
     await expect(dock.getByText("Latest meeting")).toHaveCount(0);
+    await page.evaluate(async () => {
+      const { maplibregl } = await import("/src/lib/maplibre.ts");
+      const setBearing = maplibregl.Map.prototype.setBearing;
+      window.orbitSteps = 0;
+      maplibregl.Map.prototype.setBearing = function (bearing, ...args) {
+        if (bearing !== this.getBearing()) window.orbitSteps++;
+        return setBearing.call(this, bearing, ...args);
+      };
+    });
+    await page.waitForFunction(() => window.orbitSteps >= 3);
     const tools = page.getByRole("group", { name: "Map controls" });
     for (const name of ["Zoom in", "Zoom out", "Reset map view"]) {
       await tools.getByRole("button", { name, exact: true }).click();
@@ -82,6 +96,9 @@ const {
           .evaluate((el) => getComputedStyle(el, "::after").animationName),
       )
       .toBe("none");
+    const steps = await page.evaluate(() => window.orbitSteps);
+    await page.waitForTimeout(250);
+    expect(await page.evaluate(() => window.orbitSteps)).toBe(steps);
     const fs = require("node:fs/promises");
     const output = require("node:path").resolve(
       __dirname,
