@@ -1,11 +1,75 @@
+.vox-sidebar-tab {
+  border: 1px solid transparent;
+}
+
 .vox-sidebar-tab > svg {
   stroke-width: 1.75;
 }
 
 .vox-sidebar-tab[data-active="true"] {
+  --tab-mint: var(--vox-orb-mint);
+  --tab-accent: var(--vox-action);
+  --tab-tint: 24%;
+
   color: var(--foreground);
-  background: var(--vox-selected);
   font-weight: 600;
+  border-color: color-mix(in srgb, var(--tab-accent) 35%, transparent);
+  border-inline-start-color: color-mix(
+    in srgb,
+    var(--tab-mint) 65%,
+    transparent
+  );
+  background:
+    radial-gradient(
+      ellipse at 76% 118%,
+      color-mix(in srgb, var(--tab-accent) var(--tab-tint), transparent),
+      transparent 65%
+    ),
+    linear-gradient(
+      125deg,
+      color-mix(in srgb, var(--tab-mint) var(--tab-tint), transparent),
+      color-mix(in srgb, var(--tab-accent) calc(var(--tab-tint) / 2), transparent)
+        55%,
+      color-mix(in srgb, var(--tab-accent) var(--tab-tint), transparent)
+    ),
+    var(--sidebar-accent);
+}
+
+[data-theme="dark"] .vox-sidebar-tab[data-active="true"] {
+  border-color: color-mix(in srgb, var(--vox-action) 35%, transparent);
+  border-block-start-color: color-mix(
+    in srgb,
+    var(--vox-orb-glint) 55%,
+    transparent
+  );
+  border-inline-start-color: color-mix(
+    in srgb,
+    var(--vox-orb-glint) 55%,
+    transparent
+  );
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--vox-action) 22%, var(--sidebar)) 0%,
+    color-mix(in srgb, var(--vox-action) 12%, var(--sidebar)) 45%,
+    var(--sidebar) 100%
+  );
+}
+
+@layer components {
+  .vox-sidebar-tab[data-active="true"] {
+    box-shadow:
+      inset 0 1px 1px color-mix(in srgb, var(--vox-orb-glint) 12%, transparent),
+      0 0 8px color-mix(in srgb, var(--tab-accent) 10%, transparent);
+  }
+
+  [data-theme="dark"] .vox-sidebar-tab[data-active="true"] {
+    box-shadow: inset 0 1px 0
+      color-mix(in srgb, var(--vox-orb-glint) 12%, transparent);
+  }
+}
+
+[data-theme="light"] .vox-sidebar-tab[data-active="true"] {
+  --tab-tint: 13%;
 }
 
 .vox-sidebar-tab[data-active="true"] > svg {
