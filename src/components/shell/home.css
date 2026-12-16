@@ -327,7 +327,7 @@
   grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
 }
 .home-dock[data-layout="lead"] > :first-child:not(:only-child) {
-  background: var(--muted);
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
   max-width: none;
 }
 .home-dock[data-layout="lead"] > :first-child strong {
@@ -376,11 +376,30 @@
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  @media not all and (prefers-reduced-transparency: reduce) {
-    .home-dock {
-      background: color-mix(in srgb, var(--vox-surface) 74%, transparent);
-      -webkit-backdrop-filter: blur(16px);
-      backdrop-filter: blur(16px);
+  .home-dock {
+    background:
+      linear-gradient(
+        155deg,
+        color-mix(in srgb, var(--foreground) 7%, transparent),
+        transparent 65%
+      ),
+      color-mix(in srgb, var(--vox-surface) 22%, transparent);
+    border-color: color-mix(in srgb, var(--foreground) 18%, transparent);
+    -webkit-backdrop-filter: blur(7px) saturate(140%);
+    backdrop-filter: blur(7px) saturate(140%);
+  }
+  [data-theme="light"] .home-dock {
+    background-color: color-mix(in srgb, var(--vox-surface) 58%, transparent);
+  }
+  .home-dock .home-shortcut small {
+    color: var(--vox-reading);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .home-dock,
+    [data-theme="light"] .home-dock {
+      background: var(--vox-surface);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
   }
 }
