@@ -9,6 +9,7 @@ const AUTH_DESTINATIONS = new Set([
   "https://accounts.google.com/o/oauth2/v2/auth",
   "https://accounts.spotify.com/authorize",
   "https://steamcommunity.com/openid/login",
+  "https://mcp.fold.money/oauth/authorize",
   "https://mcp.swiggy.com/auth/authorize",
 ]);
 

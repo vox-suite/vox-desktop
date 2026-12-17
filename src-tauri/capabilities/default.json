@@ -43,6 +43,9 @@
           "url": "https://steamcommunity.com/openid/login?*"
         },
         {
+          "url": "https://mcp.fold.money/oauth/authorize?*"
+        },
+        {
           "url": "https://mcp.swiggy.com/auth/authorize?*"
         },
         {

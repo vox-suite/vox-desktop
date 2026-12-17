@@ -8,6 +8,7 @@ test("Takeout and supported account authorization links can open", () => {
     "https://takeout.google.com/",
     "https://accounts.google.com/o/oauth2/v2/auth?client_id=fixture",
     "https://accounts.spotify.com/authorize?state=fixture",
+    "https://mcp.fold.money/oauth/authorize?state=fixture",
     "https://mcp.swiggy.com/auth/authorize?state=fixture",
     "https://www.playstation.com",
     "https://ca.account.sony.com/api/v1/ssocookie",
@@ -17,6 +18,8 @@ test("Takeout and supported account authorization links can open", () => {
 
 test("Untrusted URLs cannot reach the native browser opener", () => {
   for (const url of [
+    "https://mcp.fold.money.evil.test/oauth/authorize",
+    "https://mcp.fold.money/oauth/token",
     "https://accounts.spotify.com.evil.test/authorize",
     "http://accounts.spotify.com/authorize",
     "https://user:password@accounts.spotify.com/authorize",
@@ -48,6 +51,7 @@ test("Native opener capability permits Takeout and provider login endpoints", ()
   for (const url of [
     "https://takeout.google.com/",
     "https://accounts.spotify.com/authorize?*",
+    "https://mcp.fold.money/oauth/authorize?*",
     "https://mcp.swiggy.com/auth/authorize?*",
   ])
     assert.ok(entries.includes(url), url);

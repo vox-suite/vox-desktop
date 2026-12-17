@@ -39,6 +39,7 @@ import {
   type OnEdgesChange,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
+import { FoldConnection } from "./fold-connection";
 import { MeetingAccessEditor } from "./meeting-access-editor";
 import { AgentIdentityEditor } from "./agent-identity-editor";
 import { Button } from "@/components/ui/button";
@@ -134,6 +135,7 @@ function connectorStatus(
   snapshot: ReturnType<typeof useCoreConnectorAccounts>["data"],
 ): SetupNode["data"]["status"] {
   if (!snapshot || module.kind !== "connector") return;
+  if (module.id === "fold") return;
   const matches = snapshot.accounts.filter(
     (account) => account.provider === module.id,
   );
@@ -544,8 +546,16 @@ function SetupWorkbench({
                   <MeetingAccessEditor key={accountId} />
                 </>
               )}
+              {selectedNode?.id === "fold" && (
+                <FoldConnection
+                  key={accountId}
+                  available={selectedNode.data.module.available}
+                />
+              )}
               {selectedNode &&
-                !["agent_identity", "meetings"].includes(selectedNode.id) && (
+                !["agent_identity", "meetings", "fold"].includes(
+                  selectedNode.id,
+                ) && (
                   <ModuleDetails
                     module={selectedNode.data.module}
                     catalog={catalog}
