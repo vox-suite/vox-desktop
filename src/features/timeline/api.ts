@@ -18,7 +18,20 @@ function requireList<T>(value: T[] | null | undefined, name: string): T[] {
   return value;
 }
 
+export type TransactionDetails = {
+  direction: "credit" | "debit";
+  amount_minor: string;
+  currency: string;
+  merchant: string;
+  source: string;
+};
+
 export const timelineApi = {
+  transaction: (id: string) =>
+    platform().http.request<TransactionDetails>({
+      method: "GET",
+      path: `/v1/timeline/events/${encodeURIComponent(id)}/transaction`,
+    }),
   groups: async () =>
     requireList(
       await platform().http.request<TimelineGroup[]>({

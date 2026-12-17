@@ -45,6 +45,7 @@ function connector(entry: TimelineEntry): string {
 }
 
 const sourceLabels: Record<string, string> = {
+  finance: "Finance",
   meetings: "Meetings",
   gmail: "Gmail",
   google_calendar: "Google Calendar",

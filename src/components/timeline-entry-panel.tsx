@@ -21,7 +21,12 @@ import {
 } from "@/features/timeline/api";
 import { platform } from "@/platform";
 import { BrandMark } from "@/components/connected-apps/brand-mark";
-import { BRANDS, FALLBACK_BRAND } from "@/components/connected-apps/brands";
+import { TransactionRows } from "./transaction-rows";
+import {
+  BRANDS,
+  FALLBACK_BRAND,
+  transactionBrand,
+} from "@/components/connected-apps/brands";
 import {
   attributeLabel,
   editableAttribute,
@@ -81,10 +86,13 @@ export function TimelineEntryPanel({
       (key) =>
         definitions.has(key) || (content[key] != null && content[key] !== ""),
     );
-  const brand = BRANDS[entry.evidence[0]?.source_type ?? ""] ?? {
-    ...FALLBACK_BRAND,
-    icon: CalendarDays,
-  };
+  const finance = entry.evidence.some((ev) => ev.source_type === "finance");
+  const brand = finance
+    ? transactionBrand(e.title)
+    : (BRANDS[entry.evidence[0]?.source_type ?? ""] ?? {
+        ...FALLBACK_BRAND,
+        icon: CalendarDays,
+      });
 
   async function run(
     operation: "save" | "delete",
@@ -113,7 +121,9 @@ export function TimelineEntryPanel({
     <CanvasPanel
       id="timeline-entry-panel"
       title={e.title}
-      description={e.summary || eventType?.label || "Timeline entry"}
+      description={
+        finance ? "Finance" : e.summary || eventType?.label || "Timeline entry"
+      }
       icon={<BrandMark brand={brand} className="size-9 shrink-0" />}
       onClose={onClose}
       focusOnOpen
@@ -227,9 +237,10 @@ export function TimelineEntryPanel({
               id="entry-attributes"
               className="text-[15px] font-semibold tracking-tight"
             >
-              Attributes
+              {finance ? "Transaction details" : "Attributes"}
             </h3>
             <dl className="grid grid-cols-[minmax(96px,38%)_1fr] items-start gap-x-4 gap-y-2.5 text-[13px]">
+              {finance && <TransactionRows eventId={e.id} />}
               <AttributeRow name="When">
                 {formatAttributeDate(e.occurred_at, e.time_precision)}
                 {e.ended_at && (
@@ -254,7 +265,7 @@ export function TimelineEntryPanel({
                   </AttributeRow>
                 );
               })}
-              {entry.evidence.length > 0 && (
+              {!finance && entry.evidence.length > 0 && (
                 <AttributeRow name="Sources">
                   <div className="flex flex-col gap-1.5">
                     {entry.evidence.map((ev) => {

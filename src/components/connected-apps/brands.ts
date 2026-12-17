@@ -1,6 +1,9 @@
 import {
   Activity,
   AudioLines,
+  BanknoteArrowDown,
+  BanknoteArrowUp,
+  Wallet,
   Boxes,
   Bike,
   CalendarDays,
@@ -29,6 +32,11 @@ import type { BrandConfig } from "./types";
 import { brandToken, token } from "@/lib/theme";
 
 export const BRANDS: Record<string, BrandConfig> = {
+  finance: {
+    icon: Wallet,
+    color: token("info"),
+    tagline: "Transactions",
+  },
   devrev: {
     icon: Boxes,
     logo: devrevLogo,
@@ -124,6 +132,18 @@ export const FALLBACK_BRAND: BrandConfig = {
   color: token("violet"),
   tagline: "Connected account",
 };
+
+export function transactionBrand(title: string): BrandConfig {
+  if (title === "Money in")
+    return {
+      ...BRANDS.finance,
+      icon: BanknoteArrowDown,
+      color: token("success"),
+    };
+  if (title === "Money out")
+    return { ...BRANDS.finance, icon: BanknoteArrowUp };
+  return BRANDS.finance;
+}
 
 export function getBrand(id: string): BrandConfig {
   return Object.hasOwn(BRANDS, id) ? BRANDS[id] : FALLBACK_BRAND;

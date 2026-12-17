@@ -11,7 +11,7 @@ import { ArrowDownRight, ChevronRight, Circle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { BrandMark } from "@/components/connected-apps/brand-mark";
-import { getBrand } from "@/components/connected-apps/brands";
+import { getBrand, transactionBrand } from "@/components/connected-apps/brands";
 import type {
   TimelineEntry,
   TimelineDaySummary,
@@ -31,12 +31,16 @@ import {
 } from "./timeline-matrix-model";
 import { TimelineActivity } from "./timeline-activity";
 import "./timeline-matrix.css";
-function TimelineMark({ source }: { source: string }) {
+function TimelineMark({ source, title }: { source: string; title?: string }) {
   if (source === "manual")
     return <Circle aria-hidden className="size-3.5 text-muted-foreground" />;
   return (
     <BrandMark
-      brand={getBrand(source)}
+      brand={
+        source === "finance" && title
+          ? transactionBrand(title)
+          : getBrand(source)
+      }
       className="timeline-matrix-mark size-5 rounded-sm [&>img]:size-[65%] [&>svg]:size-[70%]"
     />
   );
@@ -356,7 +360,7 @@ export function TimelineMatrix({
                     {hasTime ? clock.format(mark.start) : "Date only"}
                   </span>
                   <span className="timeline-node">
-                    <TimelineMark source={mark.source} />
+                    <TimelineMark source={mark.source} title={event.title} />
                   </span>
                   <span className="timeline-copy">
                     <span className="timeline-matrix-event-title">
