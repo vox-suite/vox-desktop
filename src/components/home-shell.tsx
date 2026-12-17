@@ -149,10 +149,7 @@ export function HomeShell({
   const shell = (
     <div className="flex h-full min-h-0 flex-col">
       {showWorkspaceFeatures && (
-        <MeetingRecordingUpdates
-          accountId={connectionAccount}
-          showActiveCapture={activeTab !== "meetings"}
-        />
+        <MeetingRecordingUpdates accountId={connectionAccount} />
       )}
       <SidebarProvider
         mobileMode={activeTab === "meetings" ? "drawer" : "inline"}

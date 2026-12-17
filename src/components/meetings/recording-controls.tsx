@@ -28,75 +28,16 @@ function useRecordingStatus(session: RecordingSession) {
   }, [session]);
 }
 
-export function MeetingRecordingUpdates({
-  accountId,
-  showActiveCapture = true,
-}: {
-  accountId: string;
-  showActiveCapture?: boolean;
-}) {
+export function MeetingRecordingUpdates({ accountId }: { accountId: string }) {
   const session = meetingRecording(accountId);
   return session ? (
-    <BackgroundUpdates
-      key={accountId}
-      session={session}
-      showActiveCapture={showActiveCapture}
-    />
+    <BackgroundUpdates key={accountId} session={session} />
   ) : null;
 }
 
-function BackgroundUpdates({
-  session,
-  showActiveCapture,
-}: {
-  session: RecordingSession;
-  showActiveCapture: boolean;
-}) {
+function BackgroundUpdates({ session }: { session: RecordingSession }) {
   useRecordingStatus(session);
-  const { status, observedMs, busy, error } = useSyncExternalStore(
-    session.subscribe,
-    session.snapshot,
-  );
-  const recording = status.phase === "recording" || status.phase === "stopping";
-  return (
-    <>
-      {recording && showActiveCapture && (
-        <section
-          aria-label="Active meeting recording"
-          className="no-drag flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface px-4 py-2 text-xs"
-        >
-          <span className="size-2 rounded-full bg-destructive" aria-hidden />
-          <span className="font-medium" role="status">
-            {status.phase === "stopping"
-              ? "Stopping recording…"
-              : "Recording meeting"}
-          </span>
-          <span className="font-mono tabular-nums" aria-label="Elapsed time">
-            {elapsed(status.started_ms, observedMs)}
-          </span>
-          <span className="text-muted-foreground">
-            Mic {signal(status.mic_signal, status.mic_frames)} · Computer audio{" "}
-            {signal(status.system_signal, status.system_frames)}
-          </span>
-          <Button
-            className="ml-auto"
-            size="xs"
-            variant="outline"
-            disabled={busy || status.phase === "stopping"}
-            onClick={() => void session.stop()}
-          >
-            <Square aria-hidden /> Stop recording
-          </Button>
-          {error && (
-            <p className="w-full text-destructive" role="alert">
-              {error}
-            </p>
-          )}
-        </section>
-      )}
-      <SpeechModelDialog session={session} />
-    </>
-  );
+  return <SpeechModelDialog session={session} />;
 }
 
 function signal(audible: boolean | null | undefined, frames: number) {

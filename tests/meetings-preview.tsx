@@ -179,10 +179,7 @@ createRoot(document.getElementById("root")!).render(
   ) : (
     <div className="flex h-dvh min-h-0 flex-col">
       {new URLSearchParams(location.search).has("background") ? (
-        <MeetingRecordingUpdates
-          accountId="fixture-user"
-          showActiveCapture={false}
-        />
+        <MeetingRecordingUpdates accountId="fixture-user" />
       ) : (
         <RecordingControls accountId="fixture-user" />
       )}
