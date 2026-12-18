@@ -48,7 +48,7 @@ const assert = require("node:assert/strict");
     await expect(
       detail.getByRole("heading", { name: "Product planning follow-up" }),
     ).toBeVisible();
-    await expect(open("Product planning follow-up")).toBeVisible();
+    await expect(page.locator(".meeting-browser")).toBeHidden();
     await expect(
       detail.getByRole("button", { name: "Export", exact: true }),
     ).toBeVisible();
@@ -134,15 +134,6 @@ const assert = require("node:assert/strict");
     await expect(
       open("Product planning follow-up").locator(".meeting-list-status"),
     ).toHaveCount(0);
-    const search = page.getByRole("searchbox", { name: "Search meetings" });
-    await search.fill("planning notes 22");
-    await expect(open("Planning notes 22")).toBeVisible();
-    await expect(open("Design review")).toHaveCount(0);
-    await search.fill("missing meeting");
-    await expect(page.getByText("No matching meetings")).toBeVisible();
-    await search.fill("");
-    await expect(open("Design review")).toBeVisible();
-
     await detail.getByRole("button", { name: "Export", exact: true }).click();
     await expect(
       page.getByRole("status").filter({ hasText: "Saved a text copy" }),
@@ -152,12 +143,50 @@ const assert = require("node:assert/strict");
       1,
     );
 
+    const back = detail.getByRole("button", { name: "Back to meetings" });
+    await back.click();
+    await expect(page.locator(".meeting-week")).toBeVisible();
+    await page.getByRole("button", { name: "Previous week" }).click();
+    await expect(open("Product planning follow-up")).toHaveCount(0);
+    await page.getByRole("button", { name: "Next week" }).click();
+    await open("Product planning follow-up").click();
+    await back.click();
+    await page.getByRole("button", { name: "Month", exact: true }).click();
+    await expect(page.locator(".meeting-month")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Wednesday, October 28, 2026", exact: true })
+      .click();
+    const day = page.getByRole("button", {
+      name: /October 28, 2026, 1 meeting/,
+    });
+    await expect(day).toHaveAttribute("data-selected-single", "true");
+    await expect(open("Design review")).toHaveCount(0);
+    await open("Product planning follow-up").click();
+    await expect(page.locator(".meeting-browser")).toBeHidden();
+    await back.click();
+    await expect(day).toHaveAttribute("data-selected-single", "true");
+    await expect(open("Design review")).toHaveCount(0);
+    await page.getByRole("button", { name: "All meetings" }).click();
+    await expect(open("Design review")).toBeVisible();
+    await page.getByRole("button", { name: /next month/i }).click();
+    await expect(page.getByText("No meetings in November 2026")).toBeVisible();
+    await page.getByRole("button", { name: /previous month/i }).click();
+    const search = page.getByRole("searchbox", { name: "Search meetings" });
+    await search.fill("planning notes 22");
+    await expect(open("Planning notes 22")).toBeVisible();
+    await expect(open("Design review")).toHaveCount(0);
+    await search.fill("missing meeting");
+    await expect(page.getByText("No matching meetings")).toBeVisible();
+    await search.fill("");
+    await expect(open("Design review")).toBeVisible();
+
     const list = page.getByRole("navigation", { name: "Saved meetings" });
     await list.evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
     await expect(open("Planning notes 22")).toBeAttached();
 
+    await open("Planning notes 22").click();
     await page.setViewportSize({ width: 390, height: 780 });
     await expect(
       detail.getByRole("button", { name: "Back to meetings" }),
@@ -169,6 +198,13 @@ const assert = require("node:assert/strict");
       false,
     );
     await detail.getByRole("button", { name: "Back to meetings" }).click();
+    const calendarToggle = page.getByRole("button", { name: "Oct 2026" });
+    await expect(day).toBeHidden();
+    await calendarToggle.click();
+    await day.click();
+    await expect(day).toBeHidden();
+    await expect(open("Design review")).toHaveCount(0);
+    await page.getByRole("button", { name: "All meetings" }).click();
     await open("Design review").click();
     await expect(
       detail
@@ -190,7 +226,9 @@ const assert = require("node:assert/strict");
     await detail.getByRole("button", { name: "Back to meetings" }).click();
     await page.evaluate((id) => window.meetingFixture.finishCapture(id), id);
     await expect(huddle.locator(".meeting-list-status")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Open recap" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open recap" })).toHaveCount(
+      0,
+    );
     await huddle.click();
     await expect(
       detail.getByText("The team agreed to focus on reliable local recording", {

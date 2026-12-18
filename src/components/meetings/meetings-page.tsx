@@ -6,7 +6,15 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { ArrowLeft, AudioLines, CalendarDays, Search } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  ChevronRight,
+  Search,
+  AudioLines,
+} from "lucide-react";
+import { Calendar } from "@/components/ui/calendar";
+import { format, startOfMonth, startOfISOWeek } from "date-fns";
 import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -22,6 +30,7 @@ import type { MeetingSummary } from "@/features/meetings/types";
 import { MeetingDiscovery } from "./meeting-discovery";
 import { MeetingDetail } from "./meeting-detail";
 import "./meetings.css";
+import { MeetingGrid, type CalendarView } from "./meeting-grid";
 
 const processingLabel = {
   transcribing: "Transcribing",
@@ -32,6 +41,10 @@ const processingLabel = {
   awaiting_transcription: "Audio ready",
   preparing_recap: "Preparing recap",
 } as const;
+
+function calendarDay(key: string) {
+  return new Date(key + "T12:00:00");
+}
 
 function MeetingStatus({ meeting }: { meeting: MeetingSummary }) {
   if (meeting.state === "recording")
@@ -97,7 +110,13 @@ export function MeetingsPage({
   const library = meetingLibrary(accountId);
   const state = useSyncExternalStore(library.subscribe, library.snapshot);
   const [search, setSearch] = useState(state.search);
-  const initialSelection = useRef(false);
+  const [view, setView] = useState<CalendarView>(
+    state.search ? "Agenda" : "Week",
+  );
+  const [cursor, setCursor] = useState<Date>();
+  const [month, setMonth] = useState<Date>();
+  const [day, setDay] = useState<Date>();
+  const [calendarOpen, setCalendarOpen] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(
       () => void library.setSearch(search.trim()),
@@ -129,62 +148,65 @@ export function MeetingsPage({
       (a, b) => b.created_ms - a.created_ms || b.id.localeCompare(a.id),
     );
   }, [state.items, state.pending, state.search]);
-  useEffect(() => {
-    if (initialSelection.current || !state.loaded || state.listLoading) return;
-    initialSelection.current = true;
-    if (
-      state.selectedId ||
-      state.search ||
-      !window.matchMedia("(min-width: 880px)").matches
-    )
-      return;
-    const newest =
-      items.find(
-        (item) =>
-          item.processing === "failed" ||
-          item.processing === "retrying_transcription",
-      ) ??
-      items.find((item) => item.has_recap && !item.processing) ??
-      items.find((item) => item.has_transcript && !item.processing);
-    if (newest) void library.select(newest.id);
-  }, [
-    items,
-    library,
-    state.loaded,
-    state.listLoading,
-    state.search,
-    state.selectedId,
-  ]);
   const nextPage = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLElement>(null);
   const dates = useMemo(() => {
-    const month = new Intl.DateTimeFormat(undefined, {
-      month: "long",
+    // Calendar dates are wall-clock days in the workspace, independent of the OS zone.
+    const date = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: timezone,
       year: "numeric",
-      timeZone: timezone,
+      month: "2-digit",
+      day: "2-digit",
     });
-    const day = new Intl.DateTimeFormat(undefined, {
-      month: "short",
-      day: "numeric",
-      timeZone: timezone,
-    });
-    const now = new Date();
-    const today = day.format(now);
-    const currentMonth = month.format(now);
     const time = new Intl.DateTimeFormat(undefined, {
       hour: "numeric",
       minute: "2-digit",
       timeZone: timezone,
     });
-    const groups = new Map<string, typeof items>();
+    const groups = new Map<string, MeetingSummary[]>();
     for (const meeting of items) {
-      const label = month.format(meeting.created_ms);
-      const meetings = groups.get(label) ?? [];
-      meetings.push(meeting);
-      groups.set(label, meetings);
+      const key = date.format(meeting.created_ms);
+      const group = groups.get(key) ?? [];
+      group.push(meeting);
+      groups.set(key, group);
     }
-    return { groups, day, today, currentMonth, time };
+    return { groups, date, time };
   }, [items, timezone]);
+  const today = dates.date.format(new Date());
+  const latest = dates.groups.keys().next().value ?? today;
+  const visibleMonth = month ?? startOfMonth(calendarDay(latest));
+  const scope = day
+    ? format(day, "yyyy-MM-dd")
+    : month
+      ? format(month, "yyyy-MM")
+      : "";
+  const groups = [...dates.groups].filter(([key]) => key.startsWith(scope));
+  const anchor = cursor ?? calendarDay(latest);
+  const oldest = state.items.at(-1);
+  const needsOlder =
+    state.hasMore &&
+    !!oldest &&
+    dates.date.format(oldest.created_ms) >=
+      format(
+        view === "Week"
+          ? startOfISOWeek(anchor)
+          : view === "Month"
+            ? startOfMonth(anchor)
+            : visibleMonth,
+        "yyyy-MM-dd",
+      );
+  const canPage = view === "Agenda" && state.hasMore && (!scope || needsOlder);
+  function chooseDate(value?: Date, wholeMonth = false) {
+    setCursor(value);
+    setMonth(value && startOfMonth(value));
+    setDay(wholeMonth ? undefined : value);
+    if (!wholeMonth) setCalendarOpen(false);
+    if (rail.current) rail.current.scrollTop = 0;
+  }
+  useEffect(() => {
+    if (needsOlder && !state.selectedId && !state.listLoading && !state.error)
+      void library.loadMore();
+  }, [library, needsOlder, state.selectedId, state.listLoading, state.error]);
   useEffect(() => {
     const target = nextPage.current;
     if (
@@ -202,7 +224,7 @@ export function MeetingsPage({
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [library, state.listLoading, state.hasMore, state.error]);
+  }, [library, state.listLoading, canPage, state.error, state.selectedId]);
   useEffect(() => {
     const refresh = (id?: string) => {
       if (document.hidden) return;
@@ -259,26 +281,14 @@ export function MeetingsPage({
         </p>
       )}
       <PageBody scroll={false}>
-        {!items.length && !state.loaded ? (
-          <div className="meeting-library-layout" data-detail-open={false}>
-            <div className="meeting-list">
-              <div className="meeting-list-toolbar">
-                <div className="flex items-center gap-2">
-                  {navigationToggle}
-                  <span aria-hidden="true" className="vox-page-title mr-auto">
-                    Meetings
-                  </span>
-                  <Skeleton className="h-7 w-20 motion-reduce:animate-none" />
-                </div>
-                <Skeleton className="h-9 w-full motion-reduce:animate-none" />
-              </div>
-              <StateRows label="Loading meetings…" />
-            </div>
-            <div className="meeting-detail">
-              <MeetingDetailLoading />
-            </div>
+        {!state.selectedId && !items.length && !state.loaded ? (
+          <div className="p-6">
+            <StateRows label="Loading meetings…" />
           </div>
-        ) : !items.length && state.error && !state.search ? (
+        ) : !state.selectedId &&
+          !items.length &&
+          state.error &&
+          !state.search ? (
           <div className="flex h-full flex-col p-3">
             {navigationToggle}
             <WorkspaceState
@@ -289,7 +299,10 @@ export function MeetingsPage({
               onRetry={() => void library.refresh()}
             />
           </div>
-        ) : !items.length && !state.search && !state.listLoading ? (
+        ) : !state.selectedId &&
+          !items.length &&
+          !state.search &&
+          !state.listLoading ? (
           <div className="flex h-full flex-col p-3">
             {navigationToggle}
             <div className="flex flex-1 flex-col items-center justify-center">
@@ -314,24 +327,30 @@ export function MeetingsPage({
             className="meeting-library-layout"
             data-detail-open={!!state.selectedId}
           >
-            <nav
-              ref={rail}
-              className="meeting-list"
-              aria-label="Saved meetings"
-            >
-              <div className="meeting-list-toolbar">
-                <div className="flex flex-wrap items-center gap-2">
-                  {navigationToggle}
-                  <span aria-hidden="true" className="vox-page-title mr-auto">
-                    Meetings
-                  </span>
-                  <MeetingDiscovery
-                    timezone={timezone}
-                    onOpen={(id, at) => {
-                      setSearch("");
-                      void library.select(id, at);
-                    }}
-                  />
+            <div className="meeting-browser">
+              <header className="meeting-list-toolbar">
+                {navigationToggle}
+                <span aria-hidden="true" className="vox-page-title mr-auto">
+                  Meetings
+                </span>
+                <div
+                  className="meeting-view-switch"
+                  role="group"
+                  aria-label="Calendar view"
+                >
+                  {(["Week", "Month", "Agenda"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      aria-pressed={view === mode}
+                      onClick={() => {
+                        if (mode === view) return;
+                        if (mode === "Agenda") chooseDate(cursor, true);
+                        setView(mode);
+                      }}
+                    >
+                      {mode}
+                    </button>
+                  ))}
                 </div>
                 <div className="meeting-list-search relative">
                   <Search
@@ -345,94 +364,237 @@ export function MeetingsPage({
                     placeholder="Search meetings"
                     value={search}
                     maxLength={200}
-                    onChange={(event) => setSearch(event.target.value)}
+                    onChange={(event) => {
+                      setSearch(event.target.value);
+                      setView("Agenda");
+                      chooseDate();
+                    }}
                   />
                 </div>
-              </div>
-              {!items.length && !state.error && !state.listLoading && (
-                <p
-                  className="px-2 py-3 text-sm text-muted-foreground"
-                  role="status"
-                >
-                  No matching meetings
-                </p>
-              )}
-              {[...dates.groups].map(([date, meetings]) => (
-                <section
-                  key={date}
-                  className="meeting-list-group"
-                  aria-label={date}
-                >
-                  <h2 className="meeting-list-date">{date}</h2>
-                  <ul className="space-y-1">
-                    {meetings.map((meeting) => (
-                      <li key={meeting.id}>
-                        <Button
-                          variant="ghost"
-                          title={`${meeting.title} · ${dates.day.format(meeting.created_ms)}, ${dates.time.format(meeting.created_ms)}`}
-                          className="meeting-list-item h-auto w-full py-2.5 ps-2.5 pe-1.5 text-left"
-                          aria-current={
-                            meeting.id === state.selectedId ? "true" : undefined
-                          }
-                          onClick={() => void library.select(meeting.id)}
-                        >
-                          <span className="col-span-full line-clamp-2 min-w-0 text-sm leading-5 whitespace-normal wrap-anywhere">
-                            {meeting.title}
-                          </span>
-                          <time
-                            className="meeting-list-time"
-                            dateTime={new Date(
-                              meeting.created_ms,
-                            ).toISOString()}
-                          >
-                            {dates.day.format(meeting.created_ms) ===
-                              dates.today && date === dates.currentMonth
-                              ? dates.time.format(meeting.created_ms)
-                              : dates.day.format(meeting.created_ms)}
-                          </time>
-                          <MeetingStatus meeting={meeting} />
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              ))}
-              {state.listLoading && (
-                <StateRows label="Loading meetings…" count={2} />
-              )}
-              {state.error ? (
-                <WorkspaceState
-                  error
-                  className="py-5"
-                  title="Couldn’t load more meetings"
-                  onRetry={() =>
-                    void (state.hasMore
-                      ? library.loadMore()
-                      : library.refresh())
-                  }
+                <MeetingDiscovery
+                  timezone={timezone}
+                  onOpen={(id, at) => {
+                    void library.select(id, at);
+                  }}
                 />
+              </header>
+              {view !== "Agenda" ? (
+                <>
+                  <MeetingGrid
+                    view={view}
+                    today={calendarDay(today)}
+                    groups={dates.groups}
+                    time={dates.time}
+                    anchor={anchor}
+                    onMove={setCursor}
+                    hidden={!!state.selectedId}
+                    onDay={(value) => {
+                      chooseDate(value);
+                      setView("Agenda");
+                    }}
+                    onOpen={(id) => void library.select(id)}
+                    loading={state.listLoading || (needsOlder && !state.error)}
+                    status={(meeting) => <MeetingStatus meeting={meeting} />}
+                  />
+                  {state.error && (
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        void (state.hasMore
+                          ? library.loadMore()
+                          : library.refresh())
+                      }
+                    >
+                      Retry loading meetings
+                    </Button>
+                  )}
+                </>
               ) : (
-                state.hasMore &&
-                (typeof IntersectionObserver === "undefined" ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={state.listLoading}
-                    onClick={() => void library.loadMore()}
+                <div className="meeting-browser-body">
+                  <aside
+                    aria-label="Meeting calendar"
+                    className="meeting-calendar"
+                    data-open={calendarOpen}
                   >
-                    Load more meetings
-                  </Button>
-                ) : (
-                  <div ref={nextPage} aria-hidden className="h-px" />
-                ))
+                    <div className="meeting-calendar-links">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-pressed={!scope}
+                        onClick={() => chooseDate()}
+                      >
+                        All meetings
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-pressed={scope === today}
+                        onClick={() => chooseDate(calendarDay(today))}
+                      >
+                        Today
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="calendar-toggle"
+                        aria-expanded={calendarOpen}
+                        onClick={() => setCalendarOpen(!calendarOpen)}
+                      >
+                        <CalendarDays aria-hidden />
+                        {format(visibleMonth, "MMM yyyy")}
+                      </Button>
+                    </div>
+                    <Calendar
+                      mode="single"
+                      month={visibleMonth}
+                      onMonthChange={(value) => chooseDate(value, true)}
+                      today={calendarDay(today)}
+                      selected={day}
+                      onSelect={(value) =>
+                        chooseDate(value ?? visibleMonth, !value)
+                      }
+                      showOutsideDays={false}
+                      weekStartsOn={1}
+                      modifiers={{
+                        recorded: (value) =>
+                          dates.groups.has(format(value, "yyyy-MM-dd")),
+                      }}
+                      modifiersClassNames={{ recorded: "meeting-day-recorded" }}
+                      labels={{
+                        labelDayButton: (value) => {
+                          const count = dates.groups.get(
+                            format(value, "yyyy-MM-dd"),
+                          )?.length;
+                          return (
+                            format(value, "EEEE, MMMM d, yyyy") +
+                            (count
+                              ? `, ${count} meeting${count === 1 ? "" : "s"}`
+                              : "")
+                          );
+                        },
+                      }}
+                    />
+                  </aside>
+                  <nav
+                    ref={rail}
+                    className="meeting-list"
+                    aria-label="Saved meetings"
+                  >
+                    {!groups.length &&
+                      !state.error &&
+                      !state.listLoading &&
+                      !needsOlder && (
+                        <p
+                          className="px-2 py-6 text-sm text-muted-foreground"
+                          role="status"
+                        >
+                          {state.search
+                            ? "No matching meetings"
+                            : day
+                              ? "No meetings on " + format(day, "MMMM d, yyyy")
+                              : "No meetings in " +
+                                format(visibleMonth, "MMMM yyyy")}
+                        </p>
+                      )}
+                    {groups.map(([key, meetings]) => {
+                      const date = calendarDay(key);
+                      const label = format(date, "EEEE, MMMM d, yyyy");
+                      return (
+                        <section
+                          key={key}
+                          className="meeting-list-group"
+                          aria-label={label}
+                        >
+                          <h2 className="meeting-list-date">
+                            <span>
+                              {key === today ? "Today" : format(date, "EEEE")}
+                            </span>
+                            <span>
+                              {format(
+                                date,
+                                key.slice(0, 4) === today.slice(0, 4)
+                                  ? "MMMM d"
+                                  : "MMMM d, yyyy",
+                              )}
+                            </span>
+                          </h2>
+                          <ul>
+                            {meetings.map((meeting) => (
+                              <li key={meeting.id}>
+                                <Button
+                                  variant="ghost"
+                                  className="meeting-list-item h-auto w-full text-left"
+                                  onClick={() =>
+                                    void library.select(meeting.id)
+                                  }
+                                >
+                                  <time
+                                    className="meeting-list-time"
+                                    dateTime={new Date(
+                                      meeting.created_ms,
+                                    ).toISOString()}
+                                  >
+                                    {dates.time.format(meeting.created_ms)}
+                                  </time>
+                                  <span className="meeting-marker">
+                                    <AudioLines aria-hidden />
+                                  </span>
+                                  <span className="min-w-0">
+                                    <span className="line-clamp-2 whitespace-normal wrap-anywhere">
+                                      {meeting.title}
+                                    </span>
+                                    <MeetingStatus meeting={meeting} />
+                                  </span>
+                                  <ChevronRight
+                                    aria-hidden
+                                    className="text-muted-foreground"
+                                  />
+                                </Button>
+                              </li>
+                            ))}
+                          </ul>
+                        </section>
+                      );
+                    })}
+                    {state.listLoading && (
+                      <StateRows label="Loading meetings…" count={2} />
+                    )}
+                    {state.error ? (
+                      <WorkspaceState
+                        error
+                        className="py-5"
+                        title="Couldn’t load more meetings"
+                        onRetry={() =>
+                          void (state.hasMore
+                            ? library.loadMore()
+                            : library.refresh())
+                        }
+                      />
+                    ) : (
+                      canPage &&
+                      (typeof IntersectionObserver === "undefined" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={state.listLoading}
+                          onClick={() => void library.loadMore()}
+                        >
+                          Load more meetings
+                        </Button>
+                      ) : (
+                        <div ref={nextPage} aria-hidden className="h-px" />
+                      ))
+                    )}
+                  </nav>
+                </div>
               )}
-            </nav>
+            </div>
             <section
               className="meeting-detail"
               aria-label="Meeting detail"
               aria-busy={state.detailLoading}
             >
-              {!state.detail && state.selectedId && (
+              {(!state.detail || state.detailLoading) && state.selectedId && (
                 <Button
                   className="meeting-back m-3 self-start"
                   variant="ghost"
@@ -461,18 +623,7 @@ export function MeetingsPage({
                   description="Try opening the recording again."
                   onRetry={() => void library.reloadSelected()}
                 />
-              ) : (
-                <WorkspaceState
-                  className="flex-1"
-                  artwork={
-                    <IconTile>
-                      <AudioLines />
-                    </IconTile>
-                  }
-                  title="Select a meeting"
-                  description="Open a recording to read its summary and transcript."
-                />
-              )}
+              ) : null}
             </section>
           </div>
         )}

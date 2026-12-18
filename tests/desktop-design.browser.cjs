@@ -13,8 +13,10 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(url + "/screenshots.html?screen=meetings");
-    const selected = page.locator('.meeting-list-item[aria-current="true"]');
-    await expect(selected).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Meeting calendar" }),
+    ).toBeVisible();
+    await expect(page.locator(".meeting-event").first()).toBeVisible();
     await page.getByRole("button", { name: "Ask Vox", exact: true }).click();
     const dialog = page.locator('[data-slot="dialog-content"]');
     await expect(dialog).toBeVisible();

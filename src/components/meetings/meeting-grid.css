@@ -1,0 +1,274 @@
+.meeting-grid-panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  min-width: 0;
+}
+.meeting-grid-tools {
+  display: flex;
+  align-items: center;
+  padding: 0.75rem clamp(0.75rem, 2.5cqw, 2rem);
+  gap: 0.125rem;
+  border-bottom: 1px solid var(--border);
+}
+.meeting-grid-tools button:first-child {
+  margin-right: 0.5rem;
+}
+.meeting-grid-tools h2 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  margin-left: 0.5rem;
+}
+.meeting-grid-count {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 0.8rem;
+}
+.meeting-grid-scroll {
+  overflow: auto;
+  position: relative;
+  isolation: isolate;
+}
+.meeting-week,
+.meeting-month {
+  display: grid;
+  min-height: 100%;
+  grid-template-columns: 4rem repeat(7, minmax(6rem, 1fr));
+  grid-template-rows: 4.125rem repeat(24, minmax(4.5rem, auto));
+  font-variant-numeric: tabular-nums;
+}
+.meeting-month {
+  grid-template-columns: repeat(7, minmax(5rem, 1fr));
+  grid-template-rows: 2.25rem;
+  grid-auto-rows: minmax(min-content, 1fr);
+}
+.meeting-grid-head,
+.meeting-hour {
+  position: sticky;
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 0.6875rem;
+  z-index: 1;
+}
+.meeting-grid-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-transform: uppercase;
+  letter-spacing: 0.065em;
+  font-weight: 500;
+  gap: 0.125rem;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--border);
+}
+.meeting-hour {
+  left: 0;
+  text-align: right;
+  padding: 0.4rem 0.625rem 0 0;
+  white-space: nowrap;
+}
+.meeting-grid-head.meeting-hour {
+  z-index: 3;
+  padding: 0;
+}
+.meeting-day-number {
+  display: grid;
+  place-items: center;
+  font-size: 1.125rem;
+  color: var(--foreground);
+  border-radius: 50%;
+  width: 2rem;
+  height: 2rem;
+  cursor: pointer;
+}
+.meeting-day-number:hover {
+  background: var(--vox-selected);
+}
+.meeting-day-number[aria-current="date"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.meeting-grid-cell {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border-inline-start: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 4px;
+}
+.meeting-grid-cell[data-today="true"] {
+  background: color-mix(in srgb, var(--vox-action) 4%, transparent);
+}
+.meeting-grid-cell[data-outside="true"] {
+  background: var(--vox-surface);
+}
+.meeting-grid-cell[data-outside="true"] button {
+  color: var(--muted-foreground);
+}
+.meeting-event {
+  --tone: var(--vox-action);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 0.5rem;
+  padding: 0.45rem 0.55rem;
+  gap: 3px;
+  background: color-mix(in srgb, var(--tone) 15%, var(--background));
+  color: color-mix(in srgb, var(--tone) 53%, var(--foreground));
+  line-height: 1.3;
+  font-size: 0.78rem;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.meeting-event[data-tone="purple"] {
+  --tone: #ab87f7;
+}
+.meeting-event[data-tone="green"] {
+  --tone: #39b99c;
+}
+.meeting-event[data-tone="blue"] {
+  --tone: #629bff;
+}
+.meeting-event[data-tone="warning"] {
+  --tone: var(--vox-warning);
+}
+.meeting-event[data-tone="live"] {
+  --tone: var(--vox-success);
+}
+.meeting-event:hover {
+  background: color-mix(in srgb, var(--tone) 26%, var(--background));
+}
+.meeting-event time {
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+.meeting-event-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.meeting-event .meeting-list-status {
+  font-size: 0.7rem;
+  color: inherit;
+}
+.meeting-month .meeting-day-number {
+  font-size: 0.8rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0 auto;
+}
+.meeting-month .meeting-event {
+  flex-direction: row;
+  align-items: center;
+  padding: 0.225rem 0.35rem;
+  gap: 0.35rem;
+  font-size: 0.725rem;
+  white-space: nowrap;
+}
+.meeting-month .meeting-event-title {
+  display: block;
+  text-overflow: ellipsis;
+}
+.meeting-month .meeting-event :is(.meeting-list-status, .meeting-live) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+.meeting-more {
+  text-align: left;
+  padding-left: 0.375rem;
+  color: var(--muted-foreground);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+.meeting-more:hover {
+  color: var(--foreground);
+}
+.meeting-view-switch {
+  display: flex;
+  background: var(--vox-surface);
+  border: 1px solid var(--border);
+  padding: 2px;
+  border-radius: 0.6rem;
+}
+.meeting-view-switch button {
+  font-size: 0.78rem;
+  font-weight: 500;
+  border-radius: 0.45rem;
+  padding: 0.3rem 0.75rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.meeting-view-switch button:is(:hover, [aria-pressed="true"]) {
+  color: var(--foreground);
+  background: var(--vox-selected);
+}
+@container meetings (max-width:48rem) {
+  .meeting-list-toolbar {
+    flex-wrap: wrap;
+  }
+  .meeting-view-switch {
+    order: 1;
+  }
+  .meeting-list-search {
+    order: 2;
+    flex: 1;
+    min-width: 10rem;
+  }
+  .meeting-list-toolbar .vox-page-title {
+    min-width: 55%;
+  }
+}
+@container meetings (max-width:34rem) {
+  .meeting-grid-count {
+    display: none;
+  }
+  .meeting-grid-tools h2 {
+    font-size: 0.9rem;
+  }
+  .meeting-view-switch button {
+    padding: 0.3rem 0.55rem;
+  }
+  .meeting-month {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-rows: minmax(min-content, 1fr);
+  }
+  .meeting-month .meeting-event time {
+    display: none;
+  }
+  .meeting-month .meeting-grid-cell {
+    padding: 2px;
+  }
+  .meeting-month .meeting-event {
+    padding: 0.2rem;
+  }
+}
+
+.meeting-month .meeting-grid-cell {
+  min-height: 5rem;
+}
+@container meetings (max-width: 39rem) {
+  .meeting-month .meeting-event time {
+    display: none;
+  }
+}
+@container meetings (max-width: 26rem) {
+  .meeting-list-search {
+    min-width: 100%;
+  }
+  .meeting-view-switch {
+    width: 100%;
+  }
+  .meeting-view-switch button {
+    flex: 1;
+  }
+}

@@ -13,6 +13,7 @@ const {
       (process.env.VOX_MEETINGS_TEST_URL || "http://127.0.0.1:1432") +
         "/screenshots.html?screen=meetings&transcriptionRetry=1",
     );
+    await page.getByRole("button", { name: /Product planning/ }).click();
     const alert = page.locator(".meeting-detail-document").getByRole("alert");
     const dot = page.locator('[data-recording-indicator="error"]');
     await expect(alert).toContainText("502 Bad Gateway");
@@ -56,9 +57,11 @@ const {
     await expect(
       page.locator(".meeting-transcript-source").first(),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Back to meetings" }).click();
     await page.getByRole("button", { name: /Design review/ }).click();
     await expect(page.getByText(/502 Bad Gateway/)).toHaveCount(0);
     await expect(dot).toBeVisible();
+    await page.getByRole("button", { name: "Back to meetings" }).click();
     await page.getByRole("button", { name: /Product planning/ }).click();
     await alert.getByRole("button", { name: "Retry now" }).click();
     await expect(dot).toHaveCount(0);
