@@ -37,6 +37,7 @@ export function TimelineView({
   const scope =
     days.length === 1 ? "day" : custom || mode === "all" ? "week" : mode;
   const store = useTimelineDays(days, "", !voiceFilter);
+  const epoch = timelineDays.epoch;
 
   useEffect(() => {
     let active = true;
@@ -99,7 +100,7 @@ export function TimelineView({
       active = false;
       if (voiceTicket.current === current) voiceTicket.current = current + 1;
     };
-  }, [voiceQuery, refresh]);
+  }, [voiceQuery, refresh, epoch]);
   async function voiceMore() {
     if (!voiceCursor || voiceLoading || !voiceQuery) return;
     const current = voiceTicket.current;

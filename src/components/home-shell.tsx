@@ -95,7 +95,11 @@ export function HomeShell({
     if (showWorkspaceFeatures) void loadConnections().catch(() => {});
   }, [showWorkspaceFeatures]);
   const foreground = useWindowForeground();
-  const surface = useHome(connectionAccount, showWorkspaceFeatures, foreground);
+  const surface = useHome(
+    connectionAccount,
+    showWorkspaceFeatures,
+    foreground && activeTab === "agent",
+  );
   const openMeeting = (id: string, at?: number) => {
     void meetingLibrary(connectionAccount).select(id, at);
     onTabChange("meetings");

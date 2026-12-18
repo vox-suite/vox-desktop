@@ -599,3 +599,23 @@
     transition: background-color 140ms ease;
   }
 }
+
+.meeting-list-group li + li { margin-top: .5rem; }
+.meeting-list .meeting-list-item {
+  padding-inline: .875rem;
+  background-color: var(--surface);
+  border-color: var(--border);
+}
+@media not (prefers-reduced-transparency: reduce) {
+  .meeting-list .meeting-list-item {
+    background-color: color-mix(in srgb, var(--foreground) 5%, transparent);
+    background-image:
+      linear-gradient(115deg, color-mix(in srgb, var(--vox-action) 11%, transparent), transparent 55%),
+      var(--vox-glass-reflection);
+    box-shadow: var(--vox-glass-rim);
+  }
+}
+.meeting-list .meeting-list-item:is(:hover, :focus-visible) {
+  background-color: var(--vox-selected);
+  border-color: color-mix(in srgb, var(--vox-action) 40%, transparent);
+}

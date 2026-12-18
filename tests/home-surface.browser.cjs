@@ -19,70 +19,87 @@ const {
       (process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432") +
       "/screenshots.html?screen=briefing";
     const dock = page.getByRole("navigation", { name: "Home shortcuts" });
-    for (const layout of ["lead", "stack", "row"]) {
-      await page.goto(base + "&layout=" + layout);
-      await expect(dock).toHaveAttribute("data-layout", layout);
-      await expect(dock.getByRole("button")).toHaveCount(3);
-      await expect(dock.getByText("Weekly design review")).toBeVisible();
-      await expect(dock.getByText("1h 24m")).toBeVisible();
-      await expect(dock.getByRole("img")).toHaveAccessibleName(
-        /Events per four hours/,
+    await page.addInitScript(() => {
+      window.reads = [];
+      window.addEventListener("widget-request", (e) =>
+        window.reads.push(e.detail),
       );
-      for (const [width, mode, accent] of [
-        [1250, "dark", "blue"],
-        [1050, "light", "orange"],
-        [700, "dark", "red"],
-        [640, "light", "blue"],
-        [1250, "dark", "orange"],
-        [1250, "light", "red"],
-      ]) {
-        await page.setViewportSize({ width, height: 810 });
-        await page.emulateMedia({ colorScheme: mode });
-        await page.evaluate(
-          (a) => (document.documentElement.dataset.accent = a),
-          accent,
-        );
-        await expect
-          .poll(() =>
-            dock.evaluate((el) =>
-              [el, ...el.querySelectorAll("button")].every(
-                (n) => n.scrollWidth <= n.clientWidth + 1,
-              ),
-            ),
-          )
-          .toBe(true);
-        if (process.env.HOME_SHOTS && accent === "blue") {
-          await expect(
-            page.getByRole("group", { name: "Map controls" }),
-          ).toBeVisible({ timeout: 30000 });
-          await page.screenshot({
-            path:
-              process.env.HOME_SHOTS + "/Home-" + layout + "-" + mode + ".png",
-            animations: "disabled",
-          });
-        }
-      }
-    }
-    await dock.getByText("18 plays").click();
-    await expect(dock).toHaveCount(0);
-    await expect(page.getByText(/Spotify · .*Asia/)).toBeVisible();
-    await page.goto(base + "&empty");
-    await expect(dock.getByText("Connections")).toBeVisible();
-    await page.goto(base + "&layout=invalid");
-    await expect(dock.getByText("Timeline")).toBeVisible();
-    await page.clock.install({ time: new Date("2026-12-16T03:00:00Z") });
-    await page.goto(base);
-    const first = dock.getByRole("button").first();
-    await expect(first).toContainText("Weekly design review");
-    const initial = await first.getAttribute("title");
-    await page.clock.fastForward(2 * 3600000);
-    await expect(first).toHaveAttribute("title", initial);
+    });
+    await page.clock.install({ time: new Date("2026-12-16T17:25:00Z") });
+    await page.goto(base, { waitUntil: "domcontentloaded" });
+    await expect(dock.getByText("₹1,560.50")).toBeVisible({ timeout: 15000 });
+    await expect(dock.getByText("1h 24m")).toBeVisible();
+    const reads = () => page.evaluate(() => window.reads.length);
+    await page.evaluate(() =>
+      window.dispatchEvent(
+        new CustomEvent("fixture-live", {
+          detail: {
+            type: "canvas_activity",
+            from: "meetings",
+            to: "database",
+            operation: "storage.write",
+          },
+        }),
+      ),
+    );
+    await page.clock.fastForward(500);
+    await expect.poll(reads).toBe(2);
     await page.clock.fastForward(3601000);
-    await expect(first).not.toHaveAttribute("title", initial);
-    await expect(first).toHaveAttribute("title", /Selected by Vox/);
+    await expect.poll(reads).toBe(3);
+    await page.clock.fastForward(310000);
+    await expect.poll(reads).toBe(4);
+    if (process.env.HOME_SHOTS)
+      await expect(
+        page.getByRole("group", { name: "Map controls" }),
+      ).toBeVisible({ timeout: 30000 });
+    for (const width of [1250, 700, 400]) {
+      await page.setViewportSize({ width, height: 810 });
+      await page.emulateMedia({
+        colorScheme: width === 700 ? "light" : "dark",
+      });
+      const buttons = dock.getByRole("button");
+      await expect(buttons).toHaveCount(2);
+      await expect
+        .poll(() =>
+          buttons.evaluateAll(
+            ([a, b]) =>
+              a.offsetTop === b.offsetTop &&
+              a.offsetLeft < b.offsetLeft &&
+              [a, b].every((x) => x.scrollWidth <= x.clientWidth),
+          ),
+        )
+        .toBe(true);
+      if (process.env.HOME_SHOTS)
+        await page.screenshot({
+          path: process.env.HOME_SHOTS + "home-" + width + ".png",
+        });
+    }
+    await page.setViewportSize({ width: 1250, height: 810 });
+    await dock.getByText("Spent today").click();
+    await expect(dock).toHaveCount(0);
+    await page.goto(base + "&empty", { waitUntil: "domcontentloaded" });
+    await expect(dock.getByText("Connect finance")).toBeVisible();
+    const settings = base.replace("briefing", "settings");
+    await page.goto(settings, { waitUntil: "domcontentloaded" });
+    const home = page.getByRole("tab", { name: "Home" });
+    await home.click();
+    if (process.env.HOME_SHOTS)
+      await page.screenshot({ path: process.env.HOME_SHOTS + "settings.png" });
+    await page.getByRole("switch", { name: "Spent today" }).click();
+    await page.goto(base, { waitUntil: "domcontentloaded" });
+    await expect(dock.getByRole("button")).toHaveCount(1);
+    await expect(dock.getByText("1h 24m")).toBeVisible();
+    expect(await page.evaluate(() => window.reads[0].spending)).toBe(false);
+    await page.goto(settings, { waitUntil: "domcontentloaded" });
+    await home.click();
+    await page.getByRole("switch", { name: "Meeting time today" }).click();
+    await page.goto(base, { waitUntil: "domcontentloaded" });
+    await expect(page.locator(".home-clock")).toBeVisible();
+    await expect(dock).toHaveCount(0);
+    expect(await reads()).toBe(0);
     expect(errors).toEqual([]);
     console.log(
-      "PASS generated layouts, responsive sizes, navigation, empty and invalid plans",
+      "PASS Home totals, live updates, hourly refresh, midnight, layout and preferences",
     );
   } finally {
     await browser.close();

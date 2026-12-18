@@ -43,6 +43,37 @@ const {
         expect(Math.abs(offset)).toBeLessThan(1);
       }
     }
+    for (const [screen, endpoint] of [
+      ["day", "days"],
+      ["filter", "query"],
+    ]) {
+      await page.addInitScript((endpoint) => {
+        window.timelineReads = 0;
+        window.addEventListener(
+          "timeline-" + endpoint,
+          () => window.timelineReads++,
+        );
+      }, endpoint);
+      await page.goto(
+        "http://127.0.0.1:1432/screenshots.html?screen=" + screen,
+      );
+      const reads = () => page.evaluate(() => window.timelineReads);
+      await expect.poll(reads).toBeGreaterThan(0);
+      const before = await reads();
+      await page.evaluate(() =>
+        window.dispatchEvent(
+          new CustomEvent("fixture-live", {
+            detail: {
+              type: "canvas_activity",
+              from: "timeline",
+              to: "database",
+              operation: "storage.write",
+            },
+          }),
+        ),
+      );
+      await expect.poll(reads).toBeGreaterThan(before);
+    }
     console.log("PASS weekly graph edges and source overflow label alignment");
   } finally {
     await browser.close();

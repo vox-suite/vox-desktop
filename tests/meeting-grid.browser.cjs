@@ -72,6 +72,8 @@ const {
       .locator(".meeting-grid-cell")
       .filter({ has: button("Friday, October 30, 2026") });
     await friday.getByText("+1 more").click();
+    await expect(page.locator(".meeting-list-item").first()).toHaveCSS("background-image", /gradient/);
+    if (process.env.HOME_SHOTS) await page.screenshot({path: process.env.HOME_SHOTS + "agenda.png"});
     await expect(page.locator(".meeting-list-item")).toHaveCount(3);
     await page.getByRole("button", { name: /Product planning/ }).click();
     await button("Back to meetings").click();

@@ -1,3 +1,4 @@
+import { timelineChanged } from "@/features/live-events";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { dayKey, timelineDays } from "@/features/timeline/day-store";
 import type {
@@ -10,23 +11,18 @@ const INVALIDATE_DEBOUNCE_MS = 350;
 
 export type TimelineFrontier = { day: string; ms: number };
 
-function useTimelineEvents(enabled: boolean) {
+function useTimelineEvents() {
   useEffect(() => {
-    if (!enabled) return;
     let timer: number | undefined;
     const schedule = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(
-        () => timelineDays.invalidate(),
-        INVALIDATE_DEBOUNCE_MS,
-      );
+      if (timer !== undefined || document.hidden) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        timelineDays.invalidate();
+      }, INVALIDATE_DEBOUNCE_MS);
     };
     const unsubscribe = platform().live.subscribe((payload) => {
-      if (
-        payload.type === "timeline_updated" ||
-        payload.type === "live_reconnected"
-      )
-        schedule();
+      if (timelineChanged(payload)) schedule();
     });
     const onVisible = () => {
       if (document.visibilityState === "visible") schedule();
@@ -37,11 +33,11 @@ function useTimelineEvents(enabled: boolean) {
       unsubscribe();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [enabled]);
+  }, []);
 }
 
 export function useTimelineDays(days: Date[], scope: string, enabled: boolean) {
-  useTimelineEvents(enabled);
+  useTimelineEvents();
   const version = useSyncExternalStore(
     timelineDays.subscribe,
     timelineDays.version,

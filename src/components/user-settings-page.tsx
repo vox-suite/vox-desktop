@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import {
+  Wallet,
+  CalendarClock,
   AudioLines,
   LogOut,
   Phone,
@@ -10,6 +12,8 @@ import {
   SkipForward,
   RotateCcw,
 } from "lucide-react";
+import { useWidgets } from "@/features/home/surface";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "radix-ui";
 import { platform } from "@/platform";
 import type { AutoRecordingSource } from "@/features/meetings/types";
@@ -55,80 +59,93 @@ export function UserSettingsPage({
     .join("")
     .toUpperCase();
   return (
-    <PageContainer aria-label="Settings">
-      <PageHeader>
-        <h1 className="vox-page-title">Settings</h1>
-      </PageHeader>
-      <PageBody className="settings-body no-drag">
-        <div className="settings-content">
-          <section aria-labelledby="settings-appearance">
-            <h2 id="settings-appearance" className="vox-section-title">
-              Appearance
-            </h2>
-            <ThemePicker />
-            <div className="settings-row settings-accent">
-              <div>
-                <h3>Accent color</h3>
-                <p>Changes the Vox orb, controls and highlights.</p>
-              </div>
-              <AccentPicker />
-            </div>
-          </section>
+    <Tabs defaultValue="general" asChild>
+      <PageContainer aria-label="Settings" className="gap-0">
+        <PageHeader>
+          <h1 className="vox-page-title">Settings</h1>
           {showMeetingRecording && (
-            <section aria-labelledby="settings-recording">
-              <h2 id="settings-recording" className="vox-section-title">
-                Meeting recording
-              </h2>
-              <AutoMeetingRecordingSetting />
-              <RecordingControls accountId={accountId} compact />
-            </section>
+            <TabsList aria-label="Settings sections" className="no-drag">
+              <TabsTrigger value="general">General</TabsTrigger>
+              <TabsTrigger value="home">Home</TabsTrigger>
+            </TabsList>
           )}
-          <section aria-labelledby="settings-account">
-            <h2 id="settings-account" className="vox-section-title">
-              Account
-            </h2>
-            <div className="settings-row settings-profile">
-              <Avatar className="size-10 shrink-0">
-                {avatarUrl && (
-                  <AvatarImage
-                    src={avatarUrl}
-                    alt=""
-                    referrerPolicy="no-referrer"
-                  />
-                )}
-                <AvatarFallback className="bg-selected text-action">
-                  {initials}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <h3 className="wrap-anywhere">{name}</h3>
-                {name !== accountLabel && (
-                  <p className="wrap-anywhere">{accountLabel}</p>
-                )}
-              </div>
-              <Button variant="outline" size="sm" onClick={onSignOut}>
-                <LogOut aria-hidden />
-                Sign out
-              </Button>
-            </div>
-            {usesSupabase && (
-              <section
-                aria-labelledby="settings-phone"
-                className="settings-row settings-phone"
-              >
-                <IconTile className="size-10 rounded-full">
-                  <Phone aria-hidden />
-                </IconTile>
-                <div className="min-w-0 flex-1">
-                  <h3 id="settings-phone">Phone number</h3>
-                  <PhoneIdentityLink inline />
+        </PageHeader>
+        <PageBody className="settings-body no-drag">
+          <TabsContent value="general" className="settings-content">
+            <section aria-labelledby="settings-appearance">
+              <h2 id="settings-appearance" className="vox-section-title">
+                Appearance
+              </h2>
+              <ThemePicker />
+              <div className="settings-row settings-accent">
+                <div>
+                  <h3>Accent color</h3>
+                  <p>Changes the Vox orb, controls and highlights.</p>
                 </div>
+                <AccentPicker />
+              </div>
+            </section>
+            {showMeetingRecording && (
+              <section aria-labelledby="settings-recording">
+                <h2 id="settings-recording" className="vox-section-title">
+                  Meeting recording
+                </h2>
+                <AutoMeetingRecordingSetting />
+                <RecordingControls accountId={accountId} compact />
               </section>
             )}
-          </section>
-        </div>
-      </PageBody>
-    </PageContainer>
+            <section aria-labelledby="settings-account">
+              <h2 id="settings-account" className="vox-section-title">
+                Account
+              </h2>
+              <div className="settings-row settings-profile">
+                <Avatar className="size-10 shrink-0">
+                  {avatarUrl && (
+                    <AvatarImage
+                      src={avatarUrl}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                    />
+                  )}
+                  <AvatarFallback className="bg-selected text-action">
+                    {initials}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <h3 className="wrap-anywhere">{name}</h3>
+                  {name !== accountLabel && (
+                    <p className="wrap-anywhere">{accountLabel}</p>
+                  )}
+                </div>
+                <Button variant="outline" size="sm" onClick={onSignOut}>
+                  <LogOut aria-hidden />
+                  Sign out
+                </Button>
+              </div>
+              {usesSupabase && (
+                <section
+                  aria-labelledby="settings-phone"
+                  className="settings-row settings-phone"
+                >
+                  <IconTile className="size-10 rounded-full">
+                    <Phone aria-hidden />
+                  </IconTile>
+                  <div className="min-w-0 flex-1">
+                    <h3 id="settings-phone">Phone number</h3>
+                    <PhoneIdentityLink inline />
+                  </div>
+                </section>
+              )}
+            </section>
+          </TabsContent>
+          {showMeetingRecording && (
+            <TabsContent value="home" className="settings-content">
+              <WidgetSettings accountId={accountId} />
+            </TabsContent>
+          )}
+        </PageBody>
+      </PageContainer>
+    </Tabs>
   );
 }
 
@@ -386,6 +403,59 @@ function AutoMeetingRecordingSetting() {
           )}
         </div>
       )}
+    </section>
+  );
+}
+
+function WidgetSettings({ accountId }: { accountId: string }) {
+  const { spending, meetings, save } = useWidgets(accountId);
+  return (
+    <section aria-labelledby="widget-title">
+      <h2 id="widget-title" className="vox-section-title">
+        Home widgets
+      </h2>
+      <p className="text-muted-foreground">
+        Choose what appears on Home on this Mac. Totals update when data changes
+        and refresh every hour.
+      </p>
+      <div className="settings-widgets">
+        {(
+          [
+            [
+              "spending",
+              Wallet,
+              "Spent today",
+              "Posted debits from connected accounts.",
+              spending,
+            ],
+            [
+              "meetings",
+              CalendarClock,
+              "Meeting time today",
+              "Time in recorded meetings since midnight.",
+              meetings,
+            ],
+          ] as const
+        ).map(([key, Icon, name, description, checked]) => (
+          <div key={key} className="widget-option" data-enabled={checked}>
+            <div className="settings-row justify-between">
+              <Icon aria-hidden className="size-5" />
+              <Switch.Root
+                className="settings-switch"
+                aria-label={name}
+                checked={checked}
+                onCheckedChange={(value) =>
+                  save({ spending, meetings, [key]: value })
+                }
+              >
+                <Switch.Thumb />
+              </Switch.Root>
+            </div>
+            <h3>{name}</h3>
+            <p className="text-muted-foreground text-xs">{description}</p>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

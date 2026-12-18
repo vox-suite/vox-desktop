@@ -1,3 +1,4 @@
+import { committed, reconnected } from "@/features/live-events";
 import {
   useContext,
   useEffect,
@@ -229,7 +230,7 @@ export function MeetingsPage({
     const stopLive = platform().live.subscribe((event) => {
       if (event.type === "meeting_changed" && typeof event.id === "string")
         refresh(event.id);
-      if (event.type === "canvas_stream" && event.connected === true) refresh();
+      if (reconnected(event) || committed(event, "meetings")) refresh();
     });
     void platform()
       .meetings?.onChanged?.((id) => {

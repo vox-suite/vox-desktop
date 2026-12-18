@@ -409,6 +409,9 @@ let agentIdentity = {
   voice: "aai-buford",
 };
 const liveListeners = new Set<(event: LiveEvent) => void>();
+window.addEventListener("fixture-live", (event) => {
+  liveListeners.forEach((listener) => listener((event as CustomEvent).detail));
+});
 const mock: Platform = {
   meetings: {
     ...meetingFixturePort,
@@ -453,39 +456,15 @@ const mock: Platform = {
     request: async (req) => {
       const { path, body } = req;
       const b = (body ?? {}) as Record<string, unknown>;
-      if (path === "/v1/connector-accounts/home") {
-        const params = new URLSearchParams(location.search);
-        const items = [
-          {
-            component: "agenda",
-            data: {
-              source: "google_calendar",
-              measure: "next",
-              title: "Weekly design review",
-              value: 1,
-              at: new Date(Date.now() + 45 * 60000).toISOString(),
-            },
-          },
-          {
-            component: "bars",
-            data: {
-              source: "spotify",
-              measure: "events",
-              value: 18,
-              bins: [1, 0, 2, 9, 6, 0],
-            },
-          },
-          {
-            component: "stat",
-            data: { source: "playstation", measure: "minutes", value: 84 },
-          },
-        ];
+      if (path === "/v1/connector-accounts/home/widgets") {
+        window.dispatchEvent(new CustomEvent("widget-request", { detail: b }));
         return {
-          version: 1,
-          selected_by: "agent",
-          layout: params.get("layout") ?? "lead",
           as_of: new Date().toISOString(),
-          items: params.has("empty") ? [] : items,
+          spending_minor: b.spending && !location.search.includes("empty") ? 156050 : null,
+          currency: "INR",
+          meeting_seconds: b.meetings ? 5040 : null,
+          spending_error: false,
+          meetings_error: false,
         } as never;
       }
       if (path === "/v1/connector-accounts/agent/identity") {
@@ -506,6 +485,7 @@ const mock: Platform = {
       if (path.endsWith("/timeline/groups")) return groups as never;
       if (path.endsWith("/timeline/event-types")) return [] as never;
       if (path.endsWith("/timeline/events/days")) {
+        window.dispatchEvent(new Event("timeline-days"));
         const days = [];
         for (
           let d = new Date(String(b.start_at));
@@ -525,6 +505,7 @@ const mock: Platform = {
         return { revision: 1, days } as never;
       }
       if (path.endsWith("/timeline/events/query")) {
+        window.dispatchEvent(new Event("timeline-query"));
         const start = new Date(String(b.start_at));
         const day = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, "0")}-${String(start.getDate()).padStart(2, "0")}`;
         return {

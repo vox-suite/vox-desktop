@@ -1,3 +1,4 @@
+import { committed, reconnected } from "@/features/live-events";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { platform } from "@/platform";
@@ -103,16 +104,7 @@ export function TasksPage({
       if (!document.hidden) void refresh();
     };
     const unsubscribe = platform().live.subscribe((event) => {
-      const changed =
-        event.type === "canvas_activity" &&
-        event.from === "tasks" &&
-        event.to === "database" &&
-        (event.operation === "storage.write" ||
-          event.operation === "storage.delete");
-      if (
-        changed ||
-        (event.type === "canvas_stream" && event.connected === true)
-      ) {
+      if (committed(event, "tasks") || reconnected(event)) {
         invalidated.current = true;
         reload();
       }

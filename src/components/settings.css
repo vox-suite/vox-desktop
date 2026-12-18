@@ -416,3 +416,28 @@
     flex-wrap: wrap;
   }
 }
+
+.settings-widgets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 16px;
+  margin-top: 22px;
+}
+.widget-option {
+  padding: 20px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+}
+.widget-option h3 { margin-block: 20px 4px; }
+.widget-option[data-enabled="true"] {
+  border-color: color-mix(in srgb, var(--vox-action) 32%, transparent);
+  background-color: var(--vox-selected);
+}
+.widget-option[data-enabled="true"] svg { color: var(--vox-action); }
+@media not (prefers-reduced-transparency: reduce) {
+  .widget-option {
+    background-image: var(--vox-glass-reflection);
+    box-shadow: var(--vox-glass-rim);
+  }
+}
