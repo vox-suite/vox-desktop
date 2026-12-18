@@ -87,12 +87,12 @@ export function TimelineEntryPanel({
         definitions.has(key) || (content[key] != null && content[key] !== ""),
     );
   const finance = entry.evidence.some((ev) => ev.source_type === "finance");
-  const brand = finance
-    ? transactionBrand(e.title)
-    : (BRANDS[entry.evidence[0]?.source_type ?? ""] ?? {
-        ...FALLBACK_BRAND,
-        icon: CalendarDays,
-      });
+  const transaction = finance ? transactionBrand(e.title) : undefined;
+  const brand = transaction ??
+    BRANDS[entry.evidence[0]?.source_type ?? ""] ?? {
+      ...FALLBACK_BRAND,
+      icon: CalendarDays,
+    };
 
   async function run(
     operation: "save" | "delete",
@@ -120,7 +120,7 @@ export function TimelineEntryPanel({
   return (
     <CanvasPanel
       id="timeline-entry-panel"
-      title={e.title}
+      title={transaction?.title ?? e.title}
       description={
         finance ? "Finance" : e.summary || eventType?.label || "Timeline entry"
       }

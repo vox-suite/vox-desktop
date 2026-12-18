@@ -1,8 +1,6 @@
 import {
   Activity,
-  AudioLines,
-  BanknoteArrowDown,
-  BanknoteArrowUp,
+  createLucideIcon,
   Wallet,
   Boxes,
   Bike,
@@ -30,6 +28,19 @@ import wizLogo from "@/assets/brands/wiz.svg";
 import swiggyLogo from "@/assets/brands/swiggy.svg";
 import type { BrandConfig } from "./types";
 import { brandToken, token } from "@/lib/theme";
+
+const dollar = [
+  [
+    "path",
+    { d: "M21 6h-7a3 3 0 0 0 0 6h4a3 3 0 0 1 0 6h-7M16 3v18", key: "dollar" },
+  ],
+  ["path", { d: "M1 12h6", key: "minus" }],
+] satisfies Parameters<typeof createLucideIcon>[1];
+const MoneyOut = createLucideIcon("MoneyOut", dollar);
+const MoneyIn = createLucideIcon("MoneyIn", [
+  ...dollar,
+  ["path", { d: "M4 9v6", key: "plus" }],
+]);
 
 export const BRANDS: Record<string, BrandConfig> = {
   finance: {
@@ -93,7 +104,7 @@ export const BRANDS: Record<string, BrandConfig> = {
     tagline: "Food orders and delivery status",
   },
   meetings: {
-    icon: AudioLines,
+    icon: CalendarDays,
     color: token("sky"),
     tagline: "Recorded meetings",
   },
@@ -133,16 +144,24 @@ export const FALLBACK_BRAND: BrandConfig = {
   tagline: "Connected account",
 };
 
-export function transactionBrand(title: string): BrandConfig {
+export function transactionBrand(
+  title: string,
+): BrandConfig & { title: string } {
   if (title === "Money in")
     return {
       ...BRANDS.finance,
-      icon: BanknoteArrowDown,
+      title: "Payment received",
+      icon: MoneyIn,
       color: token("success"),
     };
   if (title === "Money out")
-    return { ...BRANDS.finance, icon: BanknoteArrowUp };
-  return BRANDS.finance;
+    return {
+      ...BRANDS.finance,
+      title: "Payment sent",
+      icon: MoneyOut,
+      color: token("danger"),
+    };
+  return { ...BRANDS.finance, title };
 }
 
 export function getBrand(id: string): BrandConfig {

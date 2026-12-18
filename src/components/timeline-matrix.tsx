@@ -29,18 +29,21 @@ import {
   cellSources,
   buildTimelineMatrix,
 } from "./timeline-matrix-model";
+import { TimelineAmount } from "./transaction-rows";
 import { TimelineActivity } from "./timeline-activity";
 import "./timeline-matrix.css";
-function TimelineMark({ source, title }: { source: string; title?: string }) {
+function TimelineMark({
+  source,
+  brand = getBrand(source),
+}: {
+  source: string;
+  brand?: ReturnType<typeof getBrand>;
+}) {
   if (source === "manual")
     return <Circle aria-hidden className="size-3.5 text-muted-foreground" />;
   return (
     <BrandMark
-      brand={
-        source === "finance" && title
-          ? transactionBrand(title)
-          : getBrand(source)
-      }
+      brand={brand}
       className="timeline-matrix-mark size-5 rounded-sm [&>img]:size-[65%] [&>svg]:size-[70%]"
     />
   );
@@ -332,6 +335,10 @@ export function TimelineMatrix({
         <div className="timeline-matrix-events" ref={eventScroll}>
           {visibleMarks.map((mark, index) => {
             const event = mark.entry.event;
+            const transaction =
+              mark.source === "finance"
+                ? transactionBrand(event.title)
+                : undefined;
             const hasTime = !dateOnly.has(event.time_precision);
             const duration =
               hasTime && event.ended_at
@@ -354,18 +361,25 @@ export function TimelineMatrix({
                   className="timeline-matrix-event"
                   data-active={selectedId === event.id}
                   onClick={() => onSelect(mark.entry)}
-                  title={event.title}
+                  title={transaction?.title ?? event.title}
                 >
                   <span className="timeline-matrix-event-time">
                     {hasTime ? clock.format(mark.start) : "Date only"}
                   </span>
                   <span className="timeline-node">
-                    <TimelineMark source={mark.source} title={event.title} />
+                    <TimelineMark source={mark.source} brand={transaction} />
                   </span>
                   <span className="timeline-copy">
-                    <span className="timeline-matrix-event-title">
-                      {event.title}
-                    </span>
+                    {transaction ? (
+                      <span className="timeline-matrix-event-title flex flex-wrap items-center gap-x-3">
+                        <span>{transaction.title}</span>
+                        <TimelineAmount eventId={event.id} />
+                      </span>
+                    ) : (
+                      <span className="timeline-matrix-event-title">
+                        {event.title}
+                      </span>
+                    )}
                     {event.summary && event.summary !== event.title && (
                       <span className="timeline-summary">{event.summary}</span>
                     )}
