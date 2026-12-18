@@ -22,23 +22,18 @@
 .settings-content h3 {
   font: 500 14px/1.5 var(--font-sans);
 }
-.settings-row,
-.settings-skip {
+.settings-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 12px;
 }
-.settings-accent,
-.settings-auto .settings-row {
-  justify-content: space-between;
-}
 .settings-accent {
+  justify-content: space-between;
   margin-top: 18px;
 }
 .settings-accent p,
-.settings-profile p,
-.settings-auto p {
+.settings-profile p {
   font-size: 13px;
   color: var(--muted-foreground);
   line-height: 1.55;
@@ -174,8 +169,7 @@
   font-size: 13px;
   margin: 10px 2px 0;
 }
-.settings-mode-caption svg,
-.settings-disclosure svg {
+.settings-mode-caption svg {
   width: 15px;
   height: 15px;
   color: var(--muted-foreground);
@@ -197,9 +191,6 @@
 .settings-modes input:checked ~ .settings-mode-caption span {
   background: var(--primary);
   border-color: var(--primary);
-}
-.settings-auto {
-  margin-bottom: 16px;
 }
 .settings-switch {
   display: flex;
@@ -223,58 +214,12 @@
   transform: translateX(16px);
   background: var(--primary-foreground);
 }
-.settings-switch:focus-visible,
-.settings-disclosure summary:focus-visible {
+.settings-switch:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
 .settings-switch:disabled {
   cursor: default;
-}
-.settings-options {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 14px;
-}
-.settings-disclosure[open] {
-  flex-basis: 100%;
-}
-.settings-disclosure summary {
-  width: fit-content;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  color: var(--vox-reading);
-}
-.settings-disclosure summary::-webkit-details-marker {
-  display: none;
-}
-.settings-disclosure summary:after {
-  content: "";
-  height: 6px;
-  width: 6px;
-  border: solid currentColor;
-  border-width: 0 1.5px 1.5px 0;
-  transform: rotate(45deg);
-  margin: -3px 4px 0;
-}
-.settings-disclosure[open] summary:after {
-  transform: rotate(225deg);
-  margin-top: 3px;
-}
-.settings-disclosure p {
-  padding-left: 22px;
-  margin-top: 7px;
-}
-
-.settings-content [aria-label="Meeting recording status"] > div {
-  justify-content: space-between;
-  row-gap: 8px;
 }
 .settings-phone {
   margin-top: 18px;
@@ -286,8 +231,7 @@
 @media (prefers-reduced-motion: no-preference) {
   .settings-switch span,
   .settings-preview,
-  .settings-mini-logo,
-  .settings-disclosure summary:after {
+  .settings-mini-logo {
     transition:
       transform 180ms ease,
       background 160ms ease,
@@ -340,10 +284,6 @@
   }
   .settings-content {
     padding-top: 20px;
-  }
-  .settings-auto h3 {
-    flex: 1;
-    min-width: 120px;
   }
 }
 @container settings (width < 300px) {

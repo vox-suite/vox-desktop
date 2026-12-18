@@ -130,7 +130,6 @@ export function HomeShell({
         <MeetingsPage
           key={accountId ?? accountLabel}
           accountId={accountId ?? accountLabel}
-          onOpenSettings={() => onTabChange("settings")}
           navigation
         />
       </Suspense>
@@ -144,7 +143,7 @@ export function HomeShell({
         userName={userName}
         avatarUrl={avatarUrl}
         usesSupabase={usesSupabase}
-        showMeetingRecording={showWorkspaceFeatures}
+        showHomeWidgets={showWorkspaceFeatures}
         onSignOut={onSignOut}
       />
     );

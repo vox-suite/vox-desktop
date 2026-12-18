@@ -4,7 +4,6 @@ import { meetingLibrary, meetingRecording } from "@/features/meetings/api";
 import {
   House,
   Download,
-  RotateCw,
   NotebookPen,
   ChevronsUpDown,
   GanttChart,
@@ -322,7 +321,7 @@ export function AppSidebar({
                       capture?.mic_gate === "unknown" && (
                         <span
                           className="text-xs text-destructive group-data-[collapsible=icon]:hidden"
-                          title="Vox cannot read mute status. Check meeting setup in Settings."
+                          title="Vox cannot read mute status, so your microphone is excluded."
                         >
                           Mic excluded
                         </span>
@@ -370,42 +369,18 @@ export function AppSidebar({
               <Settings />
               <span>Settings</span>
             </SidebarMenuButton>
-            {showWorkspaceFeatures && appUpdate.showNotice && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    size="icon-lg"
-                    variant="glass"
-                    aria-label={`Vox ${appUpdate.latest} update`}
-                    title={appUpdate.message}
-                    className="rounded-full group-data-[collapsible=icon]:size-8"
-                  >
-                    {appUpdate.downloaded ? <RotateCw /> : <Download />}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent side="right" align="end" className="w-56">
-                  <DropdownMenuLabel className="whitespace-normal text-xs text-muted-foreground">
-                    {appUpdate.message}
-                  </DropdownMenuLabel>
-                  <DropdownMenuItem
-                    disabled={appUpdate.busy}
-                    onSelect={(event) => {
-                      event.preventDefault();
-                      void appUpdate.action();
-                    }}
-                  >
-                    {appUpdate.label}
-                  </DropdownMenuItem>
-                  {!appUpdate.required && (
-                    <DropdownMenuItem
-                      disabled={appUpdate.busy}
-                      onSelect={appUpdate.ignore}
-                    >
-                      {appUpdate.downloaded ? "Later" : "Ignore"}
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
+            {showWorkspaceFeatures && appUpdate.downloaded && (
+              <Button
+                size="icon-lg"
+                variant="glass"
+                aria-label={`Restart to update Vox to ${appUpdate.latest}`}
+                title={`Restart to update Vox to ${appUpdate.latest}`}
+                className="rounded-full group-data-[collapsible=icon]:size-8"
+                disabled={appUpdate.busy}
+                onClick={appUpdate.action}
+              >
+                <Download />
+              </Button>
             )}
           </SidebarMenuItem>
           <SidebarMenuItem>

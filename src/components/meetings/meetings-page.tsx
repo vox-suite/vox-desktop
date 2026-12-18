@@ -1,3 +1,4 @@
+import { RecordingControls } from "./recording-controls";
 import { committed, reconnected } from "@/features/live-events";
 import {
   useContext,
@@ -101,11 +102,9 @@ function MeetingDetailLoading() {
 export function MeetingsPage({
   accountId,
   navigation = false,
-  onOpenSettings,
 }: {
   accountId: string;
   navigation?: boolean;
-  onOpenSettings?: () => void;
 }) {
   const foreground = useContext(WindowForegroundContext);
   const { timezone } = useDesktopContext();
@@ -262,6 +261,7 @@ export function MeetingsPage({
       data-motion={foreground}
       aria-label="Meeting library"
     >
+      <RecordingControls accountId={accountId} compact />
       {state.notice && (
         <p
           role="status"
@@ -305,11 +305,6 @@ export function MeetingsPage({
                 title="No recordings yet"
                 description="Record a call to keep its transcript here."
               />
-              {onOpenSettings && (
-                <Button variant="outline" onClick={onOpenSettings}>
-                  Automatic recording settings
-                </Button>
-              )}
             </div>
           </div>
         ) : (

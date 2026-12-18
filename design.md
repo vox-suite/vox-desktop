@@ -67,4 +67,4 @@ Distinguish Vox time estimates from manual estimates with a text label and expos
 
 The shared glass reflection places a soft highlight at the upper left and an accent reflection at the lower right. Use the transparent Vox orb in Chrome. Package the original reflective tile in the macOS icon catalog. Run `scripts/build-mac-icon.sh` after editing `src-tauri/icons/Vox.icon` and commit the generated catalog. Keep the ICNS fallback for older Macs.
 
-Show available Desktop updates with a compact download button beside Settings. Offer Download and Ignore before transferring the app, then Restart to update and Later. Keep ignored versions reachable in Settings. Use one automatic recording switch for all supported meeting apps.
+Show the glass download icon beside Settings only after Vox has downloaded and verified an update. Match the Settings button height. Clicking it installs and restarts after the recorder checks. Keep recording preferences out of Settings. Show recording status and Stop in Meetings only during active capture.

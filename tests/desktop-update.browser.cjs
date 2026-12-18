@@ -55,11 +55,21 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         }
       };
     });
-    const notice = page.getByRole("button", { name: /Vox 9.9.\d update/ });
-    const menu = (name) => page.getByRole("menuitem", { name, exact: true });
+    const notice = page.getByRole("button", {
+      name: "Restart to update Vox to 9.9.8",
+    });
     await page.clock.fastForward(3600100);
-    await expect(panel).toContainText("9.9.8 is available");
-    expect(await page.evaluate(() => window.updater.attempts)).toBe(0);
+    await expect(panel).toContainText("Couldn't download or verify");
+    await expect(notice).toHaveCount(0);
+    await expect(button("Ignore")).toHaveCount(0);
+    await page.clock.fastForward(3600100);
+    await expect(panel).toContainText("25%");
+    await expect(notice).toHaveCount(0);
+    await page.evaluate(() => window.updater.finish());
+    await expect(panel).toContainText("9.9.8 is ready");
+    await page.clock.fastForward(3600100);
+    await expect(notice).toBeEnabled();
+    expect(await page.evaluate(() => window.updater.attempts)).toBe(2);
     const settings = page
       .locator('[data-sidebar="menu-button"]')
       .filter({ hasText: /^Settings$/ });
@@ -73,7 +83,6 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await toggle.click();
     }
     await expect(notice).toHaveCSS("height", "36px");
-    await notice.click();
     if (process.env.SHOTS) {
       for (const [width, theme] of [
         [1280, "dark"],
@@ -87,36 +96,14 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
           theme,
         );
         await page.screenshot({
-          path: process.env.SHOTS + "/update-menu-" + theme + width + ".png",
+          path: process.env.SHOTS + "/update-ready-" + theme + width + ".png",
           animations: "disabled",
         });
       }
       await page.setViewportSize({ width: 1280, height: 760 });
     }
-    await menu("Ignore").click();
-    await expect(notice).toHaveCount(0);
-    await page.clock.fastForward(3600100);
-    await expect(notice).toHaveCount(0);
-    await expect(button("Download")).toBeEnabled();
-    expect(await page.evaluate(() => window.updater.attempts)).toBe(0);
-    await page.evaluate(() => {
-      window.updater.version = "9.9.9";
-    });
-    await page.clock.fastForward(3600100);
     await notice.click();
-    await menu("Download").click();
-    await expect(page.getByRole("menu")).toContainText(
-      "Couldn't download or verify",
-    );
-    await page.keyboard.press("Escape");
-    await button("Download").click();
-    await expect(panel).toContainText("25%");
-    await expect(button("Download")).toBeDisabled();
-    await page.evaluate(() => window.updater.finish());
-    await expect(panel).toContainText("9.9.9 is ready");
-    await notice.click();
-    await menu("Later").click();
-    await button("Restart to update").click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await expect(panel).toContainText("Wait for recording");
     const counts = () =>
       page.evaluate(() => [window.updater.installs, window.updater.restarts]);
@@ -124,16 +111,16 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await page.evaluate(() => {
       window.updater.busy = false;
     });
-    await button("Restart to update").click();
+    await notice.click();
     await expect.poll(counts).toEqual([1, 0]);
     await expect(panel).toContainText("Wait for recording");
     await page.evaluate(() => {
       window.updater.busy = false;
     });
-    await button("Restart to update").click();
+    await notice.click();
     await expect.poll(counts).toEqual([1, 1]);
     console.log(
-      "PASS WebKit update retry, progress, dismissal and recorder checks",
+      "PASS WebKit auto-download, retry, progress, one-click restart and recorder checks",
     );
   } finally {
     await browser.close();

@@ -8,25 +8,14 @@ type AppUpdate = {
   required: boolean;
   latest: string | null;
   downloaded: boolean;
-  ignored: string | null;
   busy: boolean;
   installing: boolean;
   message: string;
 };
 
 const RELEASES = "https://github.com/vox-suite/vox-desktop/releases/latest";
-const ignoreKey = "vox.desktop.ignoredVersion";
-function ignoredVersion() {
-  try {
-    return localStorage.getItem(ignoreKey);
-  } catch {
-    return null;
-  }
-}
-
 let state: AppUpdate = {
   downloaded: false,
-  ignored: ignoredVersion(),
   required: false,
   latest: null,
   busy: false,
@@ -108,73 +97,46 @@ async function check() {
       .then(({ status }) => publish({ required: status === "update_required" }))
       .catch(() => {});
     candidate = await checkUpdate({ timeout: 30000 });
-    if (
-      !state.downloaded ||
-      (candidate && candidate.version !== state.latest)
-    ) {
+    if (candidate && candidate.version !== available?.version) {
+      const version = candidate.version;
+      let total = 0;
+      let received = 0;
+      let lastPercent = -1;
+      publish({ message: `Downloading Vox ${version}…` });
+      await candidate.download(
+        (event) => {
+          if (event.event === "Started") total = event.data.contentLength ?? 0;
+          if (event.event !== "Progress" || !total) return;
+          received += event.data.chunkLength;
+          const percent = Math.min(100, Math.floor((100 * received) / total));
+          if (percent !== lastPercent) {
+            lastPercent = percent;
+            publish({ message: `Downloading Vox ${version} · ${percent}%` });
+          }
+        },
+        { timeout: 300000 },
+      );
       await available?.close().catch(() => {});
       available = candidate;
       candidate = null;
-      publish({ latest: available?.version ?? null, downloaded: false });
     }
     publish({
+      latest: available?.version ?? null,
+      downloaded: !!available,
       message: available
-        ? `Vox ${available.version} is ${state.downloaded ? "ready to install" : "available"}.`
+        ? `Vox ${available.version} is ready to install.`
         : "Vox is up to date.",
     });
   } catch {
-    publish({ message: "Couldn't check for updates. Try again." });
+    publish({
+      message: available
+        ? `Vox ${available.version} is ready to install.`
+        : candidate
+          ? "Couldn't download or verify the update. Try again."
+          : "Couldn't check for updates. Try again.",
+    });
   } finally {
     await candidate?.close().catch(() => {});
-    publish({ busy: false });
-  }
-}
-
-function ignore() {
-  if (state.busy || state.required || !state.latest) return;
-  try {
-    localStorage.setItem(ignoreKey, state.latest);
-  } catch {
-    /* Session only. */
-  }
-  publish({ ignored: state.latest });
-}
-
-async function download() {
-  if (state.busy || !available || state.downloaded) return;
-  const candidate = available;
-  const version = candidate.version;
-  try {
-    localStorage.removeItem(ignoreKey);
-  } catch {
-    /* Session only. */
-  }
-  publish({ busy: true, ignored: null });
-  try {
-    let total = 0;
-    let received = 0;
-    let lastPercent = -1;
-    publish({ message: `Downloading Vox ${version}…` });
-    await candidate.download(
-      (event) => {
-        if (event.event === "Started") total = event.data.contentLength ?? 0;
-        if (event.event !== "Progress" || !total) return;
-        received += event.data.chunkLength;
-        const percent = Math.min(100, Math.floor((100 * received) / total));
-        if (percent !== lastPercent) {
-          lastPercent = percent;
-          publish({ message: `Downloading Vox ${version} · ${percent}%` });
-        }
-      },
-      { timeout: 300000 },
-    );
-    publish({
-      downloaded: true,
-      message: `Vox ${version} is ready to install.`,
-    });
-  } catch {
-    publish({ message: "Couldn't download or verify the update. Try again." });
-  } finally {
     publish({ busy: false });
   }
 }
@@ -189,17 +151,12 @@ export function useAppUpdate() {
   }, []);
   return {
     ...update,
-    showNotice:
-      !!update.latest && (update.required || update.ignored !== update.latest),
-    ignore,
-    action: update.downloaded ? install : update.latest ? download : check,
+    action: update.downloaded ? install : check,
     label: update.installing
       ? "Updating…"
       : update.downloaded
         ? "Restart to update"
-        : update.latest
-          ? "Download"
-          : "Check for updates",
+        : "Check for updates",
     openReleases: () => void platform().browser?.openExternal(RELEASES),
   };
 }

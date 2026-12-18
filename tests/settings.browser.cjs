@@ -12,9 +12,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(
-      url + "/screenshots.html?screen=settings&failRecordingLoad",
-    );
+    await page.goto(url + "/screenshots.html?screen=settings");
     const button = (name) => page.getByRole("button", { name, exact: true });
     const mode = (name) =>
       page
@@ -23,8 +21,11 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     const toggle = page.getByRole("switch", {
       name: "Automatically record meetings",
     });
-    await button("Retry").click({ timeout: 5000 });
-    await expect(toggle).toBeChecked();
+    await expect(toggle).toHaveCount(0);
+    await expect(
+      page.getByText("Meeting recording", { exact: true }),
+    ).toHaveCount(0);
+    await expect(button("Record meeting")).toHaveCount(0);
     await expect(page.locator(".settings-preview video")).toHaveCount(0);
     await mode("Auto").focus();
     await page.keyboard.press("ArrowRight");
@@ -39,22 +40,6 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       "animation-name",
       "none",
     );
-    await button("Skip next detected call").click();
-    await expect(page.getByText(/Vox will skip/)).toBeVisible();
-    await button("Cancel skip").click();
-    await expect(
-      page.getByRole("checkbox", {
-        name: /Zoom|Slack huddles|Supported browsers/,
-      }),
-    ).toHaveCount(0);
-    await toggle.click();
-    await expect(toggle).not.toBeChecked();
-    await expect(button("Skip next detected call")).toHaveCount(0);
-    await toggle.click();
-    await expect(toggle).toBeChecked();
-    await expect(button("Skip next detected call")).toBeVisible();
-    await page.getByText("Transcripts and recaps").click();
-    await expect(page.getByText(/Roman Hinglish/)).toBeVisible();
     await button("Change number").click();
     await expect(page.getByLabel("New phone number")).toBeVisible();
     await button("Cancel").click();
@@ -66,9 +51,14 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
           .evaluate((el) => el.scrollWidth - el.clientWidth),
       ).toBeLessThanOrEqual(1);
     }
+    await page.goto(url + "/screenshots.html?screen=meetings");
+    await expect(button("Ask Vox")).toBeVisible();
+    await expect(button("Recording controls")).toHaveCount(0);
+    await expect(toggle).toHaveCount(0);
+    await expect(button("Stop recording")).toHaveCount(0);
     expect(errors).toEqual([]);
     console.log(
-      "PASS Settings appearance, retry, recording sources, skip, phone controls and compact layout",
+      "PASS Settings appearance, phone controls, compact layout and no recording settings",
     );
   } finally {
     await browser.close();

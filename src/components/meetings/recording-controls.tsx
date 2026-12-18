@@ -15,8 +15,9 @@ import {
 import { meetingRecording } from "@/features/meetings/api";
 import type { RecordingSession } from "@/features/meetings/recording";
 
-function useRecordingStatus(session: RecordingSession) {
+function useRecordingStatus(session: RecordingSession | null) {
   useEffect(() => {
+    if (!session) return;
     const poll = () => void session.poll();
     poll();
     const timer = setInterval(poll, 1000);
@@ -70,19 +71,13 @@ function Controls({
   session: RecordingSession;
   compact: boolean;
 }) {
-  const {
-    status,
-    observedMs,
-    busy,
-    error,
-    statusUnavailable,
-    modelReady,
-    model,
-  } = useSyncExternalStore(session.subscribe, session.snapshot);
+  const { status, observedMs, busy, error, modelReady, model } =
+    useSyncExternalStore(session.subscribe, session.snapshot);
   const [open, setOpen] = useState(false),
     [title, setTitle] = useState("");
   const [cloud, setCloud] = useState(false);
-  useRecordingStatus(session);
+  // The shell already polls for the compact status shown during a call.
+  useRecordingStatus(compact ? null : session);
   const recording = status.phase === "recording" || status.phase === "stopping";
   const processing = status.phase === "transcribing";
   const active = recording || processing;
@@ -95,83 +90,41 @@ function Controls({
 
   return (
     <>
-      {compact && (
+      {compact && recording && (
         <section
           aria-label="Meeting recording status"
-          className="flex min-w-0 flex-col gap-1"
+          className="no-drag flex flex-wrap items-center gap-3 border-b border-border px-6 py-2 text-xs"
         >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span
-                aria-hidden
-                className={
-                  recording
-                    ? "size-2 shrink-0 rounded-full bg-destructive"
-                    : "size-2 shrink-0 rounded-full border border-muted-foreground"
-                }
-              />
-              <span
-                role="status"
-                className={
-                  recording ? "font-medium text-foreground" : undefined
-                }
-              >
-                {statusUnavailable
-                  ? "Recording status unavailable"
-                  : status.phase === "stopping"
-                    ? "Stopping recording…"
-                    : recording
-                      ? "Recording"
-                      : processing
-                        ? "Transcribing"
-                        : observedMs
-                          ? "Not recording"
-                          : "Checking recorder…"}
-              </span>
-              {recording && (
-                <span
-                  aria-label="Elapsed time"
-                  className="font-mono tabular-nums text-foreground"
-                >
-                  {clock}
-                </span>
-              )}
-            </span>
-            {recording ? (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={busy || status.phase === "stopping"}
-                onClick={() => void session.stop()}
-              >
-                <Square aria-hidden /> Stop recording
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                disabled={busy || statusUnavailable || !observedMs}
-                onClick={openRecording}
-              >
-                <Mic aria-hidden /> Record meeting
-              </Button>
-            )}
-          </div>
-          {recording && (
-            <p className="text-xs text-muted-foreground">
-              Mic{" "}
-              {status.mic_gate === "muted"
-                ? "muted in call"
-                : status.mic_gate === "unknown"
-                  ? "excluded — mute status unavailable"
-                  : signal(status.mic_signal, status.mic_frames)}{" "}
-              · Computer audio{" "}
-              {signal(status.system_signal, status.system_frames)}
-            </p>
-          )}
-          {recording && error && (
-            <p className="text-xs text-destructive" role="alert">
+          <span
+            role="status"
+            className="flex items-center gap-2 font-medium tabular-nums"
+          >
+            <span aria-hidden className="size-2 rounded-full bg-destructive" />
+            {status.phase === "stopping" ? "Stopping…" : "Recording"} · {clock}
+          </span>
+          <span className="text-muted-foreground">
+            Mic{" "}
+            {status.mic_gate === "muted"
+              ? "muted in call"
+              : status.mic_gate === "unknown"
+                ? "excluded — mute status unavailable"
+                : signal(status.mic_signal, status.mic_frames)}{" "}
+            · Computer audio{" "}
+            {signal(status.system_signal, status.system_frames)}
+          </span>
+          <Button
+            className="ml-auto"
+            size="sm"
+            variant="outline"
+            disabled={busy || status.phase === "stopping"}
+            onClick={() => void session.stop()}
+          >
+            <Square aria-hidden /> Stop recording
+          </Button>
+          {error && (
+            <span className="text-destructive" role="alert">
               {error}
-            </p>
+            </span>
           )}
         </section>
       )}

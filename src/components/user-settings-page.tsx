@@ -1,22 +1,10 @@
-import { useEffect, useState } from "react";
-import {
-  Wallet,
-  CalendarClock,
-  AudioLines,
-  LogOut,
-  Phone,
-  SkipForward,
-  RotateCcw,
-} from "lucide-react";
+import { Wallet, CalendarClock, LogOut, Phone } from "lucide-react";
 import { useWidgets } from "@/features/home/surface";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "radix-ui";
-import { platform } from "@/platform";
-import type { AutoRecordingSource } from "@/features/meetings/types";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ThemePicker } from "./shell/theme-picker";
-import { Skeleton } from "@/components/ui/skeleton";
 import { IconTile } from "@/components/ui/icon-tile";
 import {
   PageBody,
@@ -25,7 +13,6 @@ import {
 } from "@/components/ui/page-container";
 import { PhoneIdentityLink } from "@/components/setup/phone-identity-link";
 import { AccentPicker } from "./shell/accent-picker";
-import { RecordingControls } from "@/components/meetings/recording-controls";
 import { useAppUpdate } from "@/hooks/use-app-update";
 import "./settings.css";
 
@@ -41,26 +28,14 @@ function DesktopUpdates() {
           <h3>Vox Desktop · v{__APP_VERSION__}</h3>
           <p role="status">{update.message}</p>
         </div>
-        <div className="flex items-center gap-2">
-          {update.showNotice && !update.downloaded && !update.required && (
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={update.busy}
-              onClick={update.ignore}
-            >
-              Ignore
-            </Button>
-          )}
-          <Button
-            size="sm"
-            variant="glass"
-            disabled={update.busy}
-            onClick={update.action}
-          >
-            {update.label}
-          </Button>
-        </div>
+        <Button
+          size="sm"
+          variant="glass"
+          disabled={update.busy}
+          onClick={update.action}
+        >
+          {update.label}
+        </Button>
       </div>
     </section>
   );
@@ -72,7 +47,7 @@ export function UserSettingsPage({
   userName,
   avatarUrl,
   usesSupabase,
-  showMeetingRecording,
+  showHomeWidgets,
   onSignOut,
 }: {
   accountId: string;
@@ -80,7 +55,7 @@ export function UserSettingsPage({
   userName?: string | null;
   avatarUrl?: string | null;
   usesSupabase: boolean;
-  showMeetingRecording: boolean;
+  showHomeWidgets: boolean;
   onSignOut: () => void;
 }) {
   const name = userName || accountLabel;
@@ -97,7 +72,7 @@ export function UserSettingsPage({
       <PageContainer aria-label="Settings" className="gap-0">
         <PageHeader>
           <h1 className="vox-page-title">Settings</h1>
-          {showMeetingRecording && (
+          {showHomeWidgets && (
             <TabsList aria-label="Settings sections" className="no-drag">
               <TabsTrigger value="general">General</TabsTrigger>
               <TabsTrigger value="home">Home</TabsTrigger>
@@ -119,15 +94,6 @@ export function UserSettingsPage({
                 <AccentPicker />
               </div>
             </section>
-            {showMeetingRecording && (
-              <section aria-labelledby="settings-recording">
-                <h2 id="settings-recording" className="vox-section-title">
-                  Meeting recording
-                </h2>
-                <AutoMeetingRecordingSetting />
-                <RecordingControls accountId={accountId} compact />
-              </section>
-            )}
             <DesktopUpdates />
             <section aria-labelledby="settings-account">
               <h2 id="settings-account" className="vox-section-title">
@@ -173,7 +139,7 @@ export function UserSettingsPage({
               )}
             </section>
           </TabsContent>
-          {showMeetingRecording && (
+          {showHomeWidgets && (
             <TabsContent value="home" className="settings-content">
               <WidgetSettings accountId={accountId} />
             </TabsContent>
@@ -181,232 +147,6 @@ export function UserSettingsPage({
         </PageBody>
       </PageContainer>
     </Tabs>
-  );
-}
-
-const allSources: AutoRecordingSource[] = ["zoom", "slack", "browser"];
-
-function AutoMeetingRecordingSetting() {
-  const recording = platform().meetings?.autoRecording;
-  const [preference, setPreference] = useState<{
-    supported: boolean;
-    enabled: boolean;
-    sources: AutoRecordingSource[];
-    skip_next: boolean;
-  }>();
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    if (!recording) return;
-    let mounted = true;
-    void recording.get().then(
-      (value) => {
-        if (mounted) setPreference(value);
-      },
-      () => {
-        if (mounted) setError("Could not load the recording setting.");
-      },
-    );
-    let unsubscribe: (() => void) | undefined;
-    void recording
-      .onSkipConsumed?.(() => {
-        if (mounted)
-          setPreference((value) => value && { ...value, skip_next: false });
-      })
-      .then((remove) => {
-        if (mounted) unsubscribe = remove;
-        else remove();
-      })
-      .catch(() => {});
-    return () => {
-      mounted = false;
-      unsubscribe?.();
-    };
-  }, [recording, attempt]);
-
-  if (!recording || (preference && !preference.supported)) return null;
-
-  async function savePreference(enabled: boolean) {
-    const sources = allSources;
-    if (!recording || !preference || saving) return;
-    setSaving(true);
-    setError("");
-    try {
-      await recording.set(enabled, sources);
-      setPreference(
-        (value) =>
-          value && {
-            ...value,
-            enabled,
-            sources,
-            skip_next: enabled && value.skip_next,
-          },
-      );
-    } catch {
-      setError("Could not save the recording setting. Try again.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function toggleSkip() {
-    if (!recording?.skipNext || !preference || saving) return;
-    const skipNext = !preference.skip_next;
-    setSaving(true);
-    setError("");
-    try {
-      await recording.skipNext(skipNext);
-      setPreference(await recording.get());
-    } catch {
-      setError("Could not update which call to skip. Try again.");
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <section aria-labelledby="auto-record-meetings" className="settings-auto">
-      <div className="settings-row">
-        <h3 id="auto-record-meetings">Automatically record meetings</h3>
-        {preference ? (
-          <div className="flex items-center gap-2">
-            <span className="text-muted-foreground text-xs" role="status">
-              {saving ? "Saving…" : preference.enabled ? "On" : "Off"}
-            </span>
-            <Switch.Root
-              className="settings-switch"
-              aria-labelledby="auto-record-meetings"
-              aria-describedby="auto-record-description"
-              checked={preference.enabled}
-              disabled={saving}
-              onCheckedChange={(enabled) => void savePreference(enabled)}
-            >
-              <Switch.Thumb />
-            </Switch.Root>
-          </div>
-        ) : (
-          !error && (
-            <Skeleton className="h-5 w-9 rounded-full motion-reduce:animate-none" />
-          )
-        )}
-      </div>
-      <p id="auto-record-description">
-        While Vox is open, it detects Zoom calls, Slack huddles and calls in
-        supported browsers. It sends up to five minutes of microphone and
-        computer audio at a time to Gemini for transcription.
-      </p>
-      {preference?.enabled &&
-        !allSources.every((source) => preference.sources.includes(source)) && (
-          <p>
-            Your previous app restrictions are still active.{" "}
-            <Button
-              variant="link"
-              size="sm"
-              disabled={saving}
-              onClick={() => void savePreference(true)}
-            >
-              Enable all supported apps
-            </Button>
-          </p>
-        )}
-      <div className="settings-options">
-        {recording.setupAdapter && (
-          <details className="settings-disclosure">
-            <summary>
-              <AudioLines aria-hidden />
-              Mute detection and speaker names
-            </summary>
-            <p>
-              For Google Meet in Chrome, open chrome://extensions, enable
-              Developer mode, choose Load unpacked and select the meet folder.
-              Reload Meet. During automatic Chrome recordings Vox excludes your
-              mic when it cannot read Meet’s mute state, including calls on
-              other sites.
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                void recording
-                  .setupAdapter?.("meet")
-                  .catch(() =>
-                    setError("Could not open the Meet extension folder."),
-                  )
-              }
-            >
-              Show Meet extension
-            </Button>
-            <p>
-              For Slack huddles on macOS 27.3 or later, open Privacy &amp;
-              Security → System &amp; App Protection Override and allow Vox to
-              access Slack only. On older Macs, allow Vox in Accessibility. Vox
-              reads call controls and speaking indicators. If the mute state is
-              unavailable during a huddle, Vox excludes your mic.
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                void recording
-                  .setupAdapter?.("slack")
-                  .catch(() =>
-                    setError("Could not open Accessibility settings."),
-                  )
-              }
-            >
-              Open Accessibility settings
-            </Button>
-          </details>
-        )}
-        <details className="settings-disclosure">
-          <summary>
-            <AudioLines aria-hidden />
-            Transcripts and recaps
-          </summary>
-          <p>
-            Vox writes Hindi in Roman Hinglish. After a call, the recap
-            highlights decisions, open questions and blockers. Vox suggests
-            tasks for your commitments.
-          </p>
-        </details>
-        {preference?.enabled && recording.skipNext && (
-          <div className="settings-skip">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={saving}
-              onClick={() => void toggleSkip()}
-            >
-              {preference.skip_next ? <RotateCcw /> : <SkipForward />}
-              {preference.skip_next ? "Cancel skip" : "Skip next detected call"}
-            </Button>
-            {preference.skip_next && (
-              <p role="status">
-                Vox will skip the next detected call while this app is open.
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-      {error && (
-        <div role="alert" className="text-sm text-destructive">
-          {error}{" "}
-          {!preference && (
-            <Button
-              size="sm"
-              variant="link"
-              onClick={() => {
-                setError("");
-                retry((count) => count + 1);
-              }}
-            >
-              Retry
-            </Button>
-          )}
-        </div>
-      )}
-    </section>
   );
 }
 

@@ -8,7 +8,7 @@ Vox Desktop is the macOS app for working with the Vox assistant. Talk to the ass
 2. Open the disk image, drag **Vox** to **Applications**, then open it and sign in with Google.
 3. Open **Meetings** to record or review a meeting, or **Connections** to link a service and send its activity to **Timeline**. Grant microphone or system audio access when macOS asks for it during recording.
 
-Vox checks for signed releases on launch and hourly. Open **Settings → General → Software updates** to check immediately. The download icon beside Settings offers **Download** or **Ignore**. Ignoring hides that version across launches. You can still download it in Settings. After the signed download finishes, choose **Restart to update** or **Later**. Installation and restart wait for you to retry after recording or transcription finishes. A push to main only changes the version. Clients receive an update once the signed release and its `latest.json` are published.
+Vox checks for signed releases on launch and hourly. Open **Settings → General → Software updates** to check immediately. Vox downloads and verifies updates automatically. Click the download icon beside Settings to install and restart once the update is ready. Installation and restart wait for you to retry after recording or transcription finishes. A push to main only changes the version. Clients receive an update once the signed release and its `latest.json` are published.
 
 For a source checkout, follow [Local development](#local-development) below. It requires Node.js and npm, Rust, and the macOS build tools. For details on developer-distributed macOS builds, see the installation notes on the release page.
 

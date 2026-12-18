@@ -25,14 +25,14 @@ const {
       page.getByRole("region", { name: "Active meeting recording" }),
     ).toHaveCount(0);
     expect((await header.boundingBox()).y).toBe(top);
-    // The preview fixes Settings to its own URL and resets the fixture on navigation.
-    await page.goto(base + "/screenshots.html?screen=settings");
+    // The preview fixes Meetings to its own URL and resets the fixture on navigation.
+    await page.goto(base + "/screenshots.html?screen=meetings");
     await start();
     await expect(dot).toBeVisible();
     await page.getByRole("button", { name: "Stop recording" }).click();
     await expect(dot).toHaveCount(0);
     console.log(
-      "PASS stable Timeline, sidebar recording indicator and Stop in Settings",
+      "PASS stable Timeline, sidebar recording indicator and Stop in Meetings",
     );
   } finally {
     await browser.close();
