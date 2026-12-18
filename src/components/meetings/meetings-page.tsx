@@ -14,7 +14,7 @@ import {
   Search,
   AudioLines,
 } from "lucide-react";
-import { DateControls } from "../date-controls";
+import { WorkspacePage } from "../workspace-page";
 import { useDateFilter } from "../use-date-filter";
 import { format, subDays } from "date-fns";
 import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
@@ -175,7 +175,7 @@ export function MeetingsPage({
     calendarDay(today),
   );
   const { mode, anchor, days, custom } = filter;
-  const view = custom ? "day" : mode;
+  const view = custom ? "all" : mode;
   const first = format(days[0], "yyyy-MM-dd");
   const last = format(days[days.length - 1], "yyyy-MM-dd");
   const groups = [...dates.groups].filter(
@@ -187,7 +187,9 @@ export function MeetingsPage({
     state.hasMore &&
     !!oldest &&
     dates.date.format(oldest.created_ms) >=
-      (view === "week" ? format(subDays(days[0], 1), "yyyy-MM-dd") : first);
+      (view === "week" || view === "day"
+        ? format(subDays(days[0], 1), "yyyy-MM-dd")
+        : first);
   const canPage = state.hasMore && (mode === "all" || needsOlder);
   useEffect(() => {
     if (rail.current) rail.current.scrollTop = 0;
@@ -260,7 +262,6 @@ export function MeetingsPage({
       data-motion={foreground}
       aria-label="Meeting library"
     >
-      <h1 className="sr-only">Meetings</h1>
       {state.notice && (
         <p
           role="status"
@@ -316,48 +317,46 @@ export function MeetingsPage({
             className="meeting-library-layout"
             data-detail-open={!!state.selectedId}
           >
-            <div className="meeting-browser">
-              <header className="meeting-list-toolbar">
-                {navigationToggle}
-                <span aria-hidden="true" className="vox-page-title mr-auto">
-                  Meetings
-                </span>
-                <div className="meeting-list-search relative">
-                  <Search
-                    className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
-                    aria-hidden
-                  />
-                  <Input
-                    className="h-9 pl-9"
-                    type="search"
-                    aria-label="Search meetings"
-                    placeholder="Search meetings"
-                    value={search}
-                    maxLength={200}
-                    onChange={(event) => {
-                      setSearch(event.target.value);
-                      filter.select("all");
+            <WorkspacePage
+              className="meeting-browser"
+              leading={navigationToggle}
+              dates={{
+                title: "Meetings",
+                filter,
+                allLabel: "Agenda",
+                recorded: (date) =>
+                  dates.groups.has(format(date, "yyyy-MM-dd")),
+              }}
+              actions={
+                <>
+                  <div className="relative order-last w-full @min-[36rem]/meetings:order-none @min-[36rem]/meetings:ml-auto @min-[36rem]/meetings:w-52">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <Input
+                      className="h-9 pl-9"
+                      type="search"
+                      aria-label="Search meetings"
+                      placeholder="Search meetings"
+                      value={search}
+                      maxLength={200}
+                      onChange={(event) => {
+                        setSearch(event.target.value);
+                        filter.select("all");
+                      }}
+                    />
+                  </div>
+                  <MeetingDiscovery
+                    timezone={timezone}
+                    onOpen={(id, at) => {
+                      void library.select(id, at);
                     }}
                   />
-                </div>
-                <MeetingDiscovery
-                  timezone={timezone}
-                  onOpen={(id, at) => {
-                    void library.select(id, at);
-                  }}
-                />
-              </header>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-(--vox-page-inset) py-2">
-                <DateControls
-                  title="Meetings"
-                  filter={filter}
-                  allLabel="Agenda"
-                  recorded={(date) =>
-                    dates.groups.has(format(date, "yyyy-MM-dd"))
-                  }
-                />
-              </div>
-              {view === "week" || view === "month" ? (
+                </>
+              }
+            >
+              {view !== "all" ? (
                 <>
                   <MeetingGrid
                     view={view}
@@ -499,7 +498,7 @@ export function MeetingsPage({
                   </nav>
                 </div>
               )}
-            </div>
+            </WorkspacePage>
             <section
               className="meeting-detail"
               aria-label="Meeting detail"

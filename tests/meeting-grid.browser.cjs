@@ -12,7 +12,7 @@ const {
     await page.goto(base + "/tests/meetings-preview.html?background=1");
     const button = (name) => page.getByRole("button", { name, exact: true });
     await expect(page.locator(".meeting-week")).toBeVisible();
-    const toolbar = page.locator(".meeting-list-toolbar");
+    const toolbar = page.locator(".meeting-browser [data-page-header]");
     const controls = await Promise.all(
       [
         toolbar.locator(".vox-page-title"),
@@ -72,14 +72,38 @@ const {
       .locator(".meeting-grid-cell")
       .filter({ has: button("Friday, October 30, 2026") });
     await friday.getByText("+1 more").click();
-    await expect(page.locator(".meeting-list-item").first()).toHaveCSS("background-image", /gradient/);
-    if (process.env.HOME_SHOTS) await page.screenshot({path: process.env.HOME_SHOTS + "agenda.png"});
-    await expect(page.locator(".meeting-list-item")).toHaveCount(3);
-    await page.getByRole("button", { name: /Product planning/ }).click();
+    const day = page.locator(".meeting-day");
+    await expect(day.locator(".meeting-grid-cell")).toHaveCount(1);
+    await expect(day.locator("[data-hour]")).toHaveCount(24);
+    await expect(day.locator(".meeting-event")).toHaveCount(3);
+    await expect(day.locator('[data-size="short"] time')).toHaveCSS(
+      "clip-path",
+      "none",
+    );
+    if (process.env.SHOTS)
+      await page.screenshot({
+        path: process.env.SHOTS + "/day-calendar.png",
+        animations: "disabled",
+      });
+    const calls = await day
+      .locator(".meeting-event")
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getBoundingClientRect().toJSON()),
+      );
+    expect(calls[1].height).toBeCloseTo(60, 0);
+    expect(calls[2].height).toBeCloseTo(120, 0);
+    expect(calls[1].right).toBeLessThanOrEqual(calls[2].left);
+    await day.getByRole("button", { name: /Product planning/ }).click();
     await button("Back to meetings").click();
-    await expect(page.locator(".meeting-list-item")).toHaveCount(3);
+    await expect(day.locator(".meeting-event")).toHaveCount(3);
+    await page.getByRole("tab", { name: "Agenda" }).click();
+    await expect(page.locator(".meeting-list-item").first()).toHaveCSS(
+      "background-image",
+      /gradient/,
+    );
+    await page.getByRole("tab", { name: "Day", exact: true }).click();
     await page.setViewportSize({ width: 390, height: 780 });
-    for (const mode of ["Month", "Week", "Agenda"]) {
+    for (const mode of ["Day", "Month", "Week", "Agenda"]) {
       await page.getByRole("tab", { name: mode }).click();
       await expect(page.getByRole("tab", { name: mode })).toHaveAttribute(
         "aria-selected",

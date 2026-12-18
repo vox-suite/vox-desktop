@@ -72,12 +72,9 @@
   gap: 10px;
   padding: 13px 8px;
   overflow-wrap: anywhere;
-  border-radius: var(--radius-lg);
 }
 .task-entry + .task-entry {
   border-top: 1px solid color-mix(in srgb,var(--border) 65%,transparent);
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
 }
 .task-content {
   min-width: 0;

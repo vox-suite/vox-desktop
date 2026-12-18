@@ -40,7 +40,7 @@ export function MeetingGrid({
   loading,
   hidden,
 }: {
-  view: "week" | "month";
+  view: "day" | "week" | "month";
   anchor: Date;
   today: Date;
   groups: Map<string, MeetingSummary[]>;
@@ -51,20 +51,26 @@ export function MeetingGrid({
   loading: boolean;
   hidden: boolean;
 }) {
-  const week = view === "week";
-  const start = week ? startOfWeek(anchor) : startOfMonth(anchor);
-  const end = week ? addDays(start, 6) : endOfMonth(start);
-  const days = eachDayOfInterval({
-    start: startOfWeek(start),
-    end: endOfWeek(end),
-  });
+  const day = view === "day";
+  const timed = view !== "month";
+  const start = day
+    ? anchor
+    : timed
+      ? startOfWeek(anchor)
+      : startOfMonth(anchor);
+  const days = day
+    ? [anchor]
+    : eachDayOfInterval({
+        start: startOfWeek(start),
+        end: timed ? addDays(start, 6) : endOfWeek(endOfMonth(start)),
+      });
   const range = key(start);
-  const blocks = week
+  const blocks = timed
     ? layoutWeek(days, groups, time.resolvedOptions().timeZone)
     : [];
   const rows = days.map((date, i) => ({
     date,
-    list: week
+    list: timed
       ? blocks[i].map((b) => b.meeting)
       : isSameMonth(date, start)
         ? [...(groups.get(key(date)) ?? [])].reverse()
@@ -73,7 +79,7 @@ export function MeetingGrid({
   const total = new Set(rows.flatMap((row) => row.list.map((m) => m.id))).size;
   const scroller = useRef<HTMLDivElement>(null);
   const firstHour =
-    week && total
+    timed && total
       ? Math.floor(Math.min(...blocks.flat().map((b) => b.start)) / 60)
       : 9;
   const initialHour = Math.max(0, firstHour - 1);
@@ -82,7 +88,7 @@ export function MeetingGrid({
     const el = scroller.current;
     if (!el || hidden || loading || initialized.current === view + range)
       return;
-    el.scrollTop = week
+    el.scrollTop = timed
       ? (el.querySelector<HTMLElement>('[data-hour="' + initialHour + '"]')
           ?.offsetTop ?? 0) - 66
       : 0;
@@ -93,7 +99,7 @@ export function MeetingGrid({
       ? target.offsetLeft + target.offsetWidth - el.clientWidth
       : 0;
     initialized.current = view + range;
-  }, [range, view, loading, initialHour, hidden, week]);
+  }, [range, view, loading, initialHour, hidden, timed]);
   function entry(m: MeetingSummary, block?: WeekBlock) {
     const at = time.format(m.created_ms);
     const ms = m.duration_ms;
@@ -167,10 +173,14 @@ export function MeetingGrid({
         {loading ? "Loading…" : total + " meeting" + (total === 1 ? "" : "s")}
       </span>
       <div className="meeting-grid-scroll" ref={scroller}>
-        <div className={week ? "meeting-week" : "meeting-month"}>
-          {week && (
+        <div
+          className={
+            timed ? "meeting-hours-grid meeting-" + view : "meeting-month"
+          }
+        >
+          {timed && (
             <div className="meeting-grid-head meeting-hour">
-              {format(start, "'W'w")}
+              {day ? "Time" : format(start, "'W'w")}
             </div>
           )}
           {rows.slice(0, 7).map(({ date, list }) => (
@@ -179,11 +189,32 @@ export function MeetingGrid({
               className="meeting-grid-head"
               data-event-day={!!list.length}
             >
-              {format(date, "EEE")}
-              {week && dateButton(date)}
+              {day ? (
+                <>
+                  <span
+                    className="meeting-day-number"
+                    aria-current={key(date) === key(today) ? "date" : undefined}
+                  >
+                    {date.getDate()}
+                  </span>
+                  <strong>{format(date, "EEEE")}</strong>
+                  <span>
+                    {loading
+                      ? "Loading…"
+                      : total === 0
+                        ? "No meetings"
+                        : total + (total === 1 ? " meeting" : " meetings")}
+                  </span>
+                </>
+              ) : (
+                <>
+                  {format(date, "EEE")}
+                  {timed && dateButton(date)}
+                </>
+              )}
             </div>
           ))}
-          {week ? (
+          {timed ? (
             <>
               <div className="meeting-hours">
                 {Array.from({ length: 24 }, (_, hour) => (

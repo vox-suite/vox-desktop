@@ -684,7 +684,8 @@ function SetupWorkbench({
                 <Button
                   ref={addNodeButton}
                   type="button"
-                  className="setup-add-node"
+                  variant="outline"
+                  className="setup-add-node vox-glass-control bg-muted hover:bg-accent"
                   disabled={topology.status !== "ready"}
                 >
                   <Plus aria-hidden /> Add node

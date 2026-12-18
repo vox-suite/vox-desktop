@@ -326,3 +326,9 @@
     accent-color: var(--primary);
   }
 }
+
+/* Compact workspace titles retain room for a second line in the 64px header. */
+[data-workspace-page] > [data-page-header] .vox-page-title {
+  font: 500 1rem/1.25 var(--font-heading);
+  letter-spacing: -.02em;
+}

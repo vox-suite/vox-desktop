@@ -28,6 +28,9 @@ const {
       "2029-01-11T11:00:00Z",
     );
     await expect(page.locator(".task-entry time")).toContainText("Created");
+    const row = page.locator(".task-entry").first();
+    await row.hover();
+    await expect(row).toHaveCSS("border-radius", "0px");
     await click("Send the launch proposal");
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator(".task-open")).toHaveAttribute(

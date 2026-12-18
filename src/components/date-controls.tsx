@@ -1,10 +1,5 @@
 import { useIsMobile } from "@/hooks/use-mobile";
-import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  RotateCw,
-} from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import type { useDateFilter } from "./use-date-filter";
 import { Calendar } from "@/components/ui/calendar";
 import {
@@ -21,16 +16,12 @@ export function DateControls({
   filter,
   title,
   allLabel,
-  onReload,
-  loading,
   onToday,
   recorded,
 }: {
   filter: ReturnType<typeof useDateFilter>;
   title: string;
   allLabel?: string;
-  onReload?: () => void;
-  loading?: boolean;
   onToday?: () => void;
   recorded?: (date: Date) => boolean;
 }) {
@@ -40,7 +31,6 @@ export function DateControls({
   return (
     <>
       <div className="no-drag flex flex-wrap items-center gap-x-5 gap-y-1">
-        {!allLabel && <h1 className="vox-page-title">{title}</h1>}
         <Popover
           onOpenChange={(open) => {
             if (!open && range?.from && !range.to) select("day", range.from);
@@ -89,20 +79,6 @@ export function DateControls({
         >
           Today
         </Button>
-        {onReload && (
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onReload}
-            disabled={loading}
-            title="Refresh"
-          >
-            <RotateCw
-              className={`size-3.5 ${loading ? "motion-safe:animate-spin" : ""}`}
-            />
-          </Button>
-        )}
-
         <div className="flex h-8 items-center rounded-lg border border-border bg-card p-0.5 shadow-sm">
           <Button
             variant="ghost"

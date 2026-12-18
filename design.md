@@ -16,7 +16,7 @@ The generated files `vox-theme.css` and `vox-tokens.ts` are inputs. Desktop appl
 
 ## Workspace controls
 
-Use `DateControls` with `useDateFilter` for Timeline, Meetings and Tasks. Keep Today, navigation arrows, the date picker and Day, Week and Month in the same order. Tasks groups a single visible list by status. Use the text-only `Button` with `variant="glass"` and `size="sm"` for New task and Ask Vox beside search. Show Retry when refreshing fails.
+Use [WorkspacePage](src/components/workspace-page.tsx) for Timeline, Meetings and Tasks. It owns the glass header, title, body background and inset date row. Supply `useDateFilter` through the dates prop. Keep task hover and focus fills square between dividers. Day and Week use the same hourly meeting grid. Agenda and custom ranges use a list. Add node uses the same glass reflection as the view tabs. Keep Today, navigation arrows, the date picker and Day, Week and Month in the same order. Tasks groups a single visible list by status. Use the text-only `Button` with `variant="glass"` and `size="sm"` for New task and Ask Vox beside search. Show Retry when refreshing fails.
 
 ## Palette and hierarchy
 

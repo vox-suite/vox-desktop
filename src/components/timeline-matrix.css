@@ -5,7 +5,7 @@
   min-block-size: 0;
   min-inline-size: 0;
   gap: 0;
-  background: var(--canvas-surface);
+  background: var(--background);
 }
 
 .timeline-matrix-frame,
@@ -15,7 +15,7 @@
   min-block-size: 0;
   min-inline-size: 0;
   overflow: hidden;
-  background: var(--vox-surface);
+  background: var(--background);
 }
 
 .timeline-matrix-frame {
@@ -103,7 +103,7 @@
   position: sticky;
   z-index: 4;
   inset-block-start: 0;
-  background: var(--vox-surface);
+  background: var(--background);
   --plot-height: 104px;
 }
 .timeline-matrix-axis::before {
@@ -153,7 +153,7 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--vox-surface);
+  background: var(--background);
   border: 2px solid var(--vox-action);
 }
 .timeline-bar {
@@ -390,11 +390,11 @@
 .timeline-node .timeline-matrix-mark,
 .timeline-node > svg {
   position: relative;
-  outline: 5px solid var(--vox-surface);
+  outline: 5px solid var(--background);
   border-radius: 50%;
   width: 26px;
   height: 26px;
-  background: var(--vox-surface);
+  background: var(--background);
 }
 .timeline-copy,
 .timeline-meta {
@@ -484,22 +484,6 @@
 }
 
 @media not (prefers-reduced-transparency: reduce) {
-  .timeline-matrix-frame {
-    background-image: radial-gradient(
-      ellipse at 50% 0%,
-      color-mix(in srgb, var(--vox-action) 6%, transparent),
-      transparent 75%
-    );
-  }
-
-  .timeline-matrix-axis {
-    background: linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--vox-action) 4%, var(--vox-surface)),
-      var(--vox-surface)
-    );
-  }
-
   .timeline-matrix-tick:is(
     [data-current="true"],
     [data-active="true"],

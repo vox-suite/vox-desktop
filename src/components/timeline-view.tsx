@@ -3,15 +3,14 @@ import { desktopStore } from "@/features/desktop-control/store";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageContainer, PageBody } from "@/components/ui/page-container";
 import { Button } from "@/components/ui/button";
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, RotateCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { sourceLabel } from "./timeline-matrix-model";
 import { TimelineMatrix } from "@/components/timeline-matrix";
 import { CanvasWorkbench } from "@/components/ui/canvas-panel";
 import { TimelineEntryPanel } from "@/components/timeline-entry-panel";
-import { PageHeader } from "@/components/ui/page-container";
-import { DateControls } from "./date-controls";
+import { WorkspacePage } from "./workspace-page";
 import { useDateFilter } from "./use-date-filter";
 import {
   TIMELINE_PAGE_SIZE,
@@ -173,26 +172,36 @@ export function TimelineView({
           )
         }
       >
-        <section
+        <WorkspacePage
           aria-label="Timeline"
-          className="vox-canvas-panel @container/timeline relative flex min-h-0 min-w-0 flex-col overflow-hidden bg-surface [grid-area:canvas]"
+          className="vox-canvas-panel @container/timeline [grid-area:canvas]"
+          dates={{
+            title: "Timeline",
+            filter,
+            onToday: () => {
+              if (voiceFilter) desktopStore.patch({ timeline: null });
+            },
+          }}
+          actions={
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={reload}
+              disabled={loading}
+              title="Refresh"
+              aria-label="Refresh"
+            >
+              <RotateCw
+                className={loading ? "motion-safe:animate-spin" : undefined}
+              />
+            </Button>
+          }
           onClickCapture={(event) => {
             const button =
               event.target instanceof Element && event.target.closest("button");
             if (button instanceof HTMLButtonElement) opener.current = button;
           }}
         >
-          <PageHeader className="flex-wrap gap-x-4 gap-y-2">
-            <DateControls
-              title="Timeline"
-              filter={filter}
-              loading={loading}
-              onReload={reload}
-              onToday={() => {
-                if (voiceFilter) desktopStore.patch({ timeline: null });
-              }}
-            />
-          </PageHeader>
           {(metaError || (error && hasEntries)) && (
             <Alert className="mx-3 mt-2 w-auto">
               <CircleAlert aria-hidden />
@@ -300,7 +309,7 @@ export function TimelineView({
               />
             )}
           </PageBody>
-        </section>
+        </WorkspacePage>
       </CanvasWorkbench>
     </PageContainer>
   );

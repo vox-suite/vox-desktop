@@ -14,23 +14,9 @@
   display: none;
 }
 
-.meeting-browser {
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
-  background: var(--background);
-}
-
-.meeting-list-toolbar {
-  display: flex;
-  align-items: center;
-  gap: .75rem;
-  padding: 1rem clamp(1rem, 3cqw, 2rem);
-  border-bottom: 1px solid var(--border);
-}
-
-.meeting-list-search { width: clamp(12rem, 30cqw, 21rem); }
-
 .meeting-browser-body {
+  min-height: 0;
+  flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0,1fr);
@@ -52,7 +38,7 @@
 
 .meeting-list {
   overflow: auto;
-  padding: 0 clamp(1rem, 3cqw, 2.5rem) 2rem;
+  padding: 0 var(--vox-page-inset) 2rem;
 }
 
 .meeting-list-group {
@@ -107,11 +93,6 @@
 @container meetings (max-width: 42rem) {
   .meeting-list .meeting-list-item { grid-template-columns: 4.5rem minmax(0, 1fr) auto; gap: .5rem; }
   .meeting-marker { display: none; }
-}
-
-@container meetings (max-width: 30rem) {
-  .meeting-list-toolbar { flex-wrap: wrap; }
-  .meeting-list-search { order: 1; width: 100%; }
 }
 
 .meeting-list-time,

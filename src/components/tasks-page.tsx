@@ -2,11 +2,7 @@ import { committed, reconnected } from "@/features/live-events";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { platform } from "@/platform";
-import {
-  PageBody,
-  PageContainer,
-  PageHeader,
-} from "@/components/ui/page-container";
+import { PageBody, PageContainer } from "@/components/ui/page-container";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
@@ -21,7 +17,7 @@ import {
 
 import { TaskRows } from "./task-workload";
 import { addDays } from "date-fns";
-import { DateControls } from "./date-controls";
+import { WorkspacePage } from "./workspace-page";
 import { useDateFilter } from "./use-date-filter";
 import "./tasks.css";
 import { CanvasWorkbench } from "@/components/ui/canvas-panel";
@@ -279,122 +275,125 @@ export function TasksPage({
           )
         }
       >
-        <PageContainer className="vox-canvas-panel @container/tasks tasks-page min-w-0 [grid-area:canvas]">
-          <PageHeader className="flex-wrap gap-2">
-            <div className="flex min-w-0 items-center gap-3">
-              {items && (
-                <svg className="task-ring" viewBox="0 0 40 40" aria-hidden>
-                  <circle cx="20" cy="20" r="16" />
-                  <circle
-                    cx="20"
-                    cy="20"
-                    r="16"
-                    pathLength="100"
-                    strokeDasharray="100"
-                    strokeDashoffset={total ? 100 - (100 * done) / total : 100}
-                  />
-                </svg>
-              )}
-              <div>
-                <h1 className="vox-page-title">Tasks</h1>
-                {total > 0 && (
-                  <div
-                    className="text-xs text-muted-foreground"
-                    aria-live="polite"
-                  >
-                    {[
-                      `${done} of ${total} done`,
-                      minutes ? duration(minutes) + " estimated" : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </div>
-                )}
+        <WorkspacePage
+          className="vox-canvas-panel @container/tasks tasks-page [grid-area:canvas]"
+          dates={{ title: "Tasks", filter, allLabel: "All" }}
+          leading={
+            items && (
+              <svg className="task-ring" viewBox="0 0 40 40" aria-hidden>
+                <circle cx="20" cy="20" r="16" />
+                <circle
+                  cx="20"
+                  cy="20"
+                  r="16"
+                  pathLength="100"
+                  strokeDasharray="100"
+                  strokeDashoffset={total ? 100 - (100 * done) / total : 100}
+                />
+              </svg>
+            )
+          }
+          summary={
+            total > 0 && (
+              <div className="text-xs text-muted-foreground" aria-live="polite">
+                {[
+                  `${done} of ${total} done`,
+                  minutes ? duration(minutes) + " estimated" : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </div>
-            </div>
-            <label className="relative order-last w-full @min-[36rem]/tasks:order-none @min-[36rem]/tasks:ml-auto @min-[36rem]/tasks:w-52">
-              <Search
-                aria-hidden
-                className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                type="search"
-                className="h-9 pl-8"
-                placeholder="Search tasks"
-                aria-label="Search tasks"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-            <Dialog
-              open={open}
-              onOpenChange={(value) => {
-                if (busy) return;
-                setFailure("");
-                if (value) requestId.current = crypto.randomUUID();
-                setOpen(value);
-              }}
-            >
-              <DialogTrigger asChild>
-                <Button variant="glass" size="sm">
-                  New task
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>New task</DialogTitle>
-                  <DialogDescription>
-                    This task will appear in your To do list.
-                  </DialogDescription>
-                </DialogHeader>
-                <form
-                  className="grid gap-4 text-sm"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    const data = new FormData(event.currentTarget);
-                    void save({
-                      title: String(data.get("title")).trim(),
-                      ...(data.get("description")
-                        ? {
-                            description: String(data.get("description")).trim(),
-                          }
-                        : {}),
-                      due: new Date(String(data.get("due"))).toISOString(),
-                      request_id: requestId.current,
-                    });
-                  }}
-                >
-                  <label className="grid gap-2">
-                    Task
-                    <Input
-                      name="title"
-                      required
-                      maxLength={500}
-                      pattern=".*\S.*"
-                      placeholder="Send the project proposal"
-                    />
-                  </label>
-                  <label className="grid gap-2">
-                    Description (optional)
-                    <Textarea
-                      name="description"
-                      maxLength={4000}
-                      className="max-h-40"
-                      placeholder="Add context or next steps"
-                    />
-                  </label>
-                  <label className="grid gap-2">
-                    Deadline
-                    <Input name="due" type="datetime-local" required />
-                  </label>
-                  {failure && <p role="alert">{failure}</p>}
-                  <Button type="submit" disabled={busy}>
-                    Add task
+            )
+          }
+          actions={
+            <>
+              <label className="relative order-last w-full @min-[36rem]/tasks:order-none @min-[36rem]/tasks:ml-auto @min-[36rem]/tasks:w-52">
+                <Search
+                  aria-hidden
+                  className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                />
+                <Input
+                  type="search"
+                  className="h-9 pl-8"
+                  placeholder="Search tasks"
+                  aria-label="Search tasks"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </label>
+              <Dialog
+                open={open}
+                onOpenChange={(value) => {
+                  if (busy) return;
+                  setFailure("");
+                  if (value) requestId.current = crypto.randomUUID();
+                  setOpen(value);
+                }}
+              >
+                <DialogTrigger asChild>
+                  <Button variant="glass" size="sm">
+                    New task
                   </Button>
-                </form>
-              </DialogContent>
-            </Dialog>
-          </PageHeader>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>New task</DialogTitle>
+                    <DialogDescription>
+                      This task will appear in your To do list.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <form
+                    className="grid gap-4 text-sm"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const data = new FormData(event.currentTarget);
+                      void save({
+                        title: String(data.get("title")).trim(),
+                        ...(data.get("description")
+                          ? {
+                              description: String(
+                                data.get("description"),
+                              ).trim(),
+                            }
+                          : {}),
+                        due: new Date(String(data.get("due"))).toISOString(),
+                        request_id: requestId.current,
+                      });
+                    }}
+                  >
+                    <label className="grid gap-2">
+                      Task
+                      <Input
+                        name="title"
+                        required
+                        maxLength={500}
+                        pattern=".*\S.*"
+                        placeholder="Send the project proposal"
+                      />
+                    </label>
+                    <label className="grid gap-2">
+                      Description (optional)
+                      <Textarea
+                        name="description"
+                        maxLength={4000}
+                        className="max-h-40"
+                        placeholder="Add context or next steps"
+                      />
+                    </label>
+                    <label className="grid gap-2">
+                      Deadline
+                      <Input name="due" type="datetime-local" required />
+                    </label>
+                    {failure && <p role="alert">{failure}</p>}
+                    <Button type="submit" disabled={busy}>
+                      Add task
+                    </Button>
+                  </form>
+                </DialogContent>
+              </Dialog>
+            </>
+          }
+        >
           {stale && (
             <p role="alert" className="px-5 text-sm">
               Couldn’t refresh tasks.{" "}
@@ -409,9 +408,6 @@ export function TasksPage({
             </p>
           )}
           <PageBody className="@container px-(--vox-page-inset) pb-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2">
-              <DateControls title="Tasks" filter={filter} allLabel="All" />
-            </div>
             <div className="task-board">
               <div className="flex flex-wrap items-center gap-2 py-3">
                 <div
@@ -549,7 +545,7 @@ export function TasksPage({
           <div role="status" className="task-notice">
             {notice}
           </div>
-        </PageContainer>
+        </WorkspacePage>
       </CanvasWorkbench>
     </PageContainer>
   );
