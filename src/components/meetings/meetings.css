@@ -52,7 +52,6 @@
 }
 
 .meeting-list-item[aria-current="true"] {
-  box-shadow: inset 2px 0 var(--vox-action);
   background: var(--vox-selected);
   color: var(--vox-action);
 }
