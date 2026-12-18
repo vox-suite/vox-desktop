@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Vox for Google Meet",
-  "version": "1.1.1",
-  "description": "Share Google Meet microphone state and active speaker labels with Vox Desktop on this Mac.",
+  "name": "Vox for Chrome",
+  "version": "1.2.0",
+  "description": "Share browser call mute state and Google Meet speaker labels with Vox Desktop on this Mac.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsGO3B1n1S8FLnlHW+FNb2ya9w1vQOL1PQGWy+tiIxg1PhoNiZaYSpWIVoK0Sduox8UjtH1KXm6qB4ik3xtYw84P8Fh1SdQg4yBZlutxNjCcdXNRA35YrpRaRQaR4Cjb8QDm5JxdpG9y6FWnUhnOCl1vXOEtcqJ7fSFyoumNtGWcxwgCj6eslFr13qWVHROWzZVSoeCoq2tnUFXRADI48go1tcKA5USAcIfb0CtY1cz3mPkAhdhpB5rYy0GeHzXM7MoYF/UWW2O8pj1BpodLIhJtfAaD/D6szQWrMwOmarX1u1QVcd04MWHuDc3r2Q6gz1XLcgbNJdjQ1EVTJ2HG4hQIDAQAB",
   "permissions": [
     "nativeMessaging"
@@ -18,6 +18,18 @@
       "js": [
         "meet.js"
       ]
+    },
+    {
+      "matches": [
+        "https://*/*"
+      ],
+      "exclude_matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "browser-call.js"
+      ],
+      "all_frames": true
     }
   ],
   "short_name": "Vox",
@@ -28,7 +40,7 @@
     "128": "icons/128.png"
   },
   "action": {
-    "default_title": "Vox for Google Meet",
+    "default_title": "Vox for Chrome",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/16.png",

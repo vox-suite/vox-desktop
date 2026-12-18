@@ -9,7 +9,7 @@ const { setTimeout: wait } = require("node:timers/promises");
 const os = require("node:os");
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "vox-native-test-"));
 const bundle = process.argv[2] || "target/debug/bundle/macos/Vox.app";
-const root = path.join(bundle, "Contents/Resources/_up_/extensions/meet");
+const root = process.argv[3] || path.join(bundle, "Contents/Resources/_up_/extensions/meet");
 const manifest = JSON.parse(
   fs.readFileSync(path.join(root, "manifest.json"), "utf8"),
 );
@@ -82,7 +82,7 @@ async function check(expected) {
     tab: { id: 1 },
   };
   const frame = { joined: true, muted: false, speaker: "Priya" };
-  message(frame, { ...sender, origin: "https://example.org" });
+  message(frame, { ...sender, origin: "http://example.org" });
   assert(!proc);
   message(frame, sender);
   await check(frame);
@@ -94,11 +94,18 @@ async function check(expected) {
   await check({ joined: true, muted: null, speaker: null });
   removed(2);
   await check({ ...frame, muted: true });
-  const exited = once(proc, "exit");
+  const zoom = { origin: "https://app.zoom.us", frameId: 4, tab: {id: 2} };
+  message({ ...frame, speaker: null }, zoom);
+  await check({ joined: true, muted: null, speaker: null });
   removed(1);
+  await check({ ...frame, speaker: null });
+  message({ ...frame, muted: true, speaker: null }, zoom);
+  await check({ joined: true, muted: true, speaker: null });
+  const exited = once(proc, "exit");
+  removed(2);
   assert.equal((await exited)[0], 0);
   assert(!fs.existsSync(state));
-  console.log("PASS native host, scope, mute, competing Meet tabs and cleanup");
+  console.log("PASS native host, scope, mute, competing Meet and Zoom tabs and cleanup");
 })()
   .finally(() => {
     proc?.kill();

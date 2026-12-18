@@ -1,17 +1,14 @@
 const labels = {
   idle: [
     "Waiting for a meeting",
-    "Join a Google Meet call in Chrome to see your mic and the current speaker.",
+    "Join a browser call to check your microphone status.",
   ],
   joined: ["In a meeting", "Sharing call details with Vox on this Mac."],
   multiple: [
     "Multiple meetings",
     "Leave the extra calls so Vox can identify the right microphone and speaker.",
   ],
-  offline: [
-    "Vox unavailable",
-    "Open Vox Desktop and check the Google Meet setup in Settings.",
-  ],
+  offline: ["Vox unavailable", "Open Vox Desktop and reload the meeting tab."],
 };
 async function refresh() {
   let data;
@@ -24,7 +21,10 @@ async function refresh() {
   document.body.dataset.state = state;
   const [status, hint] = labels[state];
   document.querySelector("#status").textContent = status;
-  document.querySelector("#hint").textContent = hint;
+  document.querySelector("#hint").textContent =
+    state === "joined" && data.muted == null
+      ? "Mic state unknown. Vox excludes your microphone audio."
+      : hint;
   document.querySelector("a").hidden = state !== "idle";
   document.querySelector("dl").hidden = state !== "joined";
   document.querySelector("#mic").textContent =

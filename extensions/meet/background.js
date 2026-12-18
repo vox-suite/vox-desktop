@@ -22,18 +22,35 @@ function publish() {
 }
 chrome.runtime.onMessage.addListener((frame, sender) => {
   if (
-    sender.origin !== "https://meet.google.com" ||
-    sender.frameId !== 0 ||
+    !sender.origin?.startsWith("https://") ||
+    typeof frame?.joined !== "boolean" ||
+    !(frame.muted === null || typeof frame.muted === "boolean") ||
     !sender.tab
   )
     return;
-  const id = sender.tab.id;
-  if (frame.joined) calls.set(id, { frame, time: Date.now() });
-  else calls.delete(id);
+  const meet = sender.origin === "https://meet.google.com";
+  if (
+    sender.frameId !== 0 &&
+    !/^https:\/\/([a-z0-9-]+\.)*zoom\.(us|com)$/i.test(sender.origin)
+  )
+    return;
+  const id = sender.tab.id + ":" + sender.frameId;
+  if (frame.joined) {
+    const speaker =
+      meet && typeof frame.speaker === "string" ? frame.speaker : null;
+    calls.set(id, {
+      frame: { joined: true, muted: frame.muted, speaker },
+      time: Date.now(),
+    });
+  } else if (!calls.delete(id)) return;
   publish();
 });
-chrome.tabs.onRemoved.addListener((id) => {
-  if (calls.delete(id)) publish();
+chrome.tabs.onRemoved.addListener((tabId) => {
+  let changed = false;
+  for (const id of calls.keys()) {
+    if (id.startsWith(tabId + ":")) changed = calls.delete(id) || changed;
+  }
+  if (changed) publish();
 });
 setInterval(() => {
   for (const [id, call] of calls)
@@ -43,7 +60,7 @@ setInterval(() => {
     }
 }, 500);
 
-// The live native port and its tab heartbeats are rebuilt by meet.js on worker restart.
+// The live native port and its tab heartbeats are rebuilt by content scripts on worker restart.
 // Keep names out of storage and restrict status reads to the bundled popup.
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (
