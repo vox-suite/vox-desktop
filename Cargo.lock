@@ -6448,6 +6448,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "block2",
+ "cc",
  "chrono",
  "cpal 0.15.3",
  "dotenvy",
@@ -6540,6 +6541,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "regex",
  "serde",
  "serde_json",
  "sha2",

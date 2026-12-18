@@ -13,6 +13,15 @@ async fn request_summary(
 ) -> Result<Meeting, String> {
     let token = auth.connector_access_token_for(Some(&owner)).await?;
     require_owner(&auth, &owner)?;
+    let names = access_for_owner(app.clone(), auth, owner.clone(), move |s| {
+        s.display_names(id)
+    })
+    .await?;
+    let body = if names.is_empty() {
+        serde_json::to_value(&input).map_err(|e| e.to_string())?
+    } else {
+        serde_json::json!({"request":&input,"display_names":names})
+    };
     let mut value = crate::sync_client::connector_request_with_token(
         &auth,
         &token,
@@ -23,7 +32,7 @@ async fn request_summary(
             ("detailed".into(), "true".into()),
             ("include_debrief".into(), "true".into()),
         ],
-        Some(serde_json::to_value(&input).map_err(|e| e.to_string())?),
+        Some(body),
         std::time::Duration::from_secs(135),
     )
     .await?;
@@ -31,11 +40,20 @@ async fn request_summary(
         .as_object_mut()
         .and_then(|object| object.remove("suggested_title"))
         .and_then(|title| title.as_str().map(str::to_owned));
-    let debrief = value.as_object_mut().and_then(|object| object.remove("debrief"));
+    let debrief = value
+        .as_object_mut()
+        .and_then(|object| object.remove("debrief"));
     let response: AnalysisResponse =
         serde_json::from_value(value).map_err(|_| "Vox returned an invalid meeting analysis")?;
     access_for_owner(app, &auth, owner, move |store| {
-        store.save_analysis(id, &input, response, suggested_title.as_deref(), debrief, now_ms()?)
+        store.save_analysis(
+            id,
+            &input,
+            response,
+            suggested_title.as_deref(),
+            debrief,
+            now_ms()?,
+        )
     })
     .await
 }

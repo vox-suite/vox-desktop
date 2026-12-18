@@ -49,6 +49,7 @@ const base = (id: string, title: string, index: number): Meeting => ({
           id: `${id}:system:0`,
           start_ms: 3000,
           end_ms: 9000,
+          speaker: "Priya",
           text: "Agreed. We should test a quiet room, headphones, and switching the output device during a call.",
         },
       ],

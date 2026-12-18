@@ -1,13 +1,16 @@
 //! Private capture-job spool. Completed meetings are saved by Core's Database module.
 mod analysis;
+mod attribution;
+mod dedup;
 mod document;
 mod markdown;
 mod recovery;
+mod speakers;
 mod types;
 
 pub use analysis::{ActionReview, AttachedAnalysis};
 pub use document::{export_text, parse_transcript_import, MAX_IMPORT_BYTES};
-pub use markdown::{agent_summary, agent_transcript, export_markdown, export_markdown_for_account};
+pub use markdown::{agent_summary, agent_transcript, export_markdown};
 pub use recovery::repair_checkpointed_wav;
 pub use types::*;
 
@@ -50,6 +53,8 @@ pub struct RecordingFilesLock {
 
 #[derive(Serialize, Deserialize)]
 struct Pending {
+    #[serde(default)]
+    named_recap: bool,
     meeting: Meeting,
     automatic: bool,
     #[serde(default)]
@@ -186,6 +191,7 @@ impl Store {
         let _guard = self.state_lock()?;
         ensure!(!self.job_path(id).exists(), "capture job exists");
         let job = Pending {
+            named_recap: false,
             meeting: Meeting {
                 id,
                 title: title.into(),
@@ -280,6 +286,7 @@ impl Store {
 
     pub fn preview_track(&self, id: Uuid, source: Source, segments: &[Segment]) -> Result<()> {
         let segments = validate_segments(segments)?;
+        let timeline = speakers::Timeline::read(&self.recording_path(id), source);
         self.update(id, |job| {
             ensure!(
                 job.cloud_transcription && job.meeting.state == MeetingState::Recording,
@@ -292,6 +299,7 @@ impl Store {
                     .into_iter()
                     .enumerate()
                     .map(|(i, s)| SavedSegment {
+                        speaker: timeline.name(s.start_ms, s.end_ms),
                         id: format!("{id}:{}:draft:{i}", source.as_str()),
                         start_ms: s.start_ms,
                         end_ms: s.end_ms,
@@ -496,6 +504,7 @@ impl Store {
         now: i64,
     ) -> Result<Meeting> {
         let input = validate_segments(input)?;
+        let timeline = speakers::Timeline::read(&self.recording_path(id), source);
         self.update(id, |job| {
             let meeting = &mut job.meeting;
             ensure!(
@@ -506,6 +515,7 @@ impl Store {
                 .into_iter()
                 .enumerate()
                 .map(|(i, segment)| SavedSegment {
+                    speaker: timeline.name(segment.start_ms, segment.end_ms),
                     id: format!("{id}:{}:{}:{i}", source.as_str(), expected + 1),
                     start_ms: segment.start_ms,
                     end_ms: segment.end_ms,
@@ -616,6 +626,9 @@ impl Store {
                     "save both captured tracks before cleanup"
                 );
             }
+            // Only updated Core versions accept the optional name in the analysis contract.
+            job.named_recap = path.join("system.long-windows").exists();
+            dedup::clean(&mut meeting.tracks);
             job.preview.clear();
             job.transcription_retry_ms = 0;
             meeting.audio_cleanup_pending = true;
@@ -772,6 +785,51 @@ mod tests {
             .remove("cloud_transcription");
         fs::write(path, serde_json::to_vec(&existing).unwrap()).unwrap();
         assert!(!store.uses_cloud_transcription(id).unwrap());
+    }
+
+    #[test]
+    fn platform_names_survive_preview_finalization_export_and_reopen() {
+        let temp = tempfile::tempdir().unwrap();
+        let owner = Uuid::new_v4();
+        let mut store = Store::open(temp.path(), owner).unwrap();
+        let id = Uuid::new_v4();
+        let lease = Uuid::new_v4();
+        store
+            .create_with_capture_mode(id, "Meet", 1, true, true)
+            .unwrap();
+        store.begin_recording(id, lease, 2).unwrap();
+        let dir = store.recording_path(id);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("speakers.jsonl"), "[0,\"Priya\"]\n[1000,null]\n").unwrap();
+        let speech = [Segment {
+            start_ms: 100,
+            end_ms: 800,
+            text: "hello".into(),
+        }];
+        store.preview_track(id, Source::System, &speech).unwrap();
+        assert_eq!(
+            store.with_preview(id).unwrap().tracks[0].segments[0]
+                .speaker
+                .as_deref(),
+            Some("Priya")
+        );
+        store.checkpoint(id, lease, 16000, 16000, 3).unwrap();
+        let m = store
+            .finish_recording(id, lease, MeetingState::Captured, 4)
+            .unwrap();
+        let m = store
+            .save_transcript(id, m.revision, Source::Mic, &speech, 5)
+            .unwrap();
+        store
+            .save_transcript(id, m.revision, Source::System, &speech, 6)
+            .unwrap();
+        fs::remove_dir_all(dir).unwrap();
+        let m = Store::open(temp.path(), owner).unwrap().get(id).unwrap();
+        assert_eq!(m.tracks[0].segments[0].speaker, None);
+        assert_eq!(m.tracks[1].segments[0].speaker.as_deref(), Some("Priya"));
+        assert!(export_text(&m).contains("Priya: hello"));
+        assert!(export_markdown(&m).contains("Priya: hello"));
+        assert!(agent_transcript(&m).unwrap().contains("[Priya 100 ms]"));
     }
 
     #[test]

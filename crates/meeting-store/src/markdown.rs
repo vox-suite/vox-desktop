@@ -1,14 +1,6 @@
 use super::*;
 
 pub fn export_markdown(meeting: &Meeting) -> String {
-    render_markdown(meeting, true, None)
-}
-
-pub fn export_markdown_for_account(meeting: &Meeting, name: Option<&str>) -> String {
-    render_markdown(meeting, true, name)
-}
-
-fn render_markdown(meeting: &Meeting, include_notes: bool, name: Option<&str>) -> String {
     let title = meeting.title.replace(['\r', '\n'], " ");
     let created = chrono::DateTime::from_timestamp_millis(meeting.created_ms)
         .map(|time| time.to_rfc3339())
@@ -19,7 +11,7 @@ fn render_markdown(meeting: &Meeting, include_notes: bool, name: Option<&str>) -
         meeting.state.as_str(),
         meeting.revision
     );
-    if include_notes && !meeting.notes.trim().is_empty() {
+    if !meeting.notes.trim().is_empty() {
         output.push_str(&format!("\n## Notes\n\n{}\n", meeting.notes));
     }
     output.push_str("\n## Summary\n\n");
@@ -28,28 +20,23 @@ fn render_markdown(meeting: &Meeting, include_notes: bool, name: Option<&str>) -
         None => output.push_str("No current summary.\n"),
     }
     output.push_str("\n## Transcript\n\nTimestamps are relative to each audio source.\n");
-    let my_name = name
-        .or_else(|| {
-            meeting
-                .analysis
-                .as_ref()?
-                .my_names
-                .first()
-                .map(String::as_str)
-        })
-        .filter(|name| !name.trim().is_empty())
-        .unwrap_or("Your microphone")
-        .replace(['\r', '\n'], " ");
     for track in &meeting.tracks {
         let label = match track.source {
-            Source::Mic => &my_name,
-            Source::System => "Other participants",
+            Source::Mic => "Microphone",
+            Source::System => "Computer audio",
         };
         output.push_str(&format!("\n### {label}\n\n"));
         for segment in &track.segments {
             output.push_str(&format!(
-                "- `{} ms–{} ms` {}\n",
-                segment.start_ms, segment.end_ms, segment.text
+                "- `{} ms–{} ms` {}{}\n",
+                segment.start_ms,
+                segment.end_ms,
+                segment
+                    .speaker
+                    .as_ref()
+                    .map(|n| format!("{n}: "))
+                    .unwrap_or_default(),
+                segment.text
             ));
         }
     }
@@ -212,7 +199,7 @@ pub fn agent_transcript(meeting: &Meeting) -> Result<String> {
         for segment in &track.segments {
             let line = format!(
                 "[{} {} ms] {}\n",
-                track.source.as_str(),
+                segment.speaker.as_deref().unwrap_or(track.source.as_str()),
                 segment.start_ms,
                 segment.text,
             );

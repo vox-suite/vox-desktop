@@ -48,6 +48,8 @@ pub struct Segment {
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SavedSegment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<String>,
     pub id: String,
     pub start_ms: u64,
     pub end_ms: u64,

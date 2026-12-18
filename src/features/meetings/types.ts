@@ -29,6 +29,7 @@ export type MeetingSummary = {
   transcription_retry_ms?: number | null;
 };
 export type TranscriptSegment = {
+  speaker?: string | null;
   id: string;
   start_ms: number;
   end_ms: number;
@@ -63,6 +64,7 @@ export interface MeetingsPort {
       skip_next: boolean;
     }>;
     set(enabled: boolean, sources?: AutoRecordingSource[]): Promise<void>;
+    setupAdapter?(adapter: "meet" | "slack"): Promise<void>;
     skipNext?(skipNext: boolean): Promise<void>;
     onSkipConsumed?(onConsumed: () => void): Promise<() => void>;
   };
@@ -91,6 +93,7 @@ export type RecordingStatus = {
   error: string | null;
   mic_frames: number;
   system_frames: number;
+  mic_gate?: "open" | "muted" | "unknown" | null;
   mic_signal?: boolean | null;
   system_signal?: boolean | null;
   cloud_transcription?: boolean;

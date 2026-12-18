@@ -10,3 +10,5 @@ pub mod worker;
 #[cfg(feature = "embedded")]
 pub mod embedded;
 pub mod processing;
+
+pub mod signals;

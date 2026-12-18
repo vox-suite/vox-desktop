@@ -166,10 +166,11 @@ export function AppSidebar({
             item.processing === "failed",
         ),
   );
-  const phase = useSyncExternalStore(
+  const capture = useSyncExternalStore(
     recorder?.subscribe ?? subscribeToNothing,
-    () => recorder?.snapshot().status.phase,
+    () => recorder?.snapshot().status,
   );
+  const phase = capture?.phase;
   const recording = phase === "recording" || phase === "stopping";
   const failed = phase === "failed" || needsAttention;
   const indicator = failed
@@ -312,6 +313,16 @@ export function AppSidebar({
                     <span className="truncate group-data-[collapsible=icon]:sr-only">
                       {item.label}
                     </span>
+                    {item.id === "meetings" &&
+                      recording &&
+                      capture?.mic_gate === "unknown" && (
+                        <span
+                          className="text-xs text-destructive group-data-[collapsible=icon]:hidden"
+                          title="Vox cannot read mute status. Check meeting setup in Settings."
+                        >
+                          Mic excluded
+                        </span>
+                      )}
                     {item.id === "meetings" && indicator && (
                       <span
                         aria-hidden="true"

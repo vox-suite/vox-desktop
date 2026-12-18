@@ -69,7 +69,10 @@ function TranscriptTimeline({
                 ) : (
                   <Monitor className="size-3" aria-hidden />
                 )}
-                {turn.source === "mic" ? "Your microphone" : "Computer audio"}
+                {turn.speaker ??
+                  (turn.source === "mic"
+                    ? "Your microphone"
+                    : "Computer audio")}
               </span>
               <p className="mt-1 select-text wrap-break-word whitespace-pre-wrap text-sm leading-relaxed">
                 {turn.text}
@@ -124,7 +127,7 @@ export function MeetingTranscript({
             delayed
               ? "No speech has been transcribed yet."
               : meeting.state === "recording" && meeting.auto_summary
-                ? "Speech appears here as Vox processes each 30-second clip."
+                ? "After the first 30-second clip, transcript updates can take up to five minutes."
                 : pending
                   ? "Vox transcribes the recording after the call ends."
                   : "This meeting has no saved speech."

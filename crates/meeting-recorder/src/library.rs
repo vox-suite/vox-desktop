@@ -24,7 +24,7 @@ pub fn record_existing(
     seconds: u64,
     stopped: &AtomicBool,
 ) -> Result<Meeting> {
-    record_existing_observed(root, owner, id, seconds, stopped, || {})
+    record_existing_observed(root, owner, id, seconds, stopped, None, None, || {})
 }
 
 pub fn record_existing_observed(
@@ -33,12 +33,23 @@ pub fn record_existing_observed(
     id: Uuid,
     seconds: u64,
     stopped: &AtomicBool,
+    state: Option<&std::path::Path>,
+    pid: Option<u32>,
     started: impl FnOnce(),
 ) -> Result<Meeting> {
     let mut store = Store::open(root, owner)?;
     let _capture_lock = store.lock_recording_files(id)?;
     let token = Uuid::new_v4();
     let mut command = Command::new(std::env::current_exe()?);
+    command
+        .env_remove("VOX_CAPTURE_STATE")
+        .env_remove("VOX_CAPTURE_PID");
+    if let Some(pid) = pid {
+        command.env("VOX_CAPTURE_PID", pid.to_string());
+    }
+    if let Some(path) = state {
+        command.env("VOX_CAPTURE_STATE", path);
+    }
     store.begin_recording(id, token, now_ms()?)?;
     let output = store.recording_path(id);
     command

@@ -22,6 +22,9 @@ pub struct Status {
     pub error: Option<String>,
     pub mic_frames: u64,
     pub system_frames: u64,
+    #[serde(skip)]
+    adapter_path: Option<PathBuf>,
+    pub mic_gate: Option<&'static str>,
     pub mic_signal: Option<bool>,
     pub system_signal: Option<bool>,
     pub cloud_transcription: bool,
@@ -136,6 +139,16 @@ pub async fn meeting_recording_status(
                 status.system_frames = meeting.system_frames;
                 if status.phase == "recording" {
                     let path = store.recording_path(id);
+                    status.mic_gate = status.adapter_path.as_deref().map(|p| {
+                        match vox_meeting_recorder::signals::Frame::read(p)
+                            .filter(|f| f.joined)
+                            .and_then(|f| f.muted)
+                        {
+                            Some(true) => "muted",
+                            Some(false) => "open",
+                            None => "unknown",
+                        }
+                    });
                     status.mic_signal = library::recent_signal(&path.join("mic.wav"));
                     status.system_signal = library::recent_signal(&path.join("system.wav"));
                 }
@@ -155,6 +168,7 @@ pub async fn meeting_recording_start(
         &app,
         owner(&auth)?,
         &title,
+        None,
         false,
         cloud_transcription.unwrap_or(false),
     )
@@ -164,6 +178,7 @@ pub(crate) fn start_recording(
     app: &AppHandle,
     owner: String,
     title: &str,
+    adapter: Option<&str>,
     automatic: bool,
     cloud_transcription: bool,
 ) -> Result<Meeting, String> {
@@ -172,6 +187,19 @@ pub(crate) fn start_recording(
     }
     let account = Uuid::parse_str(&owner).map_err(|e| e.to_string())?;
     let lease = app.state::<AudioOwnership>().acquire()?;
+    let dir = root(app)?.parent().unwrap().join("call-state");
+    let active = |name: &str| {
+        vox_meeting_recorder::signals::Frame::read(&dir.join(name)).is_some_and(|f| f.joined)
+    };
+    let state_path = match adapter {
+        Some("slack") => Some(dir.join("slack")),
+        Some("meet") => Some(dir.join("meet")),
+        None if !automatic => ["meet", "slack"]
+            .into_iter()
+            .find(|s| active(s))
+            .map(|s| dir.join(s)),
+        _ => None,
+    };
     let root = root(app)?;
     let recording_state = app.state::<RecordingState>();
     let mut job = recording_state
@@ -198,6 +226,7 @@ pub(crate) fn start_recording(
         status: Status {
             id: Some(id),
             phase: "recording".into(),
+            adapter_path: state_path.clone(),
             started_ms: started,
             cloud_transcription,
             ..Default::default()
@@ -231,16 +260,32 @@ pub(crate) fn start_recording(
                     !worker_stop.load(Ordering::SeqCst),
                     "Recording cancelled before starting"
                 );
-                library::record_existing_observed(&root, account, id, 7200, &worker_stop, || {
-                    began = automatic;
-                    #[cfg(target_os = "macos")]
-                    if began
-                        && self::owner(&notification_app.state::<AuthManager>()).as_ref()
-                            == Ok(&notification_owner)
-                    {
-                        crate::desktop_notifications::started(&notification_app, id);
-                    }
-                })
+                #[cfg(target_os = "macos")]
+                let pid = state_path
+                    .as_deref()
+                    .and_then(|p| p.file_name()?.to_str())
+                    .and_then(crate::meeting_detection::output_pid);
+                #[cfg(not(target_os = "macos"))]
+                let pid = None;
+                library::record_existing_observed(
+                    &root,
+                    account,
+                    id,
+                    7200,
+                    &worker_stop,
+                    state_path.as_deref(),
+                    pid,
+                    || {
+                        began = automatic;
+                        #[cfg(target_os = "macos")]
+                        if began
+                            && self::owner(&notification_app.state::<AuthManager>()).as_ref()
+                                == Ok(&notification_owner)
+                        {
+                            crate::desktop_notifications::started(&notification_app, id);
+                        }
+                    },
+                )
             })();
             (result, began)
         });

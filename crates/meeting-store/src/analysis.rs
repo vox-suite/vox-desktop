@@ -96,6 +96,21 @@ impl Store {
         Ok(())
     }
 
+    pub fn display_names(&self, id: Uuid) -> Result<std::collections::HashMap<String, String>> {
+        let job = self.load(id)?;
+        if !job.named_recap {
+            return Ok(Default::default());
+        }
+        Ok(job
+            .meeting
+            .tracks
+            .into_iter()
+            .filter(|t| t.source == Source::System)
+            .flat_map(|t| t.segments)
+            .filter_map(|s| Some((s.id, s.speaker?)))
+            .collect())
+    }
+
     pub fn analysis_request(
         &self,
         id: Uuid,
@@ -111,7 +126,7 @@ impl Store {
         input: &AnalysisRequest,
         mut response: AnalysisResponse,
         suggested_title: Option<&str>,
-        debrief: Option<serde_json::Value>,
+        mut debrief: Option<serde_json::Value>,
         now: i64,
     ) -> Result<Meeting> {
         ensure!(input.meeting_id == id.to_string(), "meeting ID mismatch");
@@ -127,6 +142,8 @@ impl Store {
                 && response.model.len() <= 256,
             "unsupported analysis response"
         );
+        crate::attribution::guard(input, &mut response, &mut debrief);
+        meetings::validate_analysis(input, &mut response.analysis).map_err(anyhow::Error::msg)?;
         let keys = response
             .analysis
             .actions

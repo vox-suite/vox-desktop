@@ -40,6 +40,7 @@ export const tauriPlatform: Platform = {
     ask: (id, view, question) => invoke("meeting_ask", { id, view, question }),
     autoRecording: {
       get: () => invoke("meeting_auto_recording"),
+      setupAdapter: (adapter) => invoke("meeting_adapter_setup", { adapter }),
       skipNext: (skipNext) => invoke("meeting_skip_next_call", { skipNext }),
       onSkipConsumed: (onConsumed) =>
         listen("meeting-skip-consumed", onConsumed),

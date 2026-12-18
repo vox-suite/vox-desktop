@@ -171,6 +171,45 @@ mod tests {
         assert!(!store.get(id).unwrap().audio_cleanup_pending);
     }
     #[test]
+    fn final_transcript_and_recap_share_deduplicated_evidence() {
+        let (temp, owner, id) = setup();
+        transcribe_meeting(
+            temp.path(),
+            owner,
+            id,
+            &AtomicBool::new(false),
+            |source, _, _| {
+                let mut turns = vec![Segment {
+                    start_ms: 0,
+                    end_ms: 6,
+                    text: "Let's review the launch plan.".into(),
+                }];
+                if source == Source::Mic {
+                    turns.push(Segment {
+                        start_ms: 6,
+                        end_ms: 10,
+                        text: "I'll send the notes.".into(),
+                    });
+                }
+                Ok(turns)
+            },
+        )
+        .unwrap();
+        let store = Store::open(temp.path(), owner).unwrap();
+        let input = store
+            .analysis_request(id, vec!["Taylor".into()], "UTC".into())
+            .unwrap();
+        assert_eq!(input.segments.len(), 2);
+        let meeting = store.get(id).unwrap();
+        let export = vox_meeting_store::export_markdown(&meeting);
+        assert_eq!(export.matches("launch plan").count(), 1);
+        assert!(export.contains("### Microphone") && export.contains("### Computer audio"));
+        let saved = vox_meeting_store::agent_transcript(&meeting).unwrap();
+        assert_eq!(saved.matches("launch plan").count(), 1);
+        assert!(saved.contains("[system 0 ms]") && saved.contains("[mic 6 ms]"));
+    }
+
+    #[test]
     fn successful_two_source_processing_deletes_audio_and_keeps_transcripts() {
         let (temp, owner, id) = setup();
         transcribe_meeting(

@@ -18,8 +18,21 @@ use uuid::Uuid;
 use vox_meeting_store::{MeetingState, Segment, Source, Store};
 const TRANSCRIPTIONS: &str = "/v1/connector-accounts/meetings/transcriptions/chunk";
 const FRAMES: u64 = 30 * 16000;
+const LONG_FRAMES: u64 = 300 * 16000;
+
+// The first preview doubles as a capability probe. Pin the result per track so
+// restart/retry always hits the same cache keys, including pre-upgrade jobs.
+fn window(path: &Path, offset: u64) -> u64 {
+    if offset > 0 && path.with_extension("long-windows").exists() {
+        LONG_FRAMES
+    } else {
+        FRAMES
+    }
+}
 #[derive(Deserialize)]
 struct Response {
+    #[serde(default)]
+    max_clip_seconds: u64,
     segments: Vec<Segment>,
 }
 
@@ -35,7 +48,16 @@ async fn cancelable<F: Future>(stop: &AtomicBool, work: F) -> Result<F::Output> 
     }
 }
 
-async fn upload(auth: &AuthManager, owner: &str, audio: Vec<u8>) -> Result<Vec<Segment>> {
+#[derive(Debug)]
+struct ProviderUnavailable;
+impl std::fmt::Display for ProviderUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Transcription failed (502 Bad Gateway)")
+    }
+}
+impl std::error::Error for ProviderUnavailable {}
+
+async fn upload(auth: &AuthManager, owner: &str, audio: Vec<u8>) -> Result<Response> {
     static CLIENT: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
     let client = CLIENT
         .get_or_init(|| {
@@ -53,15 +75,28 @@ async fn upload(auth: &AuthManager, owner: &str, audio: Vec<u8>) -> Result<Vec<S
     let url = connector_endpoint(&auth.config().connector_api_url, TRANSCRIPTIONS)
         .map_err(anyhow::Error::msg)?;
 
+    let long = audio.len() > 44 + 2 * FRAMES as usize;
     let response = client
         .post(url)
         .bearer_auth(jwt)
+        .header("x-vox-word-times", "1")
         .header(reqwest::header::CONTENT_TYPE, "audio/wav")
         .timeout(Duration::from_secs(100))
         .body(audio)
         .send()
         .await
         .map_err(|_| anyhow!("Could not reach Vox transcription"))?;
+    if long && matches!(response.status().as_u16(), 400 | 413 | 504) {
+        return Err(ProviderUnavailable.into());
+    }
+    if response.status() == reqwest::StatusCode::BAD_GATEWAY {
+        if let Ok(body) = response.json::<serde_json::Value>().await {
+            if body["error"] == "transcription_unavailable" {
+                return Err(ProviderUnavailable.into());
+            }
+        }
+        bail!("Transcription failed (502 Bad Gateway)");
+    }
     ensure!(
         response.status().is_success(),
         "Transcription failed ({})",
@@ -70,13 +105,12 @@ async fn upload(auth: &AuthManager, owner: &str, audio: Vec<u8>) -> Result<Vec<S
     Ok(response
         .json::<Response>()
         .await
-        .map_err(|_| anyhow!("Invalid transcript"))?
-        .segments)
+        .map_err(|_| anyhow!("Invalid transcript"))?)
 }
 
 // Only read PCM up to the durable checkpoint. The writer can be updating the header.
 fn clip(path: &Path, offset: u64, frames: u64) -> Result<Vec<u8>> {
-    ensure!(frames > 0 && frames <= FRAMES, "Invalid clip length");
+    ensure!(frames > 0 && frames <= LONG_FRAMES, "Invalid clip length");
     let mut file = std::fs::File::open(path)?;
     let bytes = (frames * 2) as u32;
     let mut wav = vec![0; 44 + bytes as usize];
@@ -99,7 +133,12 @@ fn recognize(
 ) -> Result<Vec<Segment>> {
     cached_clip(source, path, offset, frames, stop, |wav| {
         let auth = app.state::<AuthManager>();
-        tokio::runtime::Handle::current().block_on(cancelable(stop, upload(&auth, owner, wav)))?
+        let reply = tokio::runtime::Handle::current()
+            .block_on(cancelable(stop, upload(&auth, owner, wav)))??;
+        if offset == 0 && reply.max_clip_seconds >= 300 {
+            std::fs::write(path.with_extension("long-windows"), [])?;
+        }
+        Ok(reply.segments)
     })
 }
 
@@ -109,7 +148,18 @@ fn cached_clip(
     offset: u64,
     frames: u64,
     stop: &AtomicBool,
-    send: impl FnOnce(Vec<u8>) -> Result<Vec<Segment>>,
+    mut send: impl FnMut(Vec<u8>) -> Result<Vec<Segment>>,
+) -> Result<Vec<Segment>> {
+    resume_clip(source, path, offset, frames, stop, &mut send)
+}
+
+fn resume_clip(
+    source: Source,
+    path: &Path,
+    offset: u64,
+    frames: u64,
+    stop: &AtomicBool,
+    send: &mut dyn FnMut(Vec<u8>) -> Result<Vec<Segment>>,
 ) -> Result<Vec<Segment>> {
     ensure!(!stop.load(Ordering::SeqCst), "Transcription cancelled");
     let dir = path
@@ -151,17 +201,54 @@ fn cached_clip(
     {
         saved
     } else {
-        if let Some(playback) = reference {
-            if let Some(clean) =
-                vox_meeting_recorder::processing::clean_chunk(dir, &wav, &playback, stop)?
-            {
-                wav = clean;
+        // Remember a rejected span so a restart resumes its unfinished children.
+        // Split on whole milliseconds, at most three levels for a 30s clip.
+        let split = cache.with_extension("split");
+        let attempt = || -> Result<Vec<Segment>> {
+            if let Some(playback) = reference {
+                if let Some(clean) =
+                    vox_meeting_recorder::processing::clean_chunk(dir, &wav, &playback, stop)?
+                {
+                    wav = clean;
+                }
             }
-        }
-        let result = if wav[44..].iter().all(|b| *b == 0) {
-            vec![]
+            if wav[44..].iter().all(|b| *b == 0) {
+                Ok(vec![])
+            } else {
+                send(wav)
+            }
+        };
+        let completed = if split.exists() && frames >= 5 * 16000 {
+            None
         } else {
-            send(wav)?
+            match attempt() {
+                Ok(turns) => Some(turns),
+                Err(e) if frames >= 5 * 16000 && e.is::<ProviderUnavailable>() => {
+                    std::fs::write(&split, [])?;
+                    None
+                }
+                Err(e) => return Err(e),
+            }
+        };
+        let result = if let Some(turns) = completed {
+            turns
+        } else {
+            let mid = frames / 32 * 16;
+            let mut turns = resume_clip(source, path, offset, mid, stop, send)?;
+            turns.extend(resume_clip(
+                source,
+                path,
+                offset + mid,
+                frames - mid,
+                stop,
+                send,
+            )?);
+            // Children return meeting times. Parent caches are clip-relative.
+            for turn in &mut turns {
+                turn.start_ms -= offset / 16;
+                turn.end_ms -= offset / 16;
+            }
+            turns
         };
         ensure!(valid(&result), "Invalid clip transcript");
         let tmp = cache.with_extension(Uuid::new_v4().to_string());
@@ -198,16 +285,11 @@ pub(crate) fn infer(
         "Invalid capture length"
     );
     let mut turns = vec![];
-    for offset in (0..frames).step_by(FRAMES as usize) {
-        turns.extend(recognize(
-            app,
-            owner,
-            source,
-            path,
-            offset,
-            FRAMES.min(frames - offset),
-            stop,
-        )?);
+    let mut offset = 0;
+    while offset < frames {
+        let count = window(path, offset).min(frames - offset);
+        turns.extend(recognize(app, owner, source, path, offset, count, stop)?);
+        offset += count;
     }
     Ok(turns)
 }
@@ -248,32 +330,33 @@ pub(crate) fn preview(
             .enumerate()
             {
                 let offset = offsets[index];
-                if available < offset + FRAMES {
+                let path = store
+                    .recording_path(id)
+                    .join(format!("{}.wav", source.as_str()));
+                let count = window(&path, offset);
+                if available < offset + count {
                     continue;
                 }
                 // Wait for the other lane's checkpoint before echo cancellation if present.
                 if source == Source::Mic
                     && meeting.system_frames > 0
-                    && meeting.system_frames < offset + FRAMES
-                    && available < offset + 2 * FRAMES
+                    && meeting.system_frames < offset + count
+                    && available < offset + 2 * count
                 {
                     continue;
                 }
-                let path = store
-                    .recording_path(id)
-                    .join(format!("{}.wav", source.as_str()));
                 let handle = app.clone();
                 let user = owner.clone();
                 let cancel = stop.clone();
                 let result = tauri::async_runtime::spawn_blocking(move || {
-                    recognize(&handle, &user, source, &path, offset, FRAMES, &cancel)
+                    recognize(&handle, &user, source, &path, offset, count, &cancel)
                 })
                 .await;
                 let Ok(Ok(turns)) = result else {
                     failed = true;
                     continue;
                 };
-                offsets[index] += FRAMES;
+                offsets[index] += count;
                 if turns.is_empty() {
                     continue;
                 }
@@ -327,6 +410,84 @@ mod tests {
         })
         .unwrap();
         assert_eq!(resumed, tail);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn rejected_span_resumes_only_missing_half_with_meeting_times() {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("system.wav");
+        std::fs::write(&path, vec![1; 44 + 4 * FRAMES as usize]).unwrap();
+        let stop = AtomicBool::new(false);
+        let turn = || {
+            vec![Segment {
+                start_ms: 100,
+                end_ms: 500,
+                text: "hello".into(),
+            }]
+        };
+        let mut calls = 0;
+        let first = cached_clip(Source::System, &path, FRAMES, FRAMES, &stop, |wav| {
+            calls += 1;
+            match calls {
+                1 => Err(ProviderUnavailable.into()),
+                2 => {
+                    assert_eq!(wav.len(), 44 + FRAMES as usize);
+                    Ok(turn())
+                }
+                _ => bail!("offline"),
+            }
+        });
+        assert!(first.is_err());
+        assert_eq!(calls, 3);
+        let turns = cached_clip(Source::System, &path, FRAMES, FRAMES, &stop, |wav| {
+            calls += 1;
+            assert_eq!(wav.len(), 44 + FRAMES as usize);
+            Ok(turn())
+        })
+        .unwrap();
+        assert_eq!(calls, 4);
+        assert_eq!((turns[0].start_ms, turns[1].start_ms), (30100, 45100));
+        assert_eq!(
+            cached_clip(Source::System, &path, FRAMES, FRAMES, &stop, |_| panic!(
+                "duplicate"
+            ))
+            .unwrap(),
+            turns
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn persistent_provider_failures_stop_at_the_minimum_clip_size() {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("system.wav");
+        std::fs::write(&path, vec![1; 44 + 2 * FRAMES as usize]).unwrap();
+        let stop = AtomicBool::new(false);
+        let mut sizes = vec![];
+        for _ in 0..2 {
+            let result = cached_clip(Source::System, &path, 0, FRAMES, &stop, |wav| {
+                sizes.push((wav.len() - 44) / 32);
+                Err(ProviderUnavailable.into())
+            });
+            assert!(result.unwrap_err().is::<ProviderUnavailable>());
+        }
+        assert_eq!(sizes, [30000, 15000, 7500, 3750, 3750]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn windows_require_per_source_capability_and_preserve_first_clip() {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let mic = dir.join("mic.wav");
+        assert_eq!(window(&mic, FRAMES), FRAMES);
+        std::fs::write(mic.with_extension("long-windows"), []).unwrap();
+        assert_eq!(window(&mic, 0), FRAMES);
+        assert_eq!(window(&mic, FRAMES), LONG_FRAMES);
+        assert_eq!(window(&dir.join("system.wav"), FRAMES), FRAMES);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

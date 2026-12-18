@@ -15,6 +15,8 @@ mod meeting_sync;
 mod meeting_transcription;
 mod meeting_detection;
 #[cfg(target_os = "macos")]
+pub mod meet_host;
+#[cfg(target_os = "macos")]
 mod desktop_notifications;
 mod meetings;
 mod meeting_recording;
@@ -112,6 +114,10 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            #[cfg(all(target_os = "macos", not(debug_assertions)))]
+            if let Err(err) = meet_host::register() {
+                eprintln!("Meet registration: {err}");
+            }
             #[cfg(any(target_os = "linux", all(debug_assertions, windows)))]
             {
                 if let Err(err) = app.deep_link().register_all() {
@@ -147,6 +153,7 @@ pub fn run() {
             notify_connector_sync_failure,
             meetings::meeting_export_text,
             meeting_recording::meeting_recording_start,
+            meeting_detection::meeting_adapter_setup,
             meeting_detection::meeting_auto_recording,
             meeting_detection::meeting_set_auto_recording,
             meeting_detection::meeting_skip_next_call,

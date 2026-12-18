@@ -64,7 +64,7 @@ const assert = require("node:assert/strict");
       .getByRole("listitem");
     await expect(turns).toHaveCount(3);
     await expect(turns.nth(0)).toContainText("Your microphone");
-    await expect(turns.nth(1)).toContainText("Computer audio");
+    await expect(turns.nth(1)).toContainText("Priya");
     await expect(turns.nth(1)).toContainText("Agreed. We should test");
     await expect(turns.nth(2)).toContainText("I’ll bring a short proposal");
     await expect(
@@ -120,7 +120,7 @@ const assert = require("node:assert/strict");
     await page.getByRole("tab", { name: "Recap" }).click();
     await strip.focus();
     await strip.press("ArrowLeft");
-    await expect(strip).toHaveAccessibleName(/Computer audio.*0:03/);
+    await expect(strip).toHaveAccessibleName(/Priya.*0:03/);
     await strip.press("Enter");
     await expect(turns.nth(1)).toBeFocused();
     const bounds = await strip.boundingBox();

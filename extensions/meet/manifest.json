@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Vox Meet speaker tags",
+  "version": "1.0.0",
+  "description": "Label Vox transcript turns using the speaking tile in Google Meet.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsGO3B1n1S8FLnlHW+FNb2ya9w1vQOL1PQGWy+tiIxg1PhoNiZaYSpWIVoK0Sduox8UjtH1KXm6qB4ik3xtYw84P8Fh1SdQg4yBZlutxNjCcdXNRA35YrpRaRQaR4Cjb8QDm5JxdpG9y6FWnUhnOCl1vXOEtcqJ7fSFyoumNtGWcxwgCj6eslFr13qWVHROWzZVSoeCoq2tnUFXRADI48go1tcKA5USAcIfb0CtY1cz3mPkAhdhpB5rYy0GeHzXM7MoYF/UWW2O8pj1BpodLIhJtfAaD/D6szQWrMwOmarX1u1QVcd04MWHuDc3r2Q6gz1XLcgbNJdjQ1EVTJ2HG4hQIDAQAB",
+  "permissions": [
+    "nativeMessaging"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://meet.google.com/*"
+      ],
+      "js": [
+        "meet.js"
+      ]
+    }
+  ]
+}

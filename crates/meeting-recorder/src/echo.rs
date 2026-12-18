@@ -92,25 +92,27 @@ fn estimate_delay(
                 )
             })
             .collect::<Vec<_>>();
-        let Some(&(coarse, strength)) = scores.iter().max_by(|a, b| a.1.total_cmp(&b.1)) else {
+        let Some(&(coarse, _)) = scores.iter().max_by(|a, b| a.1.total_cmp(&b.1)) else {
             continue;
         };
+        // The nearest coarse sample can be four samples off the echo peak.
+        // Decide whether to filter only after measuring the exact alignment.
+        let (start, strength) = (coarse.saturating_sub(STRIDE)..=(coarse + STRIDE).min(last))
+            .map(|start| {
+                (
+                    start,
+                    correlation(&capture, &reference[start..start + PROBE], 1),
+                )
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .expect("the coarse peak is inside the reference");
         if strength < MIN_CORRELATION
             || scores
                 .iter()
-                .any(|(index, score)| index.abs_diff(coarse) > FRAME && *score >= strength - 0.08)
+                .any(|(index, score)| index.abs_diff(start) > FRAME && *score >= strength - 0.08)
         {
             continue;
         }
-        let start = (coarse.saturating_sub(STRIDE)..=(coarse + STRIDE).min(last))
-            .max_by(|&a, &b| {
-                correlation(&capture, &reference[a..a + PROBE], 1).total_cmp(&correlation(
-                    &capture,
-                    &reference[b..b + PROBE],
-                    1,
-                ))
-            })
-            .unwrap_or(coarse);
         matches.push((mic_start as isize - (ref_start + start) as isize, strength));
     }
     // Two independent windows must agree on the lag before modifying the audio.
@@ -338,6 +340,28 @@ mod tests {
         let window = 3 * RATE..4 * RATE;
         let remaining = power(&samples[window.clone()]) / power(&mic[window]);
         assert!(remaining < 0.02, "residual echo energy: {remaining}");
+    }
+
+    #[test]
+    fn finds_playback_between_coarse_delay_steps_in_both_directions() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let far = voice(41, 3 * RATE);
+        write(dir, "system.wav", &far);
+        for lag in [1092, -6036] {
+            let mic: Vec<_> = (0..far.len())
+                .map(|i| 0.7 * delayed(&far, i, lag) + 0.25 * delayed(&far, i, lag + 32))
+                .collect();
+            write(dir, "mic.wav", &mic);
+            let found = estimate_delay(
+                &mut open(&dir.join("mic.wav")).unwrap(),
+                &mut open(&dir.join("system.wav")).unwrap(),
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+            assert_eq!(found, Some(lag));
+            fs::remove_file(dir.join("mic.wav")).unwrap();
+        }
     }
 
     #[test]

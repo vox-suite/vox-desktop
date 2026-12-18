@@ -158,8 +158,14 @@ function Controls({
           </div>
           {recording && (
             <p className="text-xs text-muted-foreground">
-              Mic {signal(status.mic_signal, status.mic_frames)} · Computer
-              audio {signal(status.system_signal, status.system_frames)}
+              Mic{" "}
+              {status.mic_gate === "muted"
+                ? "muted in call"
+                : status.mic_gate === "unknown"
+                  ? "excluded — mute status unavailable"
+                  : signal(status.mic_signal, status.mic_frames)}{" "}
+              · Computer audio{" "}
+              {signal(status.system_signal, status.system_frames)}
             </p>
           )}
           {recording && error && (

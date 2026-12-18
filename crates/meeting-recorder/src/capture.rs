@@ -25,7 +25,7 @@ pub fn create_private_directory(path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn create_private_file(path: &Path) -> Result<File> {
+pub(crate) fn create_private_file(path: &Path) -> Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -64,8 +64,20 @@ impl Lane {
         device_id: Option<String>,
         output: &Path,
     ) -> Result<Self> {
+        let target_pid = if matches!(kind, SourceKind::SystemLoopback) {
+            std::env::var("VOX_CAPTURE_PID")
+                .ok()
+                .and_then(|s| s.parse::<u32>().ok())
+        } else {
+            None
+        };
         let stream = flexaudio::open(StreamConfig {
-            kind,
+            target_pid,
+            kind: if target_pid.is_some() {
+                SourceKind::ProcessLoopback
+            } else {
+                kind
+            },
             device_id,
             chunk_ms: 20,
             ring_capacity_chunks: 100,
@@ -119,11 +131,22 @@ impl Lane {
         Ok(())
     }
 
-    fn drain(&mut self, events: &mut File, finalizing: bool) -> Result<()> {
+    fn drain(
+        &mut self,
+        events: &mut File,
+        finalizing: bool,
+        mut gate: Option<&mut crate::signals::Gate>,
+    ) -> Result<()> {
         // Bounded work per lane so one source never starves the other.
         for _ in 0..100 {
             let Some(chunk) = self.stream.poll_chunk() else {
                 break;
+            };
+            let chunk = if let Some(g) = gate.as_deref_mut() {
+                let Some(c) = g.push(chunk) else { continue };
+                c
+            } else {
+                chunk
             };
             self.accept(chunk, events, finalizing)?;
         }
@@ -226,6 +249,7 @@ pub fn record(
             "timeline_basis": "independent_source_sample_clocks", "arrival_timestamps_are_media_clock": false,
         }),
     )?;
+    let mut gate = crate::signals::Gate::new(output)?;
     let mut events = create_private_file(&output.join("events.jsonl"))?;
     eprintln!("Starting local mic + system capture; system output includes other apps. Ctrl+C stops both.");
     let began = Instant::now();
@@ -269,8 +293,16 @@ pub fn record(
             if let Some(output) = &keepalive {
                 output.check()?;
             }
+            if let Some(g) = gate.as_mut() {
+                g.poll(lanes[1].writer.frames(), false)?;
+            }
             for lane in &mut lanes {
-                lane.drain(&mut events, false)?;
+                let gate = if lane.name == "mic" {
+                    gate.as_mut()
+                } else {
+                    None
+                };
+                lane.drain(&mut events, false, gate)?;
             }
             if Instant::now() >= next_checkpoint {
                 for lane in &mut lanes {
@@ -299,9 +331,22 @@ pub fn record(
     }
     #[cfg(target_os = "macos")]
     drop(keepalive);
+    if let Some(g) = gate.as_mut() {
+        g.poll(lanes.get(1).map_or(0, |l| l.writer.frames()), true)?;
+    }
     for lane in &mut lanes {
-        if let Err(error) = lane.drain(&mut events, true) {
+        let mut local = if lane.name == "mic" {
+            gate.as_mut()
+        } else {
+            None
+        };
+        if let Err(error) = lane.drain(&mut events, true, local.as_deref_mut()) {
             failure.get_or_insert(error);
+        }
+        if let Some(g) = local {
+            while let Some(chunk) = g.pop() {
+                lane.accept(chunk, &mut events, true)?;
+            }
         }
         if lane.chunks == 0 {
             failure.get_or_insert_with(|| anyhow::anyhow!("{} captured no buffers", lane.name));
@@ -475,7 +520,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_millis(300);
         while Instant::now() < deadline {
             for lane in &mut lanes {
-                lane.drain(&mut events, false).unwrap();
+                lane.drain(&mut events, false, None).unwrap();
             }
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -483,7 +528,7 @@ mod tests {
             lane.stream.stop_checked().unwrap();
         }
         for mut lane in lanes {
-            lane.drain(&mut events, true).unwrap();
+            lane.drain(&mut events, true, None).unwrap();
             assert!(lane.chunks > 3);
             assert!(lane.peak > 0.1);
             assert_eq!(lane.writer.missing_frames(), 0);

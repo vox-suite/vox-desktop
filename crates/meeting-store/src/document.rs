@@ -45,7 +45,12 @@ pub fn export_text(meeting: &Meeting) -> String {
             } else {
                 format!("{:02}:{:02}", seconds / 60, seconds % 60)
             };
-            output.push_str(&format!("[{time}] {}\n", segment.text));
+            let label = segment
+                .speaker
+                .as_ref()
+                .map(|n| format!("{n}: "))
+                .unwrap_or_default();
+            output.push_str(&format!("[{time}] {label}{}\n", segment.text));
         }
     }
     output

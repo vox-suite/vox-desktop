@@ -38,7 +38,8 @@ export function MeetingConversation({
     return { span, paths };
   }, [duration, turns]);
   const label =
-    (target.source === "mic" ? "Your microphone" : "Computer audio") +
+    (target.speaker ??
+      (target.source === "mic" ? "Your microphone" : "Computer audio")) +
     " · " +
     formatTranscriptTime(target.start_ms);
   function locate(button: HTMLButtonElement, x: number, y: number) {

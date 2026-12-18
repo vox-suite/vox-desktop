@@ -17,6 +17,8 @@ use vox_meeting_store::Store;
 
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+pub(crate) use macos::output_pid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum CallApp {
@@ -288,6 +290,13 @@ pub fn meeting_skip_next_call(app: AppHandle, skip_next: bool) -> Result<(), Str
 pub(crate) async fn supervise(app: AppHandle) {
     #[cfg(target_os = "macos")]
     let detection_supported = macos::supported();
+    #[cfg(target_os = "macos")]
+    let slack_enabled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    #[cfg(target_os = "macos")]
+    if detection_supported {
+        let enabled = slack_enabled.clone();
+        std::thread::spawn(move || macos::observe_slack(enabled));
+    }
     let mut interval = tokio::time::interval(Duration::from_secs(1));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut previous_account = None;
@@ -305,6 +314,7 @@ pub(crate) async fn supervise(app: AppHandle) {
             previous_account = signed_in;
             #[cfg(target_os = "macos")]
             {
+                slack_enabled.store(false, std::sync::atomic::Ordering::Relaxed);
                 call = CallWindow::default();
                 was_enabled = false;
                 if let Some(mut skip) = app
@@ -329,15 +339,35 @@ pub(crate) async fn supervise(app: AppHandle) {
         let now = Instant::now();
         #[cfg(target_os = "macos")]
         if detection_supported {
-            let active = tauri::async_runtime::spawn_blocking(macos::active_calls)
-                .await
-                .unwrap_or_default();
+            let active = tauri::async_runtime::spawn_blocking(|| {
+                let mut apps = macos::active_calls();
+                for (file, app) in [("meet", CallApp::Chrome), ("slack", CallApp::Slack)] {
+                    if vox_meeting_recorder::signals::Frame::read(
+                        &crate::meet_host::directory().join(file),
+                    )
+                    .is_some_and(|f| f.joined)
+                        && !apps.contains(&app)
+                    {
+                        apps.insert(0, app);
+                    }
+                }
+                apps
+            })
+            .await
+            .unwrap_or_default();
             let is_enabled = {
                 let state = app.state::<AutoMeetingState>();
                 let Ok(mut skip) = state.0.lock() else {
                     continue;
                 };
                 let sources = recording_sources(&app, owner).unwrap_or_default();
+                slack_enabled.store(
+                    sources
+                        .as_ref()
+                        .is_some_and(|s| s.contains(&AutoSource::Slack))
+                        || recording.capture_busy(),
+                    std::sync::atomic::Ordering::Relaxed,
+                );
                 let is_enabled = sources.is_some();
                 if !is_enabled && was_enabled {
                     call = CallWindow::default();
@@ -374,6 +404,11 @@ pub(crate) async fn supervise(app: AppHandle) {
                                 &app,
                                 owner.to_string(),
                                 source.title(),
+                                match source {
+                                    CallApp::Slack => Some("slack"),
+                                    CallApp::Chrome => Some("meet"),
+                                    _ => None,
+                                },
                                 true,
                                 true,
                             );
@@ -553,4 +588,37 @@ mod tests {
         call.observe(&active, started);
         assert_eq!(call.ready(started), Some(CallApp::Chrome));
     }
+}
+
+#[tauri::command]
+pub fn meeting_adapter_setup(app: AppHandle, adapter: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let path = match adapter.as_str() {
+            "meet" => {
+                crate::meet_host::register().map_err(|e| e.to_string())?;
+                let path = app
+                    .path()
+                    .resource_dir()
+                    .map_err(|e| e.to_string())?
+                    .join("_up_/extensions/meet");
+                if !path.join("manifest.json").is_file() {
+                    return Err("Meet extension files missing".into());
+                }
+                path
+            }
+            "slack" => PathBuf::from(
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+            ),
+            _ => return Err("Unsupported meeting app".into()),
+        };
+        let status = std::process::Command::new("/usr/bin/open")
+            .arg(path)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if status.success() {
+            return Ok(());
+        }
+    }
+    Err("Could not open meeting setup".into())
 }

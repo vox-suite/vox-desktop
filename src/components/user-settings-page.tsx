@@ -243,8 +243,8 @@ function AutoMeetingRecordingSetting() {
       </div>
       <p id="auto-record-description">
         When enabled, Vox detects calls in the selected apps while it’s open and
-        sends 30-second clips of microphone and computer audio to Gemini for
-        transcription.
+        sends clips of up to five minutes of microphone and computer audio to
+        Gemini for transcription.
       </p>
       {preference && (
         <fieldset className="settings-sources" disabled={saving}>
@@ -291,6 +291,54 @@ function AutoMeetingRecordingSetting() {
         <p>Select another app before removing the last one.</p>
       )}
       <div className="settings-options">
+        {recording.setupAdapter && (
+          <details className="settings-disclosure">
+            <summary>
+              <AudioLines aria-hidden />
+              Mute detection and speaker names
+            </summary>
+            <p>
+              For Google Meet in Chrome, open chrome://extensions, enable
+              Developer mode, choose Load unpacked and select the meet folder.
+              Reload Meet. During automatic Chrome recordings Vox excludes your
+              mic when it cannot read Meet’s mute state, including calls on
+              other sites.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void recording
+                  .setupAdapter?.("meet")
+                  .catch(() =>
+                    setError("Could not open the Meet extension folder."),
+                  )
+              }
+            >
+              Show Meet extension
+            </Button>
+            <p>
+              For Slack huddles on macOS 27.3 or later, open Privacy &amp;
+              Security → System &amp; App Protection Override and allow Vox to
+              access Slack only. On older Macs, allow Vox in Accessibility. Vox
+              reads call controls and speaking indicators. If the mute state is
+              unavailable during a huddle, Vox excludes your mic.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void recording
+                  .setupAdapter?.("slack")
+                  .catch(() =>
+                    setError("Could not open Accessibility settings."),
+                  )
+              }
+            >
+              Open Accessibility settings
+            </Button>
+          </details>
+        )}
         <details className="settings-disclosure">
           <summary>
             <AudioLines aria-hidden />

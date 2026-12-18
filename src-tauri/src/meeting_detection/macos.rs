@@ -158,3 +158,63 @@ mod tests {
         );
     }
 }
+
+// A shared browser process can still contain several tabs. Only scope the tap
+// when the owning application has one unambiguous active output process.
+pub(crate) fn output_pid(name: &str) -> Option<u32> {
+    let app = match name {
+        "slack" => CallApp::Slack,
+        "meet" => CallApp::Chrome,
+        _ => return None,
+    };
+    let mut found = None;
+    for process in process_ids()? {
+        if scalar::<u32>(process, kAudioProcessPropertyIsRunningOutput).unwrap_or(0) == 0 {
+            continue;
+        }
+        let Some(pid) = scalar::<i32>(process, kAudioProcessPropertyPID) else {
+            continue;
+        };
+        if app_for_pid(pid) != Some(app) {
+            continue;
+        }
+        if found.is_some_and(|p| p != pid) {
+            return None;
+        }
+        found = Some(pid);
+    }
+    u32::try_from(found?).ok().filter(|p| *p > 0)
+}
+
+pub(super) fn observe_slack(enabled: std::sync::Arc<std::sync::atomic::AtomicBool>) {
+    use vox_meeting_recorder::signals::Frame;
+    extern "C" {
+        fn vox_slack_frame(out: *mut u8, capacity: usize) -> i32;
+    }
+    let dir = crate::meet_host::directory();
+    if vox_meeting_store::private_dir(&dir).is_err() {
+        return;
+    }
+    let path = dir.join("slack");
+    let mut buf = [0u8; 2048];
+    loop {
+        // The function writes at most buf.len() bytes and retains no pointers.
+        let size = if enabled.load(std::sync::atomic::Ordering::Relaxed) {
+            unsafe { vox_slack_frame(buf.as_mut_ptr(), buf.len()) }
+        } else {
+            0
+        };
+        if size > 0 {
+            if let Ok(frame) = serde_json::from_slice::<Frame>(&buf[..size as usize]) {
+                let _ = frame.write(&path);
+            }
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(if size > 0 {
+            160
+        } else {
+            1100
+        }));
+    }
+}
