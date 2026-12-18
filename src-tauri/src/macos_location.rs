@@ -75,8 +75,13 @@ define_class!(
     }
 );
 
+fn has_live_requests(queue: &mut Vec<Reply>) -> bool {
+    queue.retain(|reply| !reply.is_closed());
+    !queue.is_empty()
+}
+
 fn advance(manager: &CLLocationManager) {
-    if PENDING.lock().unwrap().is_empty() {
+    if !has_live_requests(&mut PENDING.lock().unwrap()) {
         return;
     }
     match unsafe { manager.authorizationStatus() } {
@@ -98,7 +103,20 @@ pub async fn get_native_location(app: AppHandle) -> Result<Coords, String> {
     let (tx, rx) = oneshot::channel();
     PENDING.lock().unwrap().push(tx);
 
-    app.run_on_main_thread(|| {
+    with_manager(&app, advance)?;
+
+    // Generous: the system prompt stays open until the user answers.
+    tokio::time::timeout(Duration::from_secs(60), rx)
+        .await
+        .map_err(|_| "Location timed out".to_string())?
+        .map_err(|_| "Location cancelled".to_string())?
+}
+
+fn with_manager(
+    app: &AppHandle,
+    callback: impl FnOnce(&CLLocationManager) + Send + 'static,
+) -> Result<(), String> {
+    app.run_on_main_thread(move || {
         let mtm = MainThreadMarker::new().expect("main thread");
         MANAGER.with(|cell| {
             let (manager, _) = cell.get_or_init(|| {
@@ -107,14 +125,75 @@ pub async fn get_native_location(app: AppHandle) -> Result<Coords, String> {
                 unsafe { manager.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
                 (manager, delegate)
             });
-            advance(manager);
+            callback(manager);
         });
     })
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())
+}
 
-    // Generous: the system prompt stays open until the user answers.
-    tokio::time::timeout(Duration::from_secs(60), rx)
-        .await
-        .map_err(|_| "Location timed out".to_string())?
-        .map_err(|_| "Location cancelled".to_string())?
+// Keep the guide separate from Home. This delegate has no path to
+// requestLocation, even when macOS delivers an authorization change.
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "VoxAuthorizationDelegate"]
+    struct AuthorizationDelegate;
+    unsafe impl NSObjectProtocol for AuthorizationDelegate {}
+    unsafe impl CLLocationManagerDelegate for AuthorizationDelegate {}
+);
+
+fn with_authorization_manager(
+    app: &AppHandle,
+    callback: impl FnOnce(&CLLocationManager) + Send + 'static,
+) -> Result<(), String> {
+    thread_local! {
+        static AUTH: OnceCell<(Retained<CLLocationManager>, Retained<AuthorizationDelegate>)> = const { OnceCell::new() };
+    }
+    app.run_on_main_thread(move || {
+        let mtm = MainThreadMarker::new().expect("main thread");
+        AUTH.with(|cell| {
+            let (manager, _) = cell.get_or_init(|| {
+                let delegate: Retained<AuthorizationDelegate> =
+                    unsafe { msg_send![AuthorizationDelegate::alloc(mtm), init] };
+                let manager = unsafe { CLLocationManager::new() };
+                unsafe { manager.setDelegate(Some(ProtocolObject::from_ref(&*delegate))) };
+                (manager, delegate)
+            });
+            callback(manager);
+        });
+    })
+    .map_err(|e| e.to_string())
+}
+
+pub async fn authorization_status(app: &AppHandle) -> Result<CLAuthorizationStatus, String> {
+    let (tx, rx) = oneshot::channel();
+    with_authorization_manager(app, move |manager| {
+        let _ = tx.send(unsafe { manager.authorizationStatus() });
+    })?;
+    rx.await.map_err(|e| e.to_string())
+}
+
+pub fn request_authorization(app: &AppHandle) -> Result<(), String> {
+    with_authorization_manager(app, |manager| unsafe {
+        if manager.authorizationStatus() == CLAuthorizationStatus::NotDetermined {
+            manager.requestWhenInUseAuthorization();
+        }
+    })
+}
+
+#[cfg(test)]
+mod permission_tests {
+    use super::*;
+    #[test]
+    fn expired_callers_cannot_trigger_coordinate_requests() {
+        let (expired, receiver) = oneshot::channel();
+        drop(receiver);
+        let (live, active) = oneshot::channel();
+        let mut queue = vec![expired, live];
+        assert!(has_live_requests(&mut queue));
+        assert_eq!(queue.len(), 1);
+        drop(active);
+        assert!(!has_live_requests(&mut queue));
+        assert!(queue.is_empty());
+    }
 }

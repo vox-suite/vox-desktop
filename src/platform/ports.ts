@@ -31,6 +31,7 @@ export interface CachePort {
 }
 
 export interface Platform {
+  permissions?: import("./permissions").PermissionPort;
   window?: {
     subscribeFocus(handler: (focused: boolean) => void): Promise<() => void>;
   };

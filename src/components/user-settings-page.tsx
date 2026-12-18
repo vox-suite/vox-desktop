@@ -1,3 +1,4 @@
+import { PermissionSetup } from "./permission-setup";
 import { Wallet, CalendarClock, LogOut, Phone } from "lucide-react";
 import { useWidgets } from "@/features/home/surface";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -94,6 +95,7 @@ export function UserSettingsPage({
                 <AccentPicker />
               </div>
             </section>
+            <PermissionSetup />
             <DesktopUpdates />
             <section aria-labelledby="settings-account">
               <h2 id="settings-account" className="vox-section-title">

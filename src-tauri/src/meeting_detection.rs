@@ -424,7 +424,7 @@ pub(crate) async fn supervise(app: AppHandle) {
                 is_enabled
             };
             if is_enabled && !was_enabled {
-                crate::desktop_notifications::request_permission(&app);
+                let _ = crate::desktop_notifications::request_permission(&app);
             }
             was_enabled = is_enabled;
         }
@@ -607,9 +607,7 @@ pub fn meeting_adapter_setup(app: AppHandle, adapter: String) -> Result<(), Stri
                 }
                 path
             }
-            "slack" => PathBuf::from(
-                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-            ),
+            "slack" => PathBuf::from(crate::permissions::slack_settings()?),
             _ => return Err("Unsupported meeting app".into()),
         };
         let status = std::process::Command::new("/usr/bin/open")

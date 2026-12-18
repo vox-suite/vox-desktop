@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { LiveEvent, Platform } from "@/platform";
@@ -8,6 +8,14 @@ import type { RecapReady } from "@/features/meetings/types";
 import { isAllowedExternalUrl } from "./external-url-policy";
 
 export const tauriPlatform: Platform = {
+  permissions:
+    isTauri() && navigator.platform.startsWith("Mac")
+      ? {
+          status: () => invoke("permission_status"),
+          action: (kind, request) =>
+            invoke("permission_action", { kind, request }),
+        }
+      : undefined,
   window: {
     subscribeFocus: async (handler) => {
       const window = getCurrentWindow();

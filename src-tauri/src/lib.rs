@@ -23,6 +23,8 @@ mod meeting_recording;
 mod meeting_models;
 #[cfg(target_os = "macos")]
 mod macos_location;
+#[cfg(target_os = "macos")]
+mod permissions;
 mod pkce;
 mod session;
 mod session_store;
@@ -205,6 +207,10 @@ pub fn run() {
             wiz::refresh_wiz,
             wiz::control_wiz,
             wiz::disconnect_wiz,
+            #[cfg(target_os = "macos")]
+            permissions::permission_status,
+            #[cfg(target_os = "macos")]
+            permissions::permission_action,
             #[cfg(target_os = "macos")]
             macos_location::get_native_location
         ])

@@ -4,10 +4,10 @@ Vox observes meeting controls and associates changes in the active speaker with 
 
 ## Setup
 
-1. Open Settings → Meeting recording → Mute detection and speaker names.
-2. For Google Meet, click **Show Meet extension**. This registers the running binary as a Chrome native messaging host. In Chrome, open `chrome://extensions`, enable Developer mode, select **Load unpacked** and choose the revealed folder. Reload Meet. Keep the app in a stable location and repeat registration after moving it.
-3. For Slack on macOS 27.3, select **Privacy & Security → System & App Protection Override**, add Vox and choose Slack only. On earlier versions, use macOS Accessibility. Grant microphone and system audio access for capture. The observer currently recognizes English controls. Slack can expose different labels across versions and window modes.
-4. Check the mic state in Settings during a test call. **Mic excluded** means the app cannot establish your mute state. Resolve that before relying on local speech.
+1. Open **Settings → General → macOS permissions → Set up permissions** to review recording and optional Slack access.
+2. Google Meet mute and speaker detection requires the Chrome extension and a registered native messaging host. The permission guide cannot install or register these components.
+3. For Slack on macOS 27.3 or later, select **Privacy & Security → System & App Protection Override**, add Vox and choose Slack only. On earlier versions, use macOS Accessibility. Grant microphone and system audio access for capture. The observer currently recognizes English controls. Slack can expose different labels across versions and window modes.
+4. The permission guide checks authorization only. It cannot verify live mute detection. **Mic excluded** means the app cannot establish your mute state. Resolve that before relying on local speech.
 
 ## Capture boundaries
 
