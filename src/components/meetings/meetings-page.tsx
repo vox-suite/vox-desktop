@@ -14,7 +14,7 @@ import {
   AudioLines,
 } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
-import { format, startOfMonth, startOfISOWeek } from "date-fns";
+import { format, startOfMonth, startOfISOWeek, subDays } from "date-fns";
 import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -189,7 +189,7 @@ export function MeetingsPage({
     dates.date.format(oldest.created_ms) >=
       format(
         view === "Week"
-          ? startOfISOWeek(anchor)
+          ? subDays(startOfISOWeek(anchor), 1)
           : view === "Month"
             ? startOfMonth(anchor)
             : visibleMonth,
@@ -334,7 +334,7 @@ export function MeetingsPage({
                   Meetings
                 </span>
                 <div
-                  className="meeting-view-switch"
+                  className="meeting-calendar-switch h-9"
                   role="group"
                   aria-label="Calendar view"
                 >

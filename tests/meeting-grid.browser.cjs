@@ -12,11 +12,38 @@ const {
     await page.goto(base + "/tests/meetings-preview.html?background=1");
     const button = (name) => page.getByRole("button", { name, exact: true });
     await expect(page.locator(".meeting-week")).toBeVisible();
+    const toolbar = page.locator(".meeting-list-toolbar");
+    const controls = await Promise.all(
+      [
+        toolbar.locator(".vox-page-title"),
+        toolbar.getByRole("group", { name: "Calendar view" }),
+        toolbar.getByRole("searchbox"),
+        button("Ask Vox"),
+      ].map((item) => item.boundingBox()),
+    );
+    const centers = controls.map(({ y, height }) => y + height / 2);
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
+    expect(new Set(controls.slice(1).map((box) => box.height)).size).toBe(1);
+    const card = page.locator(".meeting-week .meeting-event").first();
+    await expect(card).toHaveCSS("backdrop-filter", /blur/);
+    await expect(button("Ask Vox")).toHaveCSS("background-image", /gradient/);
+    const media = await page.context().newCDPSession(page);
+    await media.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+    });
+    await expect(card).toHaveCSS("backdrop-filter", "none");
+    await expect(card).toHaveCSS("background-image", "none");
+    await expect(button("Ask Vox")).toHaveCSS("background-image", "none");
+    await media.send("Emulation.setEmulatedMedia", { features: [] });
+    await media.detach();
     await page.evaluate(() => {
       const records = [...window.meetingFixture.records.values()];
       // UTC Saturday becomes Friday evening in the workspace.
-      for (let i = 0; i < 3; i++)
+      for (let i = 0; i < 3; i++) {
         records[i].created_ms = Date.parse("2026-10-31T01:40:00Z") - i * 600000;
+        records[i].mic_frames = 0;
+        records[i].system_frames = [60, 30, 5][i] * 60 * 16000;
+      }
       window.dispatchEvent(new Event("focus"));
     });
     await expect(button("Sunday, November 1, 2026")).toBeVisible();
@@ -25,10 +52,21 @@ const {
       .filter({ hasText: "Product planning" });
     await expect(slot.locator(".meeting-event")).toHaveCount(3);
     await expect(slot.locator("time")).toHaveText([
-      "6:20 PM",
-      "6:30 PM",
-      "6:40 PM",
+      "6:20 PM – 6:25 PM",
+      "6:30 PM – 7:00 PM",
+      "6:40 PM – 7:40 PM",
     ]);
+    const [short, half, full] = await slot
+      .locator(".meeting-event")
+      .evaluateAll((nodes) =>
+        nodes.map((n) => n.getBoundingClientRect().toJSON()),
+      );
+    expect(full.height).toBeCloseTo(half.height * 2, 0);
+    expect(half.height).toBeCloseTo(60, 0);
+    expect(full.top - half.top).toBeCloseTo(20, 0);
+    expect(half.right).toBeLessThanOrEqual(full.left);
+    expect(short.height).toBeGreaterThanOrEqual(19);
+    expect(short.width).toBeGreaterThan(half.width);
     await button("Month").click();
     const friday = page
       .locator(".meeting-grid-cell")
@@ -48,6 +86,18 @@ const {
           .evaluate((node) => node.scrollWidth <= node.clientWidth),
       ).toBe(true);
     }
+    await button("Week").click();
+    await page.evaluate(() => {
+      const record = [...window.meetingFixture.records.values()][0];
+      record.created_ms = Date.parse("2026-11-01T06:30:00Z");
+      window.dispatchEvent(new Event("focus"));
+    });
+    const split = page
+      .locator(".meeting-week .meeting-event")
+      .filter({ hasText: "Product planning" });
+    await expect(split).toHaveCount(2);
+    for (const part of await split.all())
+      expect((await part.boundingBox()).height).toBeCloseTo(60, 0);
     console.log(
       "PASS calendar time zones, same-hour events, month overflow and narrow layouts",
     );

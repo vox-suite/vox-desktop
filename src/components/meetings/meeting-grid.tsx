@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import {
   addDays,
   addMonths,
@@ -14,6 +14,7 @@ import {
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { MeetingSummary } from "@/features/meetings/types";
+import { dayMinutes, layoutWeek, type WeekBlock } from "./week-layout";
 import "./meeting-grid.css";
 
 export type CalendarView = "Week" | "Month" | "Agenda";
@@ -78,31 +79,24 @@ export function MeetingGrid({
       " – " +
       format(end, "MMM yyyy");
   const move = week ? addWeeks : addMonths;
-  const hours = new Intl.DateTimeFormat("en-GB", {
-    timeZone: time.resolvedOptions().timeZone,
-    hourCycle: "h23",
-    hour: "2-digit",
-  });
-  const rows = days.map((date) => {
-    const list =
-      !week && !isSameMonth(date, start)
-        ? []
-        : [...(groups.get(key(date)) ?? [])].reverse();
-    const byHour = new Map<number, MeetingSummary[]>();
-    for (const m of list) {
-      const h = Number(hours.format(m.created_ms));
-      const batch = byHour.get(h) ?? [];
-      batch.push(m);
-      byHour.set(h, batch);
-    }
-    return { date, list, byHour };
-  });
-  const total = rows.reduce((n, row) => n + row.list.length, 0);
-  const scroller = useRef<HTMLDivElement>(null);
   const range = key(start);
-  const firstHour = total
-    ? Math.min(...rows.flatMap((row) => [...row.byHour.keys()]))
-    : 9;
+  const blocks = week
+    ? layoutWeek(days, groups, time.resolvedOptions().timeZone)
+    : [];
+  const rows = days.map((date, i) => ({
+    date,
+    list: week
+      ? blocks[i].map((b) => b.meeting)
+      : isSameMonth(date, start)
+        ? [...(groups.get(key(date)) ?? [])].reverse()
+        : [],
+  }));
+  const total = new Set(rows.flatMap((row) => row.list.map((m) => m.id))).size;
+  const scroller = useRef<HTMLDivElement>(null);
+  const firstHour =
+    week && total
+      ? Math.floor(Math.min(...blocks.flat().map((b) => b.start)) / 60)
+      : 9;
   const initialHour = Math.max(0, firstHour - 1);
   const initialized = useRef("");
   useLayoutEffect(() => {
@@ -121,17 +115,52 @@ export function MeetingGrid({
       : 0;
     initialized.current = view + range;
   }, [range, view, loading, initialHour, hidden, week]);
-  function entry(m: MeetingSummary) {
+  function entry(m: MeetingSummary, block?: WeekBlock) {
     const at = time.format(m.created_ms);
+    const ms = m.duration_ms;
+    const period =
+      block && ms ? at + " – " + time.format(m.created_ms + ms) : at;
+    const seconds = ms ? Math.ceil(ms / 1000) : 0;
+    const duration = seconds
+      ? [
+          Math.floor(seconds / 60) ? Math.floor(seconds / 60) + " min" : "",
+          seconds % 60 ? (seconds % 60) + " sec" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : "";
+    const label = [period, m.title, duration].filter(Boolean).join(" · ");
+    const span = block ? block.end - block.start : 0;
     return (
       <button
         key={m.id}
         className="meeting-event"
         data-tone={tone(m)}
-        title={at + " · " + m.title}
+        title={label}
+        style={
+          block
+            ? {
+                top: (100 * block.start) / dayMinutes + "%",
+                height: (100 * span) / dayMinutes + "%",
+                left:
+                  "calc(" + (100 * block.column) / block.columns + "% + 2px)",
+                width: "calc(" + 100 / block.columns + "% - 4px)",
+              }
+            : undefined
+        }
+        data-size={
+          block
+            ? span < 23
+              ? "short"
+              : span < 38
+                ? "medium"
+                : "long"
+            : undefined
+        }
         onClick={() => onOpen(m.id)}
       >
-        <time dateTime={new Date(m.created_ms).toISOString()}>{at}</time>
+        <time dateTime={new Date(m.created_ms).toISOString()}>{period}</time>
+        {block && duration && <span className="sr-only">{duration}</span>}
         <span className="meeting-event-title">{m.title}</span>
         {status(m)}
       </button>
@@ -197,42 +226,43 @@ export function MeetingGrid({
               {week && dateButton(date)}
             </div>
           ))}
-          {week
-            ? Array.from({ length: 24 }, (_, hour) => (
-                <Fragment key={hour}>
-                  <div className="meeting-hour" data-hour={hour}>
+          {week ? (
+            <>
+              <div className="meeting-hours">
+                {Array.from({ length: 24 }, (_, hour) => (
+                  <div key={hour} className="meeting-hour" data-hour={hour}>
                     {hour % 12 || 12} {hour < 12 ? "AM" : "PM"}
                   </div>
-                  {rows.map(({ date, byHour }) => (
-                    <div
-                      key={key(date)}
-                      className="meeting-grid-cell"
-                      data-today={key(today) === key(date)}
-                    >
-                      {byHour.get(hour)?.map(entry)}
-                    </div>
-                  ))}
-                </Fragment>
-              ))
-            : rows.map(({ date, list }) => (
+                ))}
+              </div>
+              {rows.map(({ date }, i) => (
                 <div
                   key={key(date)}
                   className="meeting-grid-cell"
                   data-today={key(today) === key(date)}
-                  data-outside={!isSameMonth(date, start)}
                 >
-                  {dateButton(date)}
-                  {list.slice(0, 2).map(entry)}
-                  {list.length > 2 && (
-                    <button
-                      className="meeting-more"
-                      onClick={() => onDay(date)}
-                    >
-                      +{list.length - 2} more
-                    </button>
-                  )}
+                  {blocks[i].map((block) => entry(block.meeting, block))}
                 </div>
               ))}
+            </>
+          ) : (
+            rows.map(({ date, list }) => (
+              <div
+                key={key(date)}
+                className="meeting-grid-cell"
+                data-today={key(today) === key(date)}
+                data-outside={!isSameMonth(date, start)}
+              >
+                {dateButton(date)}
+                {list.slice(0, 2).map((m) => entry(m))}
+                {list.length > 2 && (
+                  <button className="meeting-more" onClick={() => onDay(date)}>
+                    +{list.length - 2} more
+                  </button>
+                )}
+              </div>
+            ))
+          )}
         </div>
       </div>
     </section>

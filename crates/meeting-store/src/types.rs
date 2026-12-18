@@ -116,6 +116,8 @@ pub struct MeetingSummary {
     pub revision: i64,
     pub created_ms: i64,
     pub updated_ms: i64,
+    #[serde(default)]
+    pub duration_ms: u64,
     pub has_transcript: bool,
     #[serde(default)]
     pub has_recap: bool,
@@ -148,6 +150,7 @@ impl Meeting {
             revision: self.revision,
             created_ms: self.created_ms,
             updated_ms: self.updated_ms,
+            duration_ms: self.mic_frames.max(self.system_frames).div_ceil(16),
             has_transcript: self.tracks.iter().any(|track| !track.segments.is_empty()),
             has_recap: self
                 .analysis

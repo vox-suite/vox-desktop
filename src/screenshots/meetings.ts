@@ -136,6 +136,7 @@ const summary = (m: Meeting): MeetingSummary => ({
   revision: m.revision,
   created_ms: m.created_ms,
   updated_ms: m.updated_ms,
+  duration_ms: Math.ceil(Math.max(m.mic_frames, m.system_frames) / 16),
   has_transcript: m.tracks.length > 0,
   has_recap: !!m.analysis && !m.analysis.stale,
 });

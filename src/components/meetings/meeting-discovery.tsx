@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, MessageCircle } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -87,8 +87,11 @@ export function MeetingDiscovery({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="text-action">
-          <MessageCircle aria-hidden />
+        <Button
+          variant="ghost"
+          size="sm"
+          className="meeting-ask h-9 rounded-full px-4 font-semibold"
+        >
           Ask Vox
         </Button>
       </DialogTrigger>

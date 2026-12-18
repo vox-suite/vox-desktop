@@ -52,13 +52,16 @@ export function TimelineActivity({
     y: 100 - (count / peak) * 72,
   }));
   const width = 100 * counts.length;
-  const curve = points
-    .map(({ x, y }, i) =>
-      i
-        ? `C${x - 50} ${points[i - 1].y} ${x - 50} ${y} ${x} ${y}`
-        : `M${x} ${y}`,
-    )
-    .join(" ");
+  const curve =
+    points
+      .map(({ x, y }, i) =>
+        i
+          ? `C${x - 50} ${points[i - 1].y} ${x - 50} ${y} ${x} ${y}`
+          : scope === "week"
+            ? `M0 ${y} H${x}`
+            : `M${x} ${y}`,
+      )
+      .join(" ") + (scope === "week" ? ` H${width}` : "");
   const hourly = scope === "day";
   return (
     <div className="timeline-matrix-axis">
@@ -75,7 +78,10 @@ export function TimelineActivity({
               <stop offset="1" stopColor="currentColor" stopOpacity=".015" />
             </linearGradient>
           </defs>
-          <path d={`${curve} V100 H50 Z`} fill={`url(#${gradient})`} />
+          <path
+            d={`${curve} V100 H${scope === "week" ? 0 : 50} Z`}
+            fill={`url(#${gradient})`}
+          />
           <path
             d={curve}
             fill="none"

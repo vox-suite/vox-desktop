@@ -64,6 +64,7 @@
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .timeline-matrix-scroll:focus-visible {
@@ -222,6 +223,8 @@
   font-size: 11px;
 }
 .timeline-matrix-cell {
+  --source-icon-row: 18px;
+  --source-count-row: 12px;
   position: relative;
   display: flex;
   align-items: center;
@@ -241,11 +244,17 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
+.timeline-matrix-extra {
+  margin-block-end: var(--source-count-row);
+  display: grid;
+  place-items: center;
+  height: var(--source-icon-row);
+}
 .timeline-matrix-cell-source {
   display: grid;
   justify-items: center;
   align-items: center;
-  grid-template-rows: 18px 12px;
+  grid-template-rows: var(--source-icon-row) var(--source-count-row);
 }
 .timeline-matrix-cell-source .timeline-matrix-mark {
   width: 16px;
@@ -423,8 +432,8 @@
     grid-template-columns: 48px 28px minmax(0, 1fr) 14px;
     gap: 10px;
   }
-  .timeline-matrix-frame {
-    padding-inline: 12px;
+  .timeline-matrix-view {
+    --vox-page-inset: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -434,7 +443,6 @@
     transition: none !important;
   }
 }
-
 
 @media (prefers-reduced-motion: no-preference) {
   .timeline-curve {
@@ -472,5 +480,47 @@
 @media (max-height: 620px) {
   .timeline-matrix-axis {
     --plot-height: 76px;
+  }
+}
+
+@media not (prefers-reduced-transparency: reduce) {
+  .timeline-matrix-frame {
+    background-image: radial-gradient(
+      ellipse at 50% 0%,
+      color-mix(in srgb, var(--vox-action) 6%, transparent),
+      transparent 75%
+    );
+  }
+
+  .timeline-matrix-axis {
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--vox-action) 4%, var(--vox-surface)),
+      var(--vox-surface)
+    );
+  }
+
+  .timeline-matrix-tick:is(
+    [data-current="true"],
+    [data-active="true"],
+    :hover,
+    :focus-visible
+  ),
+  .timeline-matrix-occupied:is(:hover, [aria-pressed="true"]) {
+    background-image: var(--vox-glass-reflection);
+    box-shadow:
+      var(--vox-glass-rim),
+      inset 0 0 0 1px color-mix(in srgb, var(--vox-action) 14%, transparent);
+  }
+
+  .timeline-curve path[stroke] {
+    filter: drop-shadow(
+      0 2px 4px color-mix(in srgb, var(--vox-action) 38%, transparent)
+    );
+  }
+
+  .timeline-matrix-event:is(:hover, :focus-visible, [data-active="true"]) {
+    background-image: var(--vox-glass-reflection);
+    box-shadow: var(--vox-glass-rim);
   }
 }

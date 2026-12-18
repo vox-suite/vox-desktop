@@ -35,7 +35,8 @@
   display: grid;
   min-height: 100%;
   grid-template-columns: 4rem repeat(7, minmax(6rem, 1fr));
-  grid-template-rows: 4.125rem repeat(24, minmax(4.5rem, auto));
+  --hour-height: 120px;
+  grid-template-rows: 4.125rem calc(24 * var(--hour-height));
   font-variant-numeric: tabular-nums;
 }
 .meeting-month {
@@ -119,7 +120,12 @@
   border-radius: 0.5rem;
   padding: 0.45rem 0.55rem;
   gap: 3px;
-  background: color-mix(in srgb, var(--tone) 15%, var(--background));
+  --tint: 16%;
+  background-color: color-mix(
+    in srgb,
+    var(--tone) var(--tint),
+    var(--background)
+  );
   color: color-mix(in srgb, var(--tone) 53%, var(--foreground));
   line-height: 1.3;
   font-size: 0.78rem;
@@ -142,7 +148,7 @@
   --tone: var(--vox-success);
 }
 .meeting-event:hover {
-  background: color-mix(in srgb, var(--tone) 26%, var(--background));
+  --tint: 25%;
 }
 .meeting-event time {
   font-size: 0.68rem;
@@ -193,14 +199,14 @@
 .meeting-more:hover {
   color: var(--foreground);
 }
-.meeting-view-switch {
+.meeting-calendar-switch {
   display: flex;
   background: var(--vox-surface);
   border: 1px solid var(--border);
   padding: 2px;
   border-radius: 0.6rem;
 }
-.meeting-view-switch button {
+.meeting-calendar-switch button {
   font-size: 0.78rem;
   font-weight: 500;
   border-radius: 0.45rem;
@@ -208,7 +214,7 @@
   color: var(--muted-foreground);
   cursor: pointer;
 }
-.meeting-view-switch button:is(:hover, [aria-pressed="true"]) {
+.meeting-calendar-switch button:is(:hover, [aria-pressed="true"]) {
   color: var(--foreground);
   background: var(--vox-selected);
 }
@@ -216,7 +222,7 @@
   .meeting-list-toolbar {
     flex-wrap: wrap;
   }
-  .meeting-view-switch {
+  .meeting-calendar-switch {
     order: 1;
   }
   .meeting-list-search {
@@ -235,7 +241,7 @@
   .meeting-grid-tools h2 {
     font-size: 0.9rem;
   }
-  .meeting-view-switch button {
+  .meeting-calendar-switch button {
     padding: 0.3rem 0.55rem;
   }
   .meeting-month {
@@ -265,10 +271,121 @@
   .meeting-list-search {
     min-width: 100%;
   }
-  .meeting-view-switch {
+  .meeting-calendar-switch {
     width: 100%;
   }
-  .meeting-view-switch button {
+  .meeting-calendar-switch button {
     flex: 1;
+  }
+}
+
+.meeting-hours {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--background);
+}
+.meeting-hours .meeting-hour {
+  height: var(--hour-height);
+  position: static;
+}
+.meeting-week .meeting-grid-cell {
+  position: relative;
+  padding: 0;
+  border-bottom: 0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(var(--hour-height) - 1px),
+    var(--border) calc(var(--hour-height) - 1px) var(--hour-height)
+  );
+}
+.meeting-week .meeting-event {
+  position: absolute;
+  overflow: hidden;
+  padding: 5px 7px;
+  gap: 2px;
+
+  scroll-margin-top: 5rem;
+}
+.meeting-week .meeting-event-title {
+  order: -1;
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.meeting-week .meeting-event time {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+.meeting-week [data-size="medium"] .meeting-event-title {
+  -webkit-line-clamp: 1;
+}
+.meeting-week [data-size="short"] {
+  padding: 1px 6px;
+  border-radius: 5px;
+  justify-content: center;
+}
+.meeting-week [data-size="short"] .meeting-event-title {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.meeting-week
+  [data-size="short"]
+  :is(time, .meeting-live, .meeting-list-status) {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.meeting-ask {
+  --tone: var(--vox-action);
+  --tint: 13%;
+  background-color: color-mix(
+    in srgb,
+    var(--tone) var(--tint),
+    var(--background)
+  );
+  color: var(--foreground);
+}
+.meeting-ask:is(:hover, [aria-expanded="true"]) {
+  --tint: 22%;
+}
+.meeting-ask:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media not (prefers-reduced-transparency: reduce) {
+  .meeting-event,
+  .meeting-ask {
+    background-image: var(--vox-glass-reflection);
+    box-shadow:
+      var(--vox-glass-rim),
+      inset 0 0 0 1px color-mix(in srgb, var(--tone) 23%, transparent);
+  }
+  .meeting-ask {
+    background-image:
+      radial-gradient(
+        ellipse at 50% 0%,
+        color-mix(in srgb, var(--tone) 24%, transparent),
+        transparent 75%
+      ),
+      var(--vox-glass-reflection);
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .meeting-week .meeting-event {
+      background-color: color-mix(
+        in srgb,
+        var(--tone) var(--tint),
+        transparent
+      );
+      -webkit-backdrop-filter: blur(10px) saturate(125%);
+      backdrop-filter: blur(10px) saturate(125%);
+    }
   }
 }

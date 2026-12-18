@@ -15,6 +15,7 @@ export type MeetingSummary = {
   revision: number;
   created_ms: number;
   updated_ms: number;
+  duration_ms?: number;
   has_transcript: boolean;
   has_recap?: boolean;
   processing?:
