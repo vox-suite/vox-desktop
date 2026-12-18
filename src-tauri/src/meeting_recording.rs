@@ -108,6 +108,11 @@ fn finish(
     let _ = app.emit("meeting-changed", id.to_string());
 }
 #[tauri::command]
+pub fn meeting_recorder_busy(state: State<'_, RecordingState>) -> bool {
+    state.busy()
+}
+
+#[tauri::command]
 pub async fn meeting_recording_status(
     app: AppHandle,
     auth: State<'_, AuthManager>,

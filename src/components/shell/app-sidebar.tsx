@@ -357,13 +357,13 @@ export function AppSidebar({
                   Vox {appUpdate.latest} is ready
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Downloaded in the background. Restart to finish updating.
+                  {appUpdate.message}
                 </p>
               </div>
               <div className="flex gap-2">
                 <Button
                   size="sm"
-                  disabled={appUpdate.installing}
+                  disabled={appUpdate.busy}
                   onClick={() => void appUpdate.install()}
                 >
                   {appUpdate.installing ? "Updating…" : "Restart to update"}

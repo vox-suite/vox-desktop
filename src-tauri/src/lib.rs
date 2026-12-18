@@ -158,6 +158,7 @@ pub fn run() {
             meeting_detection::meeting_set_auto_recording,
             meeting_detection::meeting_skip_next_call,
             meeting_recording::meeting_recording_status,
+            meeting_recording::meeting_recorder_busy,
             meeting_recording::meeting_recording_stop,
             meeting_recording::meeting_model_ready,
             meeting_models::meeting_model_status,

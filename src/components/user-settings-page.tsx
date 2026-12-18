@@ -30,7 +30,37 @@ import {
 import { PhoneIdentityLink } from "@/components/setup/phone-identity-link";
 import { AccentPicker } from "./shell/accent-picker";
 import { RecordingControls } from "@/components/meetings/recording-controls";
+import { useAppUpdate } from "@/hooks/use-app-update";
 import "./settings.css";
+
+function DesktopUpdates() {
+  const update = useAppUpdate();
+  return (
+    <section aria-labelledby="settings-updates">
+      <h2 id="settings-updates" className="vox-section-title">
+        Software updates
+      </h2>
+      <div className="settings-row settings-accent">
+        <div>
+          <h3>Vox Desktop · v{__APP_VERSION__}</h3>
+          <p role="status">{update.message}</p>
+        </div>
+        <Button
+          size="sm"
+          variant="glass"
+          disabled={update.busy}
+          onClick={update.latest ? update.install : update.check}
+        >
+          {update.installing
+            ? "Updating…"
+            : update.latest
+              ? "Restart to update"
+              : "Check for updates"}
+        </Button>
+      </div>
+    </section>
+  );
+}
 
 export function UserSettingsPage({
   accountId,
@@ -94,6 +124,7 @@ export function UserSettingsPage({
                 <RecordingControls accountId={accountId} compact />
               </section>
             )}
+            <DesktopUpdates />
             <section aria-labelledby="settings-account">
               <h2 id="settings-account" className="vox-section-title">
                 Account
