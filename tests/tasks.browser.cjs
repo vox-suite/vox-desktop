@@ -68,6 +68,33 @@ const {
       return count;
     });
     expect(reads).toBe(1);
+    const liveReads = await page.evaluate(async () => {
+      let count = 0;
+      const record = () => count++;
+      window.addEventListener("task-read", record);
+      const emit = (detail) =>
+        window.dispatchEvent(
+          new CustomEvent("meeting-fixture-live", { detail }),
+        );
+      const change = {
+        type: "canvas_activity",
+        from: "tasks",
+        to: "database",
+        operation: "storage.write",
+      };
+      emit({ ...change, from: "spotify" });
+      emit({ type: "canvas_stream", connected: false });
+      const unrelated = count;
+      emit(change);
+      emit({ ...change, operation: "storage.delete" });
+      emit(change);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const burst = count;
+      emit({ type: "canvas_stream", connected: true });
+      window.removeEventListener("task-read", record);
+      return { unrelated, burst, reconnected: count };
+    });
+    expect(liveReads).toEqual({ unrelated: 0, burst: 2, reconnected: 3 });
     const search = page.getByRole("searchbox");
     await search.fill("priya");
     await expect(page.locator(".task-entry")).toHaveCount(1);

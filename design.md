@@ -14,6 +14,10 @@ Vox is a personal assistant. People switch between calls, long meeting transcrip
 
 The generated files `vox-theme.css` and `vox-tokens.ts` are inputs. Desktop applies its overrides after the generated CSS. Use semantic utilities or variables in components. For canvas code read resolved colors with `useVoxColors` or `readToken` so Auto, Light and Dark stay in sync.
 
+## Workspace controls
+
+Use `DateControls` with `useDateFilter` for Timeline, Meetings and Tasks. Keep Today, navigation arrows, the date picker and Day, Week and Month in the same order. Tasks groups a single visible list by status. Use the text-only `Button` with `variant="glass"` and `size="sm"` for New task and Ask Vox beside search. Show Retry when refreshing fails.
+
 ## Palette and hierarchy
 
 Dark uses cool charcoal with a darker navigation rail. Light uses neutral gray chrome and white working surfaces. Blue is the default. All accents share the same neutral backgrounds, panels, borders and body text. Apply color to the orb, controls, focus, selected rows and map details. The accent is independent of Auto, Light and Dark. Keep the accent picker in Settings → Appearance. Theme previews use the same preference as the sidebar and reflect the selected accent without extra video playback. Keep recording consent and cloud audio processing visible beside the automatic recording switch. The sidebar theme control only changes the display mode. The initial preference is read in `public/theme-init.js` before first paint and subsequent changes go through `src/lib/theme.ts`.

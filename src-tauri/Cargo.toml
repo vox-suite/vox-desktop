@@ -14,6 +14,7 @@ cc = "1"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+wtransport = { version = "0.7.2", default-features = false, features = ["ring"] }
 vox-meeting-recorder = { path = "../crates/meeting-recorder", features = ["embedded"] }
 vox-meeting-models = { path = "../crates/meeting-models" }
 vox-meeting-store = { path = "../crates/meeting-store" }
@@ -30,6 +31,7 @@ iana-time-zone = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 cpal = "0.15"
 tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec"] }
 tokio-tungstenite = { version = "0.26", features = ["rustls-tls-native-roots"] }
 futures-util = "0.3"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }

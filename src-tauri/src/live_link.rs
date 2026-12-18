@@ -1,11 +1,5 @@
-/**
-* Persistent read-only WebSocket to Vox Core that signals when the user's
-* data (e.g. tasks) changed elsewhere — a phone call, another device — so
-* the desktop UI can refetch immediately instead of waiting on its poll
-* interval. Always on while signed in; unlike the device-control socket in
-* `device_link`, this carries no commands and needs no remote-control
-* consent.
-*/
+//! Read-only Core events. The native client owns the bearer token and
+//! forwards JSON to the WebView. This link never accepts device commands.
 use crate::{auth::AuthManager, sync_client::connector_endpoint};
 use futures_util::StreamExt;
 use serde_json::json;
@@ -52,6 +46,91 @@ fn socket_url(api_url: &str) -> String {
     format!("{base}/v1/me/events/socket")
 }
 
+async fn listen_canvas(
+    app: &AppHandle,
+    user: &str,
+    mut events: impl futures_util::Stream<Item = Option<String>> + Unpin,
+) {
+    let auth = app.state::<AuthManager>();
+    let signed_in = || {
+        auth.current_session()
+            .is_some_and(|session| session.user_id == user)
+    };
+    if !signed_in() {
+        return;
+    }
+    canvas_status(app, Some(user));
+    let mut session_check = tokio::time::interval(Duration::from_secs(1));
+    let idle = tokio::time::sleep(Duration::from_secs(50));
+    tokio::pin!(idle);
+    loop {
+        tokio::select! {
+            _ = &mut idle => break,
+            _ = session_check.tick() => { if !signed_in() { break; } }
+            message = events.next() => {
+                let Some(Some(text)) = message else { break; };
+                if !signed_in() { break; }
+                idle.as_mut().reset(tokio::time::Instant::now() + Duration::from_secs(50));
+                if !text.is_empty() {
+                    let _ = app.emit("vox-live-update", text);
+                }
+            }
+        }
+    }
+    canvas_status(app, None);
+}
+
+// Keep the endpoint and session alive until the ordered server stream ends.
+async fn try_webtransport(app: &AppHandle, mut url: url::Url, token: &str, user: &str) -> bool {
+    use tokio_util::codec::{FramedRead, LinesCodec};
+    use wtransport::{endpoint::ConnectOptions, ClientConfig, Endpoint};
+    if url.scheme() != "https" {
+        return false;
+    }
+    // The HTTPS reverse proxy owns UDP 443. Core serves QUIC directly.
+    let port = std::env::var("VOX_ACTIVITY_UDP_PORT").ok();
+    let port = port
+        .as_deref()
+        .or(option_env!("VOX_ACTIVITY_UDP_PORT"))
+        .unwrap_or_else(|| {
+            if url.host_str() == Some("api.callvox.in") {
+                "4433"
+            } else {
+                "0"
+            }
+        });
+    let Ok(port) = port.parse::<u16>() else {
+        return false;
+    };
+    if port == 0 || url.set_port(Some(port)).is_err() {
+        return false;
+    }
+    let connect = async {
+        let config = ClientConfig::builder()
+            .with_bind_default()
+            .with_native_certs()
+            .build();
+        let endpoint = Endpoint::client(config).ok()?;
+        let options = ConnectOptions::builder(url)
+            .add_header("authorization", format!("Bearer {token}"))
+            .build();
+        let connection = endpoint.connect(options).await.ok()?;
+        let incoming = connection.accept_uni().await.ok()?;
+        let mut lines = FramedRead::new(incoming, LinesCodec::new_with_max_length(65536));
+        if !lines.next().await?.ok()?.is_empty() {
+            return None;
+        }
+        Some((endpoint, connection, lines))
+    };
+    let Ok(Some((_endpoint, _connection, lines))) =
+        tokio::time::timeout(Duration::from_secs(3), connect).await
+    else {
+        return false;
+    };
+    listen_canvas(app, user, lines.map(Result::ok)).await;
+    true
+}
+
 async fn connect_and_listen(
     app: &AppHandle,
     url: &str,
@@ -71,33 +150,16 @@ async fn connect_and_listen(
         .map_err(|_| "Live socket connection timed out".to_owned())?
         .map_err(|e| format!("live socket connect failed: {e}"))?;
     if let Some(user) = canvas_user {
-        let auth = app.state::<AuthManager>();
-        let signed_in = || {
-            auth.current_session()
-                .is_some_and(|session| session.user_id == user)
-        };
-        if !signed_in() {
-            return Ok(());
-        }
-        canvas_status(app, Some(user));
-        let mut session_check = tokio::time::interval(Duration::from_secs(1));
-        let idle = tokio::time::sleep(Duration::from_secs(50));
-        tokio::pin!(idle);
-        loop {
-            tokio::select! {
-                _ = &mut idle => break,
-                _ = session_check.tick() => { if !signed_in() { break; } }
-                received = socket.next() => {
-                    let Some(Ok(message)) = received else { break; };
-                    if message.is_close() || !signed_in() { break; }
-                    idle.as_mut().reset(tokio::time::Instant::now() + Duration::from_secs(50));
-                    if let Message::Text(text) = message {
-                        let _ = app.emit("vox-live-update", text.to_string());
-                    }
-                }
-            }
-        }
-        canvas_status(app, None);
+        listen_canvas(
+            app,
+            user,
+            socket.map(|item| match item {
+                Ok(Message::Text(text)) => Some(text.to_string()),
+                Ok(Message::Close(_)) | Err(_) => None,
+                _ => Some(String::new()),
+            }),
+        )
+        .await;
     } else {
         while let Some(Ok(message)) = socket.next().await {
             if let Message::Text(text) = message {
@@ -131,17 +193,21 @@ pub async fn run_supervisor(app: AppHandle) {
             async {
                 let mut url =
                     connector_endpoint(&auth.config().connector_api_url, "/v1/canvas/activity")?;
+                let token = auth.connector_access_token().await?;
+                let signed_in = || {
+                    auth.current_session()
+                        .is_some_and(|current| current.user_id == session.user_id)
+                };
+                if !signed_in() {
+                    return Ok(());
+                }
+                let served = try_webtransport(&app, url.clone(), &token, &session.user_id).await;
+                if served || !signed_in() {
+                    return Ok(());
+                }
                 url.set_scheme(if url.scheme() == "https" { "wss" } else { "ws" })
                     .map_err(|_| "Invalid canvas socket URL")?;
-                let token = auth.connector_access_token().await?;
-                if auth
-                    .current_session()
-                    .is_some_and(|current| current.user_id == session.user_id)
-                {
-                    connect_and_listen(&app, url.as_str(), &token, Some(&session.user_id)).await
-                } else {
-                    Ok(())
-                }
+                connect_and_listen(&app, url.as_str(), &token, Some(&session.user_id)).await
             }
             .await
         } else {

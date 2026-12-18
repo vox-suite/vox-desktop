@@ -71,37 +71,59 @@ export function TasksPage({
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
   const [stale, setStale] = useState(false);
+  const invalidated = useRef(false);
   const pendingRead = useRef<symbol | null>(null);
   const requestId = useRef("");
   const refresh = useCallback(async (afterWrite = false) => {
     if (pendingRead.current && !afterWrite) return;
     const current = Symbol();
     pendingRead.current = current;
-    try {
-      const data = await platform().http.request<Task[]>({
-        method: "GET",
-        path,
-      });
-      if (current === pendingRead.current) {
+    // An event during a GET can describe a commit newer than its snapshot.
+    // Coalesce the burst into one trailing read, unless a write superseded it.
+    do {
+      invalidated.current = false;
+      try {
+        const data = await platform().http.request<Task[]>({
+          method: "GET",
+          path,
+        });
+        if (current !== pendingRead.current) return;
         setAsOf(Date.now());
         setItems(data);
         setStale(false);
+      } catch {
+        if (current !== pendingRead.current) return;
+        setStale(true);
       }
-    } catch {
-      if (current === pendingRead.current) setStale(true);
-    } finally {
-      if (current === pendingRead.current) pendingRead.current = null;
-    }
+    } while (invalidated.current && !document.hidden);
+    pendingRead.current = null;
   }, []);
   useEffect(() => {
     const reload = () => {
       if (!document.hidden) void refresh();
     };
+    const unsubscribe = platform().live.subscribe((event) => {
+      const changed =
+        event.type === "canvas_activity" &&
+        event.from === "tasks" &&
+        event.to === "database" &&
+        (event.operation === "storage.write" ||
+          event.operation === "storage.delete");
+      if (
+        changed ||
+        (event.type === "canvas_stream" && event.connected === true)
+      ) {
+        invalidated.current = true;
+        reload();
+      }
+    });
     reload();
     const timer = setInterval(reload, 60000);
     document.addEventListener("visibilitychange", reload);
     window.addEventListener("focus", reload);
     return () => {
+      unsubscribe();
+      pendingRead.current = null;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", reload);
       window.removeEventListener("focus", reload);
