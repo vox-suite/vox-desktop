@@ -550,7 +550,6 @@ impl AuthManager {
                 app.clone(),
                 app.state::<crate::session::SessionManager>(),
             );
-            app.state::<crate::terminal::TerminalManager>().close();
         }
         let _ = clear_session();
         let _ = clear_pending_oauth();

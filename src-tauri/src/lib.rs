@@ -28,7 +28,6 @@ mod session;
 mod session_store;
 mod sync_client;
 mod system_stats;
-mod terminal;
 mod types;
 mod wiz;
 
@@ -105,7 +104,6 @@ pub fn run() {
         .manage(local_voice::download::ModelsState::default())
         .manage(app_control::AppControlState::default())
         .manage(bridge_voice::BridgeVoiceState::default())
-        .manage(terminal::TerminalManager::default())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.state::<meeting_recording::RecordingState>().busy() { api.prevent_close(); return; }
@@ -199,7 +197,6 @@ pub fn run() {
             device_link::get_remote_control,
             device_link::set_remote_control,
             device_link::get_local_events,
-            device_link::run_gui_action_locally,
             system_stats::get_system_stats,
             local_voice::download::local_models_status,
             local_voice::download::download_local_models,

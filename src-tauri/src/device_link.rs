@@ -1,12 +1,11 @@
 /**
 * Device self-registration and the persistent real-time connection to Vox
-* Core, used to receive live terminal commands during a phone call.
+* Core, used to receive live supported frames during a phone call.
 *\n* Remote control is opt-in: it stays off until the user turns it on in the
 * app, and while off this Mac never opens the socket, so the agent cannot
 * reach it. Every command received is appended to a local log.
 */
 use crate::auth::AuthManager;
-use crate::terminal::TerminalManager;
 use futures_util::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -81,17 +80,6 @@ pub fn get_local_events(state: State<'_, EventLog>) -> Vec<LocalEvent> {
     state.0.lock().map(|g| g.clone()).unwrap_or_default()
 }
 
-/// Lets the local UI exercise a GUI action without waiting on a Core-sent
-/// frame — same code path `gui_action` frames use, just invoked directly.
-#[tauri::command]
-pub fn run_gui_action_locally(command: String) -> Result<Value, String> {
-    vox_desktop_control::execute(&command).map(|outcome| match outcome {
-        vox_desktop_control::GuiOutcome::Done(msg) => json!({ "ok": true, "output": msg }),
-        vox_desktop_control::GuiOutcome::NeedsFallback(candidates) => {
-            json!({ "ok": false, "needs_llm_fallback": true, "candidates": candidates })
-        }
-    })
-}
 
 #[tauri::command]
 pub fn get_device_link_status(state: State<'_, DeviceLinkState>) -> DeviceLinkStatus {
@@ -244,9 +232,6 @@ fn socket_url(api_url: &str, device_id: &str) -> String {
 /// desktop side's handling of it type-safe instead of stringly-typed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FrameType {
-    OpenShell,
-    RunCommand,
-    GuiAction,
     Wiz,
 }
 
@@ -255,16 +240,13 @@ impl std::str::FromStr for FrameType {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s {
-            "open_shell" => Ok(Self::OpenShell),
-            "run_command" => Ok(Self::RunCommand),
-            "gui_action" => Ok(Self::GuiAction),
             "wiz" => Ok(Self::Wiz),
             _ => Err(()),
         }
     }
 }
 
-async fn handle_frame(app: &AppHandle, terminal: &TerminalManager, frame: Value) -> Value {
+async fn handle_frame(app: &AppHandle, frame: Value) -> Value {
     if matches!(frame["type"].as_str(), Some("app_command" | "app_context")) {
         return crate::app_control::handle(app, frame).await;
     }
@@ -298,109 +280,6 @@ async fn handle_frame(app: &AppHandle, terminal: &TerminalManager, frame: Value)
             log_remote_command(&format!("wiz: {action}"), outcome);
             response
         }
-        FrameType::OpenShell => {
-            emit_local_event(app, "system", "Vox requested interactive terminal shell");
-            let terminal = terminal.clone();
-            let result = tokio::task::spawn_blocking(move || terminal.open_shell()).await;
-            match result {
-                Ok(Ok(())) => {
-                    emit_local_event(app, "status", "Terminal session ready on MacBook");
-                    json!({ "id": id, "ok": true })
-                }
-                Ok(Err(err)) => {
-                    emit_local_event(app, "error", &format!("Failed to open shell: {err}"));
-                    json!({ "id": id, "ok": false, "error": err })
-                }
-                Err(err) => {
-                    emit_local_event(app, "error", &format!("Shell spawn error: {err}"));
-                    json!({ "id": id, "ok": false, "error": err.to_string() })
-                }
-            }
-        }
-        FrameType::RunCommand => {
-            let command = frame
-                .get("command")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
-            emit_local_event(app, "command", &format!("$ {command}"));
-            emit_local_event(app, "system", "Executing on MacBook...");
-            let terminal = terminal.clone();
-            let logged = command.clone();
-            let app_clone = app.clone();
-            let result = tokio::task::spawn_blocking(move || terminal.run_command(&command)).await;
-            let response = match result {
-                Ok(Ok((output, exit_code))) => {
-                    for line in output.lines() {
-                        let trimmed = line.trim_end();
-                        if !trimmed.is_empty() {
-                            emit_local_event(&app_clone, "output", trimmed);
-                        }
-                    }
-                    emit_local_event(&app_clone, "success", "Vox reading command output");
-                    json!({ "id": id, "ok": true, "output": output, "exit_code": exit_code })
-                }
-                Ok(Err(err)) => {
-                    emit_local_event(&app_clone, "error", &format!("Command failed: {err}"));
-                    json!({ "id": id, "ok": false, "error": err })
-                }
-                Err(err) => {
-                    emit_local_event(&app_clone, "error", &format!("Execution error: {err}"));
-                    json!({ "id": id, "ok": false, "error": err.to_string() })
-                }
-            };
-            let outcome = if response["ok"] == true {
-                "ran"
-            } else {
-                "failed"
-            };
-            log_remote_command(&logged, outcome);
-            response
-        }
-        FrameType::GuiAction => {
-            let command = frame
-                .get("command")
-                .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
-            emit_local_event(app, "command", &format!("gui: {command}"));
-            let logged = command.clone();
-            let app_clone = app.clone();
-            let result =
-                tokio::task::spawn_blocking(move || vox_desktop_control::execute(&command)).await;
-            let response = match result {
-                Ok(Ok(vox_desktop_control::GuiOutcome::Done(outcome))) => {
-                    emit_local_event(&app_clone, "success", &outcome);
-                    json!({ "id": id, "ok": true, "output": outcome })
-                }
-                Ok(Ok(vox_desktop_control::GuiOutcome::NeedsFallback(candidates))) => {
-                    emit_local_event(
-                        &app_clone,
-                        "system",
-                        &format!(
-                            "no local match, {} on-screen candidates need a model decision",
-                            candidates.len()
-                        ),
-                    );
-                    json!({ "id": id, "ok": false, "needs_llm_fallback": true, "candidates": candidates })
-                }
-                Ok(Err(err)) => {
-                    emit_local_event(&app_clone, "error", &format!("GUI action failed: {err}"));
-                    json!({ "id": id, "ok": false, "error": err })
-                }
-                Err(err) => {
-                    emit_local_event(&app_clone, "error", &format!("GUI execution error: {err}"));
-                    json!({ "id": id, "ok": false, "error": err.to_string() })
-                }
-            };
-            let outcome = if response["ok"] == true {
-                "ran"
-            } else {
-                "failed"
-            };
-            log_remote_command(&format!("gui: {logged}"), outcome);
-            response
-        }
     }
 }
 
@@ -409,7 +288,6 @@ async fn connect_and_serve(
     api_url: &str,
     vox_token: &str,
     device_id: &str,
-    terminal: &TerminalManager,
     link: &DeviceLinkState,
     consent: &mut watch::Receiver<bool>,
 ) -> Result<(), String> {
@@ -477,7 +355,7 @@ async fn connect_and_serve(
             });
             continue;
         }
-        let response = handle_frame(app, terminal, frame).await;
+        let response = handle_frame(app, frame).await;
         if sender
             .send(Message::Text(response.to_string().into()))
             .await
@@ -496,11 +374,10 @@ async fn connect_and_serve(
 /// Runs forever: while signed in with remote control enabled, registers this
 /// device (an idempotent upsert, so a different signed-in account or a
 /// consent change is picked up) and keeps a live socket to Core open so it
-/// can receive terminal commands. Reconnects on any drop.
+/// can receive supported frames. Reconnects on any drop.
 // ponytail: fixed retry delay, no exponential backoff — add if reconnect
 // storms against a struggling Core ever become a real problem.
 pub async fn run_supervisor(app: AppHandle) {
-    let terminal = app.state::<TerminalManager>().inner().clone();
     let device_identifier = local_device_identifier();
     let mut remote_control = app.state::<RemoteControl>().0.subscribe();
 
@@ -550,7 +427,6 @@ pub async fn run_supervisor(app: AppHandle) {
             &api_url,
             &session.vox_token,
             &device_id,
-            &terminal,
             link.inner(),
             &mut remote_control,
         )
@@ -562,6 +438,18 @@ pub async fn run_supervisor(app: AppHandle) {
         let still_enabled = *remote_control.borrow();
         if still_enabled {
             tokio::time::sleep(RETRY_DELAY).await;
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::FrameType;
+
+    #[test]
+    fn removed_frames_are_rejected() {
+        assert_eq!("wiz".parse::<FrameType>(), Ok(FrameType::Wiz));
+        for kind in ["gui_action", "open_shell", "run_command"] {
+            assert!(kind.parse::<FrameType>().is_err());
         }
     }
 }

@@ -20,7 +20,6 @@ vox-meeting-models = { path = "../crates/meeting-models" }
 vox-meeting-store = { path = "../crates/meeting-store" }
 anyhow = "1"
 vox-shared = { path = "../../vox-shared" }
-vox-desktop-control = { path = "../../vox-desktop-control" }
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-opener = "2"
 tauri-plugin-deep-link = "2"
@@ -42,7 +41,6 @@ sha2 = "0.10"
 rand = "0.8"
 dotenvy = "0.15"
 url = "2"
-portable-pty = "0.9.0"
 sysinfo = "0.39"
 starship-battery = "0.11"
 sonora = "=0.2.0"
