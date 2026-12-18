@@ -20,7 +20,6 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       page
         .getByRole("group", { name: "Theme", exact: true })
         .getByRole("radio", { name });
-    const source = (name) => page.getByRole("checkbox", { name });
     const toggle = page.getByRole("switch", {
       name: "Automatically record meetings",
     });
@@ -43,15 +42,17 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await button("Skip next detected call").click();
     await expect(page.getByText(/Vox will skip/)).toBeVisible();
     await button("Cancel skip").click();
-    await page.getByText("Zoom", { exact: true }).click();
-    await page.getByText("Slack huddles", { exact: true }).click();
-    await expect(source("Supported browsers")).toBeDisabled();
+    await expect(
+      page.getByRole("checkbox", {
+        name: /Zoom|Slack huddles|Supported browsers/,
+      }),
+    ).toHaveCount(0);
     await toggle.click();
     await expect(toggle).not.toBeChecked();
     await expect(button("Skip next detected call")).toHaveCount(0);
     await toggle.click();
-    await expect(source("Zoom")).not.toBeChecked();
-    await expect(source("Supported browsers")).toBeChecked();
+    await expect(toggle).toBeChecked();
+    await expect(button("Skip next detected call")).toBeVisible();
     await page.getByText("Transcripts and recaps").click();
     await expect(page.getByText(/Roman Hinglish/)).toBeVisible();
     await button("Change number").click();

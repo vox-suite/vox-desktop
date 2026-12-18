@@ -2,15 +2,8 @@ import { Button } from "@/components/ui/button";
 import { useAppUpdate } from "@/hooks/use-app-update";
 
 export function UpdateGate() {
-  const {
-    required,
-    latest,
-    busy,
-    message,
-    install,
-    check: recheck,
-    download,
-  } = useAppUpdate();
+  const { required, busy, message, action, label, openReleases } =
+    useAppUpdate();
   if (!required) return null;
   return (
     <div
@@ -27,10 +20,10 @@ export function UpdateGate() {
           Vox {__APP_VERSION__} is no longer supported. {message}
         </p>
         <div className="flex justify-center gap-2">
-          <Button disabled={busy} onClick={latest ? install : recheck}>
-            {latest ? "Restart to update" : "Check again"}
+          <Button disabled={busy} onClick={action}>
+            {label}
           </Button>
-          <Button variant="outline" onClick={download}>
+          <Button variant="outline" onClick={openReleases}>
             Download manually
           </Button>
         </div>

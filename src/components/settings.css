@@ -175,14 +175,12 @@
   margin: 10px 2px 0;
 }
 .settings-mode-caption svg,
-.settings-sources svg,
 .settings-disclosure svg {
   width: 15px;
   height: 15px;
   color: var(--muted-foreground);
 }
-.settings-mode-caption > span,
-.settings-sources span > span {
+.settings-mode-caption > span {
   display: grid;
   place-items: center;
   border: 1px solid var(--vox-border-strong);
@@ -191,14 +189,12 @@
   height: 16px;
   margin-left: auto;
 }
-.settings-mode-caption span svg,
-.settings-sources span span svg {
+.settings-mode-caption span svg {
   width: 12px;
   height: 12px;
   color: var(--primary-foreground);
 }
-.settings-modes input:checked ~ .settings-mode-caption span,
-.settings-sources input:checked + span > span {
+.settings-modes input:checked ~ .settings-mode-caption span {
   background: var(--primary);
   border-color: var(--primary);
 }
@@ -228,42 +224,10 @@
   background: var(--primary-foreground);
 }
 .settings-switch:focus-visible,
-.settings-sources input:focus-visible + span,
 .settings-disclosure summary:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 3px;
 }
-.settings-sources {
-  min-width: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 14px;
-}
-.settings-sources label {
-  position: relative;
-}
-.settings-sources label > span {
-  display: flex;
-  align-items: center;
-  cursor: pointer;
-  gap: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 8px 10px;
-  font-size: 13px;
-}
-.settings-sources span > span {
-  border-radius: 4px;
-  margin-left: 6px;
-}
-.settings-sources input:checked + span {
-  background: var(--vox-surface-raised);
-}
-.settings-sources label:hover > span {
-  border-color: var(--vox-border-strong);
-}
-.settings-sources input:disabled + span,
 .settings-switch:disabled {
   cursor: default;
 }
@@ -321,7 +285,6 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .settings-switch span,
-  .settings-sources label > span,
   .settings-preview,
   .settings-mini-logo,
   .settings-disclosure summary:after {
@@ -336,7 +299,6 @@
   .settings-modes label:is(:hover, :focus-within) .settings-mini-orbit {
     animation: settings-orbit 1.2s ease-out;
   }
-  .settings-sources input:checked + span span svg,
   .settings-mode-caption span svg {
     animation: settings-check 200ms ease-out;
   }
@@ -379,12 +341,6 @@
   .settings-content {
     padding-top: 20px;
   }
-  .settings-sources {
-    display: grid;
-  }
-  .settings-sources span > span {
-    margin-left: auto;
-  }
   .settings-auto h3 {
     flex: 1;
     min-width: 120px;
@@ -411,9 +367,6 @@
   }
   .settings-phone > [data-slot="icon-tile"] {
     display: none;
-  }
-  .settings-sources label > span {
-    flex-wrap: wrap;
   }
 }
 

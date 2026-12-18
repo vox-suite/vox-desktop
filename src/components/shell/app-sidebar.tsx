@@ -3,6 +3,8 @@ import { VoxLogo } from "@/components/vox-logo";
 import { meetingLibrary, meetingRecording } from "@/features/meetings/api";
 import {
   House,
+  Download,
+  RotateCw,
   NotebookPen,
   ChevronsUpDown,
   GanttChart,
@@ -152,7 +154,6 @@ export function AppSidebar({
   const themePref = useThemePref();
   const resolvedTheme = useTheme();
   const appUpdate = useAppUpdate();
-  const [updateDismissed, setUpdateDismissed] = useState<string | null>(null);
   const recorder = showWorkspaceFeatures ? meetingRecording(accountId) : null;
   const library = showWorkspaceFeatures ? meetingLibrary(accountId) : null;
   const needsAttention = useSyncExternalStore(
@@ -348,36 +349,6 @@ export function AppSidebar({
       </SidebarContent>
 
       <SidebarFooter className="gap-2 p-3 group-data-[collapsible=icon]:p-2">
-        {showWorkspaceFeatures &&
-          appUpdate.latest &&
-          updateDismissed !== appUpdate.latest && (
-            <div className="space-y-2 rounded-xl border border-line bg-ink/[0.03] p-3 group-data-[collapsible=icon]:hidden">
-              <div>
-                <p className="text-[13px] font-medium">
-                  Vox {appUpdate.latest} is ready
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  {appUpdate.message}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  disabled={appUpdate.busy}
-                  onClick={() => void appUpdate.install()}
-                >
-                  {appUpdate.installing ? "Updating…" : "Restart to update"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setUpdateDismissed(appUpdate.latest)}
-                >
-                  Later
-                </Button>
-              </div>
-            </div>
-          )}
         {showWorkspaceFeatures && (
           <>
             <SidebarVoiceControls {...voice} />
@@ -385,7 +356,7 @@ export function AppSidebar({
           </>
         )}
         <SidebarMenu className="gap-1">
-          <SidebarMenuItem>
+          <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
             <SidebarMenuButton
               tooltip="Settings"
               className="vox-sidebar-tab h-9 gap-3 px-3 text-muted-foreground"
@@ -399,6 +370,43 @@ export function AppSidebar({
               <Settings />
               <span>Settings</span>
             </SidebarMenuButton>
+            {showWorkspaceFeatures && appUpdate.showNotice && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label={`Vox ${appUpdate.latest} update`}
+                    title={appUpdate.message}
+                    className="mr-1 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/80 hover:text-background group-data-[collapsible=icon]:mr-0"
+                  >
+                    {appUpdate.downloaded ? <RotateCw /> : <Download />}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="right" align="end" className="w-56">
+                  <DropdownMenuLabel className="whitespace-normal text-xs text-muted-foreground">
+                    {appUpdate.message}
+                  </DropdownMenuLabel>
+                  <DropdownMenuItem
+                    disabled={appUpdate.busy}
+                    onSelect={(event) => {
+                      event.preventDefault();
+                      void appUpdate.action();
+                    }}
+                  >
+                    {appUpdate.label}
+                  </DropdownMenuItem>
+                  {!appUpdate.required && (
+                    <DropdownMenuItem
+                      disabled={appUpdate.busy}
+                      onSelect={appUpdate.ignore}
+                    >
+                      {appUpdate.downloaded ? "Later" : "Ignore"}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton

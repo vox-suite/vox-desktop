@@ -5,10 +5,6 @@ import {
   AudioLines,
   LogOut,
   Phone,
-  Video,
-  MessagesSquare,
-  Globe,
-  Check,
   SkipForward,
   RotateCcw,
 } from "lucide-react";
@@ -45,18 +41,26 @@ function DesktopUpdates() {
           <h3>Vox Desktop · v{__APP_VERSION__}</h3>
           <p role="status">{update.message}</p>
         </div>
-        <Button
-          size="sm"
-          variant="glass"
-          disabled={update.busy}
-          onClick={update.latest ? update.install : update.check}
-        >
-          {update.installing
-            ? "Updating…"
-            : update.latest
-              ? "Restart to update"
-              : "Check for updates"}
-        </Button>
+        <div className="flex items-center gap-2">
+          {update.showNotice && !update.downloaded && !update.required && (
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={update.busy}
+              onClick={update.ignore}
+            >
+              Ignore
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="glass"
+            disabled={update.busy}
+            onClick={update.action}
+          >
+            {update.label}
+          </Button>
+        </div>
       </div>
     </section>
   );
@@ -180,6 +184,8 @@ export function UserSettingsPage({
   );
 }
 
+const allSources: AutoRecordingSource[] = ["zoom", "slack", "browser"];
+
 function AutoMeetingRecordingSetting() {
   const recording = platform().meetings?.autoRecording;
   const [preference, setPreference] = useState<{
@@ -221,10 +227,8 @@ function AutoMeetingRecordingSetting() {
 
   if (!recording || (preference && !preference.supported)) return null;
 
-  async function savePreference(
-    enabled: boolean,
-    sources: AutoRecordingSource[],
-  ) {
+  async function savePreference(enabled: boolean) {
+    const sources = allSources;
     if (!recording || !preference || saving) return;
     setSaving(true);
     setError("");
@@ -276,9 +280,7 @@ function AutoMeetingRecordingSetting() {
               aria-describedby="auto-record-description"
               checked={preference.enabled}
               disabled={saving}
-              onCheckedChange={(enabled) =>
-                void savePreference(enabled, preference.sources)
-              }
+              onCheckedChange={(enabled) => void savePreference(enabled)}
             >
               <Switch.Thumb />
             </Switch.Root>
@@ -290,54 +292,24 @@ function AutoMeetingRecordingSetting() {
         )}
       </div>
       <p id="auto-record-description">
-        When enabled, Vox detects calls in the selected apps while it’s open and
-        sends clips of up to five minutes of microphone and computer audio to
-        Gemini for transcription.
+        While Vox is open, it detects Zoom calls, Slack huddles and calls in
+        supported browsers. It sends up to five minutes of microphone and
+        computer audio at a time to Gemini for transcription.
       </p>
-      {preference && (
-        <fieldset className="settings-sources" disabled={saving}>
-          <legend className="sr-only">Apps to detect</legend>
-          {(
-            [
-              ["zoom", "Zoom", Video],
-              ["slack", "Slack huddles", MessagesSquare],
-              ["browser", "Supported browsers", Globe],
-            ] as const
-          ).map(([source, label, Icon]) => {
-            const checked = preference.sources.includes(source);
-            const last = checked && preference.sources.length === 1;
-            return (
-              <label
-                key={source}
-                title={last ? "Keep at least one app selected" : undefined}
-              >
-                <input
-                  type="checkbox"
-                  className="sr-only"
-                  checked={checked}
-                  disabled={last}
-                  onChange={() => {
-                    const next = checked
-                      ? preference.sources.filter((value) => value !== source)
-                      : [...preference.sources, source];
-                    void savePreference(preference.enabled, next);
-                  }}
-                />
-                <span>
-                  <Icon aria-hidden />
-                  {label}
-                  <span aria-hidden>
-                    {checked && <Check strokeWidth={3} />}
-                  </span>
-                </span>
-              </label>
-            );
-          })}
-        </fieldset>
-      )}
-      {preference?.sources.length === 1 && (
-        <p>Select another app before removing the last one.</p>
-      )}
+      {preference?.enabled &&
+        !allSources.every((source) => preference.sources.includes(source)) && (
+          <p>
+            Your previous app restrictions are still active.{" "}
+            <Button
+              variant="link"
+              size="sm"
+              disabled={saving}
+              onClick={() => void savePreference(true)}
+            >
+              Enable all supported apps
+            </Button>
+          </p>
+        )}
       <div className="settings-options">
         {recording.setupAdapter && (
           <details className="settings-disclosure">
