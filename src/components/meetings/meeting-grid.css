@@ -1,29 +1,8 @@
 .meeting-grid-panel {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
   min-width: 0;
-}
-.meeting-grid-tools {
-  display: flex;
-  align-items: center;
-  padding: 0.75rem clamp(0.75rem, 2.5cqw, 2rem);
-  gap: 0.125rem;
-  border-bottom: 1px solid var(--border);
-}
-.meeting-grid-tools button:first-child {
-  margin-right: 0.5rem;
-}
-.meeting-grid-tools h2 {
-  font-size: 1.05rem;
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  margin-left: 0.5rem;
-}
-.meeting-grid-count {
-  margin-left: auto;
-  color: var(--muted-foreground);
-  font-size: 0.8rem;
 }
 .meeting-grid-scroll {
   overflow: auto;
@@ -199,51 +178,7 @@
 .meeting-more:hover {
   color: var(--foreground);
 }
-.meeting-calendar-switch {
-  display: flex;
-  background: var(--vox-surface);
-  border: 1px solid var(--border);
-  padding: 2px;
-  border-radius: 0.6rem;
-}
-.meeting-calendar-switch button {
-  font-size: 0.78rem;
-  font-weight: 500;
-  border-radius: 0.45rem;
-  padding: 0.3rem 0.75rem;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.meeting-calendar-switch button:is(:hover, [aria-pressed="true"]) {
-  color: var(--foreground);
-  background: var(--vox-selected);
-}
-@container meetings (max-width:48rem) {
-  .meeting-list-toolbar {
-    flex-wrap: wrap;
-  }
-  .meeting-calendar-switch {
-    order: 1;
-  }
-  .meeting-list-search {
-    order: 2;
-    flex: 1;
-    min-width: 10rem;
-  }
-  .meeting-list-toolbar .vox-page-title {
-    min-width: 55%;
-  }
-}
 @container meetings (max-width:34rem) {
-  .meeting-grid-count {
-    display: none;
-  }
-  .meeting-grid-tools h2 {
-    font-size: 0.9rem;
-  }
-  .meeting-calendar-switch button {
-    padding: 0.3rem 0.55rem;
-  }
   .meeting-month {
     grid-template-columns: repeat(7, minmax(0, 1fr));
     grid-auto-rows: minmax(min-content, 1fr);
@@ -271,12 +206,7 @@
   .meeting-list-search {
     min-width: 100%;
   }
-  .meeting-calendar-switch {
-    width: 100%;
-  }
-  .meeting-calendar-switch button {
-    flex: 1;
-  }
+
 }
 
 .meeting-hours {
@@ -342,40 +272,12 @@
   overflow: hidden;
 }
 
-.meeting-ask {
-  --tone: var(--vox-action);
-  --tint: 13%;
-  background-color: color-mix(
-    in srgb,
-    var(--tone) var(--tint),
-    var(--background)
-  );
-  color: var(--foreground);
-}
-.meeting-ask:is(:hover, [aria-expanded="true"]) {
-  --tint: 22%;
-}
-.meeting-ask:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
 @media not (prefers-reduced-transparency: reduce) {
-  .meeting-event,
-  .meeting-ask {
+  .meeting-event {
     background-image: var(--vox-glass-reflection);
     box-shadow:
       var(--vox-glass-rim),
       inset 0 0 0 1px color-mix(in srgb, var(--tone) 23%, transparent);
-  }
-  .meeting-ask {
-    background-image:
-      radial-gradient(
-        ellipse at 50% 0%,
-        color-mix(in srgb, var(--tone) 24%, transparent),
-        transparent 75%
-      ),
-      var(--vox-glass-reflection);
   }
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     .meeting-week .meeting-event {

@@ -13,6 +13,7 @@ const buttonVariants = cva(
           "border-input bg-surface hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+        glass: "vox-glass-action",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
@@ -33,6 +34,9 @@ const buttonVariants = cva(
         "icon-lg": "size-9",
       },
     },
+    compoundVariants: [
+      { variant: "glass", size: "sm", className: "h-9 rounded-full px-4 font-semibold" },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

@@ -10,14 +10,9 @@ import { sourceLabel } from "./timeline-matrix-model";
 import { TimelineMatrix } from "@/components/timeline-matrix";
 import { CanvasWorkbench } from "@/components/ui/canvas-panel";
 import { TimelineEntryPanel } from "@/components/timeline-entry-panel";
-import { daysFrom } from "@/lib/span-format";
-import type { DateRange } from "react-day-picker";
-import {
-  addDays,
-  addMonths,
-  startOfDay,
-  startOfMonth,
-} from "@/lib/span-layout";
+import { PageHeader } from "@/components/ui/page-container";
+import { DateControls } from "./date-controls";
+import { useDateFilter } from "./use-date-filter";
 import {
   TIMELINE_PAGE_SIZE,
   timelineApi,
@@ -26,8 +21,6 @@ import {
 } from "@/features/timeline/api";
 import { dayKey, timelineDays } from "@/features/timeline/day-store";
 import { loadMoreDay, useTimelineDays } from "@/hooks/use-timeline-days";
-import { TimelineHeader, type ViewMode } from "./spans";
-
 const loadMoreTimelineDay = (day: string) => loadMoreDay("", day);
 
 export function TimelineView({
@@ -35,37 +28,14 @@ export function TimelineView({
 }: { onOpenMeeting?: (id: string) => void } = {}) {
   const voiceFilter = useDesktopContext().timeline;
   const [refresh, setRefresh] = useState(0);
-  const [mode, setMode] = useState<ViewMode>("week");
-  const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
-  const [range, setRange] = useState<DateRange | null>(null);
+  const filter = useDateFilter("week", new Date());
+  const { days, mode, custom } = filter;
   const [types, setTypes] = useState<TimelineEventType[]>([]);
   const [selected, setSelected] = useState<TimelineEntry | null>(null);
   const [metaError, setMetaError] = useState("");
 
-  const customRange = !!(range?.from && range.to);
-  const days = useMemo(() => {
-    if (range?.from && range.to)
-      return daysFrom(
-        range.from,
-        Math.min(
-          31,
-          Math.round(
-            (startOfDay(range.to).getTime() -
-              startOfDay(range.from).getTime()) /
-              864e5,
-          ) + 1,
-        ),
-      );
-    if (mode === "day") return [anchor];
-    if (mode === "month") {
-      const start = startOfMonth(anchor);
-      const monthLength = addDays(addMonths(start, 1), -1).getDate();
-      return daysFrom(start, monthLength);
-    }
-    return daysFrom(addDays(anchor, -anchor.getDay()), 7);
-  }, [anchor, mode, range]);
-
-  const scope = days.length === 1 ? "day" : customRange ? "week" : mode;
+  const scope =
+    days.length === 1 ? "day" : custom || mode === "all" ? "week" : mode;
   const store = useTimelineDays(days, "", !voiceFilter);
 
   useEffect(() => {
@@ -175,9 +145,7 @@ export function TimelineView({
     );
   };
   const openDay = (date: Date) => {
-    setMode("day");
-    setRange(null);
-    setAnchor(startOfDay(date));
+    filter.select("day", date);
   };
   const totalCount = store.countsReady
     ? Array.from(store.counts.values()).reduce(
@@ -213,51 +181,17 @@ export function TimelineView({
             if (button instanceof HTMLButtonElement) opener.current = button;
           }}
         >
-          <TimelineHeader
-            onToday={() => {
-              if (voiceFilter) desktopStore.patch({ timeline: null });
-              openDay(new Date());
-            }}
-            range={range}
-            onRangeChange={(next) => {
-              setRange(next);
-              if (next?.from) {
-                setAnchor(startOfDay(next.from));
-                setMode(
-                  next.to &&
-                    startOfDay(next.to).getTime() !==
-                      startOfDay(next.from).getTime()
-                    ? "week"
-                    : "day",
-                );
-              }
-            }}
-            anchor={anchor}
-            days={mode === "day" && !customRange ? [anchor] : days}
-            mode={mode}
-            loading={loading}
-            onReload={reload}
-            onModeChange={(next) => {
-              setRange(null);
-              setMode(next);
-            }}
-            onPrev={() => {
-              if (range) setRange(null);
-              setAnchor((date) =>
-                mode === "month"
-                  ? addMonths(date, -1)
-                  : addDays(date, mode === "week" ? -7 : -1),
-              );
-            }}
-            onNext={() => {
-              if (range) setRange(null);
-              setAnchor((date) =>
-                mode === "month"
-                  ? addMonths(date, 1)
-                  : addDays(date, mode === "week" ? 7 : 1),
-              );
-            }}
-          />
+          <PageHeader className="flex-wrap gap-x-4 gap-y-2">
+            <DateControls
+              title="Timeline"
+              filter={filter}
+              loading={loading}
+              onReload={reload}
+              onToday={() => {
+                if (voiceFilter) desktopStore.patch({ timeline: null });
+              }}
+            />
+          </PageHeader>
           {(metaError || (error && hasEntries)) && (
             <Alert className="mx-3 mt-2 w-auto">
               <CircleAlert aria-hidden />
@@ -281,7 +215,12 @@ export function TimelineView({
               <div className="overflow-auto p-6">
                 <div className="mb-4 flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">
-                    {voiceFilter.source ? sourceLabel(voiceFilter.source) : voiceFilter.spendingOnly ? "Spending" : "Entries"} ·{" "}
+                    {voiceFilter.source
+                      ? sourceLabel(voiceFilter.source)
+                      : voiceFilter.spendingOnly
+                        ? "Spending"
+                        : "Entries"}{" "}
+                    ·{" "}
                     {voiceFilter.startAt && voiceFilter.endAt
                       ? `${new Date(voiceFilter.startAt).toLocaleDateString()} – ${new Date(voiceFilter.endAt).toLocaleDateString()} · ${voiceFilter.timezone}`
                       : "All time"}

@@ -1,8 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import {
   addDays,
-  addMonths,
-  addWeeks,
   eachDayOfInterval,
   endOfMonth,
   endOfWeek,
@@ -11,19 +9,11 @@ import {
   startOfMonth,
   startOfWeek,
 } from "date-fns";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import type { MeetingSummary } from "@/features/meetings/types";
 import { dayMinutes, layoutWeek, type WeekBlock } from "./week-layout";
 import "./meeting-grid.css";
 
-export type CalendarView = "Week" | "Month" | "Agenda";
-const monday = { weekStartsOn: 1 } as const;
 const key = (value: Date) => format(value, "yyyy-MM-dd");
-function rangeStart(view: CalendarView, date: Date) {
-  return view === "Week" ? startOfWeek(date, monday) : startOfMonth(date);
-}
-
 function tone(m: MeetingSummary) {
   if (m.state === "recording") return "live";
   if (
@@ -44,41 +34,30 @@ export function MeetingGrid({
   today,
   groups,
   time,
-  onMove,
   onDay,
   onOpen,
   status,
   loading,
   hidden,
 }: {
-  view: Exclude<CalendarView, "Agenda">;
+  view: "week" | "month";
   anchor: Date;
   today: Date;
   groups: Map<string, MeetingSummary[]>;
   time: Intl.DateTimeFormat;
-  onMove: (date: Date) => void;
   onDay: (date: Date) => void;
   onOpen: (id: string) => void;
   status: (meeting: MeetingSummary) => React.ReactNode;
   loading: boolean;
   hidden: boolean;
 }) {
-  const week = view === "Week";
-  const start = rangeStart(view, anchor);
+  const week = view === "week";
+  const start = week ? startOfWeek(anchor) : startOfMonth(anchor);
   const end = week ? addDays(start, 6) : endOfMonth(start);
   const days = eachDayOfInterval({
-    start: startOfWeek(start, monday),
-    end: endOfWeek(end, monday),
+    start: startOfWeek(start),
+    end: endOfWeek(end),
   });
-  const label = isSameMonth(start, end)
-    ? format(start, "MMMM yyyy")
-    : format(
-        start,
-        start.getFullYear() === end.getFullYear() ? "MMM" : "MMM yyyy",
-      ) +
-      " – " +
-      format(end, "MMM yyyy");
-  const move = week ? addWeeks : addMonths;
   const range = key(start);
   const blocks = week
     ? layoutWeek(days, groups, time.resolvedOptions().timeZone)
@@ -184,36 +163,14 @@ export function MeetingGrid({
       aria-label="Meeting calendar"
       aria-busy={loading}
     >
-      <div className="meeting-grid-tools">
-        <Button variant="outline" size="sm" onClick={() => onMove(today)}>
-          Today
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={"Previous " + view.toLowerCase()}
-          onClick={() => onMove(move(anchor, -1))}
-        >
-          <ChevronLeft />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={"Next " + view.toLowerCase()}
-          onClick={() => onMove(move(anchor, 1))}
-        >
-          <ChevronRight />
-        </Button>
-        <h2 aria-live="polite">{label}</h2>
-        <span className="meeting-grid-count">
-          {loading ? "Loading…" : total + " meeting" + (total === 1 ? "" : "s")}
-        </span>
-      </div>
+      <span className="sr-only" aria-live="polite">
+        {loading ? "Loading…" : total + " meeting" + (total === 1 ? "" : "s")}
+      </span>
       <div className="meeting-grid-scroll" ref={scroller}>
         <div className={week ? "meeting-week" : "meeting-month"}>
           {week && (
             <div className="meeting-grid-head meeting-hour">
-              {format(start, "'W'I")}
+              {format(start, "'W'w")}
             </div>
           )}
           {rows.slice(0, 7).map(({ date, list }) => (

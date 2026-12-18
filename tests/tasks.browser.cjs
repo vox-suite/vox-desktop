@@ -16,7 +16,13 @@ const {
     const click = (name) =>
       page.getByRole("button", { name, exact: true }).click({ timeout: 4000 });
     const details = page.locator("#task-details");
-    await expect(page.getByRole("heading", { name: "To do" })).toBeVisible();
+    const create = page.getByRole("button", { name: "New task" });
+    await expect(create).toHaveCSS("background-image", /gradient/);
+    await expect(create.locator("svg")).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Refresh tasks" }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^To do/ })).toBeVisible();
     await expect(page.locator(".task-entry time")).toHaveAttribute(
       "datetime",
       "2029-01-11T11:00:00Z",
@@ -70,10 +76,10 @@ const {
     await search.fill("");
     await click("Open meeting");
     await expect(page).toHaveURL(/#meeting$/);
-    await page.getByRole("button", { name: /^Today,/ }).click();
+    await click("Today");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
-    await click("All dates");
-    await expect(page.getByRole("tab")).toHaveCount(0);
+    await page.getByRole("tab", { name: "All" }).click();
+    await expect(page.getByRole("tab")).toHaveCount(4);
     await expect(
       page.locator("[data-page-header] input[type=search]"),
     ).toBeVisible();
@@ -81,7 +87,7 @@ const {
       page
         .locator(".task-open")
         .dragTo(page.locator(`.task-group[data-state="${state}"]`), {
-          targetPosition: { x: 45, y: 60 },
+          targetPosition: { x: 30, y: 16 },
           timeout: 4500,
         });
     await dragTo("done");
@@ -133,6 +139,20 @@ const {
       "Review budget",
       "Send the launch proposal",
     ]);
+    await page.getByTitle("Select date range").click();
+    await page.getByRole("button", { name: /January 11.*2029/ }).click();
+    await page.getByRole("button", { name: /January 13.*2029/ }).click();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTitle("Select date range")).toContainText(
+      "Jan 11 – Jan 13",
+    );
+    await expect(page.locator(".task-open")).toHaveText(["Review budget"]);
+    await page.getByTitle("Next", { exact: true }).click();
+    await expect(page.getByTitle("Select date range")).toContainText(
+      "Jan 14 – Jan 16",
+    );
+    await expect(page.locator(".task-open")).toHaveCount(0);
+    await page.getByTitle("Previous", { exact: true }).click();
     await click("Review budget");
     await expect(details).toContainText("Compare January invoices");
     await click("Edit");
@@ -141,12 +161,13 @@ const {
     await expect(details).toContainText("No description yet.");
     await page.keyboard.press("Escape");
     await expect(details).toHaveCount(0);
-    await page.getByRole("button", { name: /^Overdue/ }).click();
+    await click("Today");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
     await expect(page.getByText("Review budget")).toBeVisible();
+    await page.getByRole("button", { name: /^To do/ }).click();
     await click("Mark done");
     await expect(page.getByText("Review budget")).toHaveCount(0);
-    await page.getByRole("button", { name: /^Today,/ }).click();
+    await page.getByRole("button", { name: /^Done/ }).click();
     await expect(page.getByText("Review budget")).toBeVisible();
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.setViewportSize({ width: 390, height: 760 });
@@ -154,7 +175,7 @@ const {
       "animation-name",
       "none",
     );
-    await expect(page.getByRole("button", { name: /^Overdue/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Done/ })).toBeVisible();
     expect(
       await page
         .locator(".tasks-page [data-page-body]")

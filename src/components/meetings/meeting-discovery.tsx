@@ -87,11 +87,7 @@ export function MeetingDiscovery({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="meeting-ask h-9 rounded-full px-4 font-semibold"
-        >
+        <Button variant="glass" size="sm">
           Ask Vox
         </Button>
       </DialogTrigger>

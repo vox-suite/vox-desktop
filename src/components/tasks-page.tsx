@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Search, Plus, RefreshCw } from "lucide-react";
+import { Search } from "lucide-react";
 import { platform } from "@/platform";
 import {
   PageBody,
@@ -19,7 +19,9 @@ import {
 } from "@/components/ui/dialog";
 
 import { TaskRows } from "./task-workload";
-import { TaskDeadlines } from "./task-deadlines";
+import { addDays } from "date-fns";
+import { DateControls } from "./date-controls";
+import { useDateFilter } from "./use-date-filter";
 import "./tasks.css";
 import { CanvasWorkbench } from "@/components/ui/canvas-panel";
 import type { ChecklistChange } from "./task-checklist";
@@ -64,14 +66,8 @@ export function TasksPage({
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState<string>();
   const busy = saving !== undefined;
-  const [selectedDate, setFilter] = useState("");
-  const filter =
-    selectedDate &&
-    selectedDate !== "overdue" &&
-    Date.parse(selectedDate) < new Date(asOf).setHours(0, 0, 0, 0)
-      ? ""
-      : selectedDate;
-  const [refreshing, setRefreshing] = useState(false);
+  const filter = useDateFilter("all", new Date(asOf));
+  const [status, setStatus] = useState<(typeof states)[number]>();
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
   const [stale, setStale] = useState(false);
@@ -185,7 +181,8 @@ export function TasksPage({
               : "Subtasks updated",
       );
       if (!id) {
-        setFilter("");
+        filter.select("all");
+        setStatus("confirmed");
         setOpen(false);
         setQuery("");
       }
@@ -212,8 +209,6 @@ export function TasksPage({
     (sum, t) => sum + (t.remaining_minutes ?? 0),
     0,
   );
-  const missing = active.filter((t) => !t.remaining_minutes).length;
-  const review = items?.filter((t) => t.state === "suggested").length ?? 0;
   const matching = items?.filter(
     (t) =>
       t.state !== "expired" &&
@@ -222,13 +217,19 @@ export function TasksPage({
         t.description?.toLowerCase().includes(search) ||
         t.subtasks?.some((step) => step.title.toLowerCase().includes(search))),
   );
-  const filtered = matching?.filter(
-    (t) =>
-      !filter ||
-      (filter === "overdue"
-        ? t.state === "confirmed" && Date.parse(t.due) <= asOf
-        : new Date(t.due).toDateString() === filter),
-  );
+  const start = filter.days[0].getTime();
+  const end = addDays(filter.days[filter.days.length - 1], 1).getTime();
+  const filtered = matching?.filter((task) => {
+    const due = Date.parse(task.due);
+    return filter.mode === "all" || (due >= start && due < end);
+  });
+  const state =
+    status ??
+    states.find((value) => filtered?.some((t) => t.state === value)) ??
+    "confirmed";
+  const rows = filtered
+    ?.filter((t) => t.state === state)
+    .sort((a, b) => created(b) - created(a));
   const dragged =
     dragId && !busy && !moves.has(dragId)
       ? filtered?.find((task) => task.id === dragId)
@@ -282,16 +283,14 @@ export function TasksPage({
               )}
               <div>
                 <h1 className="vox-page-title">Tasks</h1>
-                {items && (
+                {total > 0 && (
                   <div
                     className="text-xs text-muted-foreground"
                     aria-live="polite"
                   >
                     {[
-                      total ? `${done} of ${total} done` : "",
+                      `${done} of ${total} done`,
                       minutes ? duration(minutes) + " estimated" : "",
-                      missing ? missing + " unestimated" : "",
-                      review || !total ? review + " to review" : "",
                     ]
                       .filter(Boolean)
                       .join(" · ")}
@@ -302,108 +301,85 @@ export function TasksPage({
             <label className="relative order-last w-full @min-[36rem]/tasks:order-none @min-[36rem]/tasks:ml-auto @min-[36rem]/tasks:w-52">
               <Search
                 aria-hidden
-                className="absolute left-2.5 top-2 size-4 text-muted-foreground"
+                className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
               />
               <Input
                 type="search"
-                className="pl-8"
+                className="h-9 pl-8"
                 placeholder="Search tasks"
                 aria-label="Search tasks"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>
-            <div className="flex items-center gap-2">
-              <Button
-                size="icon-sm"
-                variant="ghost"
-                disabled={busy || refreshing}
-                aria-label="Refresh tasks"
-                onClick={async () => {
-                  setRefreshing(true);
-                  try {
-                    await refresh();
-                  } finally {
-                    setRefreshing(false);
-                  }
-                }}
-              >
-                <RefreshCw
-                  className={refreshing ? "motion-safe:animate-spin" : ""}
-                />
-              </Button>
-              <Dialog
-                open={open}
-                onOpenChange={(value) => {
-                  if (busy) return;
-                  setFailure("");
-                  if (value) requestId.current = crypto.randomUUID();
-                  setOpen(value);
-                }}
-              >
-                <DialogTrigger asChild>
-                  <Button aria-label="New task">
-                    <Plus />
-                    <span>New task</span>
+            <Dialog
+              open={open}
+              onOpenChange={(value) => {
+                if (busy) return;
+                setFailure("");
+                if (value) requestId.current = crypto.randomUUID();
+                setOpen(value);
+              }}
+            >
+              <DialogTrigger asChild>
+                <Button variant="glass" size="sm">
+                  New task
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>New task</DialogTitle>
+                  <DialogDescription>
+                    This task will appear in your To do list.
+                  </DialogDescription>
+                </DialogHeader>
+                <form
+                  className="grid gap-4 text-sm"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const data = new FormData(event.currentTarget);
+                    void save({
+                      title: String(data.get("title")).trim(),
+                      ...(data.get("description")
+                        ? {
+                            description: String(data.get("description")).trim(),
+                          }
+                        : {}),
+                      due: new Date(String(data.get("due"))).toISOString(),
+                      request_id: requestId.current,
+                    });
+                  }}
+                >
+                  <label className="grid gap-2">
+                    Task
+                    <Input
+                      name="title"
+                      required
+                      maxLength={500}
+                      pattern=".*\S.*"
+                      placeholder="Send the project proposal"
+                    />
+                  </label>
+                  <label className="grid gap-2">
+                    Description (optional)
+                    <Textarea
+                      name="description"
+                      maxLength={4000}
+                      className="max-h-40"
+                      placeholder="Add context or next steps"
+                    />
+                  </label>
+                  <label className="grid gap-2">
+                    Deadline
+                    <Input name="due" type="datetime-local" required />
+                  </label>
+                  {failure && <p role="alert">{failure}</p>}
+                  <Button type="submit" disabled={busy}>
+                    Add task
                   </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>New task</DialogTitle>
-                    <DialogDescription>
-                      This task will appear in your To do list.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <form
-                    className="grid gap-4 text-sm"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const data = new FormData(event.currentTarget);
-                      void save({
-                        title: String(data.get("title")).trim(),
-                        ...(data.get("description")
-                          ? {
-                              description: String(
-                                data.get("description"),
-                              ).trim(),
-                            }
-                          : {}),
-                        due: new Date(String(data.get("due"))).toISOString(),
-                        request_id: requestId.current,
-                      });
-                    }}
-                  >
-                    <label className="grid gap-2">
-                      Task
-                      <Input
-                        name="title"
-                        required
-                        maxLength={500}
-                        pattern=".*\S.*"
-                        placeholder="Send the project proposal"
-                      />
-                    </label>
-                    <label className="grid gap-2">
-                      Description (optional)
-                      <Textarea
-                        name="description"
-                        maxLength={4000}
-                        className="max-h-40"
-                        placeholder="Add context or next steps"
-                      />
-                    </label>
-                    <label className="grid gap-2">
-                      Deadline
-                      <Input name="due" type="datetime-local" required />
-                    </label>
-                    {failure && <p role="alert">{failure}</p>}
-                    <Button type="submit" disabled={busy}>
-                      Add task
-                    </Button>
-                  </form>
-                </DialogContent>
-              </Dialog>
-            </div>
+                </form>
+              </DialogContent>
+            </Dialog>
           </PageHeader>
           {stale && (
             <p role="alert" className="px-5 text-sm">
@@ -419,138 +395,140 @@ export function TasksPage({
             </p>
           )}
           <PageBody className="@container px-(--vox-page-inset) pb-5">
-            {!matching && !stale && (
-              <div aria-hidden className="task-deadlines task-loading" />
-            )}
-            {matching && (
-              <TaskDeadlines
-                tasks={matching}
-                asOf={asOf}
-                filter={filter}
-                onFilter={setFilter}
-              />
-            )}
-
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2">
+              <DateControls title="Tasks" filter={filter} allLabel="All" />
+            </div>
             <div className="task-board">
-              {states.map((state) => {
-                const acceptsDrop = destination === state;
-                const rows = filtered
-                  ?.filter((t) => t.state === state)
-                  .sort((a, b) => created(b) - created(a));
-                const { icon: Icon, tone, label, empty } = groups[state];
-                return (
-                  <section
-                    key={state}
-                    aria-label={label}
-                    className="task-group"
-                    data-drop={
-                      acceptsDrop ? (overTarget ? "over" : "ready") : undefined
-                    }
-                    onDragOver={(event) => {
-                      if (!acceptsDrop) return;
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = "move";
-                      setOverTarget(true);
-                    }}
-                    onDragLeave={(event) => {
-                      if (
-                        acceptsDrop &&
-                        !event.currentTarget.contains(
-                          event.relatedTarget as Node | null,
-                        )
-                      )
-                        setOverTarget(false);
-                    }}
-                    onDrop={(event) => {
-                      if (!acceptsDrop || !dragged) return;
-                      event.preventDefault();
-                      dragTask();
-                      if (
-                        event.dataTransfer.getData("application/x-vox-task") ===
-                        dragged.id
-                      )
-                        void move(dragged, state);
-                    }}
-                    data-state={state}
+              <div className="flex flex-wrap items-center gap-2 py-3">
+                <div
+                  className="task-status"
+                  role="group"
+                  aria-label="Task status"
+                >
+                  {states.map((value) => {
+                    const acceptsDrop = destination === value;
+                    const count = filtered?.filter(
+                      (t) => t.state === value,
+                    ).length;
+                    return (
+                      <button
+                        key={value}
+                        aria-pressed={state === value}
+                        onClick={() => setStatus(value)}
+                        className="task-group"
+                        data-drop={
+                          acceptsDrop
+                            ? overTarget
+                              ? "over"
+                              : "ready"
+                            : undefined
+                        }
+                        onDragOver={(event) => {
+                          if (!acceptsDrop) return;
+                          event.preventDefault();
+                          event.dataTransfer.dropEffect = "move";
+                          setOverTarget(true);
+                        }}
+                        onDragLeave={(event) => {
+                          if (
+                            acceptsDrop &&
+                            !event.currentTarget.contains(
+                              event.relatedTarget as Node | null,
+                            )
+                          )
+                            setOverTarget(false);
+                        }}
+                        onDrop={(event) => {
+                          if (!acceptsDrop || !dragged) return;
+                          event.preventDefault();
+                          dragTask();
+                          if (
+                            event.dataTransfer.getData(
+                              "application/x-vox-task",
+                            ) === dragged.id
+                          )
+                            void move(dragged, value);
+                        }}
+                        data-state={value}
+                      >
+                        {groups[value].label} <span>{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {state === "confirmed" && (
+                  <div
+                    className="task-grouping"
+                    role="group"
+                    aria-label="Group to do by"
                   >
-                    <header className="flex items-center gap-2 px-1 py-2">
-                      <Icon aria-hidden className={"size-4 " + tone} />
-                      <h2 className="vox-section-title">{label}</h2>
-                      {rows && (
-                        <span className="rounded-md bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
-                          {rows.length}
-                        </span>
-                      )}
-                      {state === "confirmed" && (
-                        <div
-                          className="task-grouping"
-                          role="group"
-                          aria-label="Group to do by"
-                        >
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            aria-pressed={!byEffort}
-                            onClick={() => setByEffort(false)}
-                          >
-                            Deadline
-                          </Button>
-                          <Button
-                            size="xs"
-                            variant="ghost"
-                            aria-pressed={byEffort}
-                            onClick={() => setByEffort(true)}
-                          >
-                            Effort
-                          </Button>
-                        </div>
-                      )}
-                    </header>
-                    {!rows && !stale && (
-                      <div
-                        role="status"
-                        aria-label="Loading tasks"
-                        className="my-2 h-28 rounded-xl bg-muted motion-safe:animate-pulse"
-                      />
-                    )}
-                    {rows?.length === 0 && (
-                      <p className="task-empty">
-                        {search || filter ? "No matching tasks" : empty}
-                      </p>
-                    )}
-                    {rows && (
-                      <TaskRows
-                        tasks={rows}
-                        active={state === "confirmed"}
-                        byEffort={byEffort}
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-pressed={!byEffort}
+                      onClick={() => setByEffort(false)}
+                    >
+                      Deadline
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-pressed={byEffort}
+                      onClick={() => setByEffort(true)}
+                    >
+                      Effort
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <section
+                aria-label={groups[state].label}
+                data-state={state}
+                className="task-list"
+              >
+                {!rows && !stale && (
+                  <div
+                    role="status"
+                    aria-label="Loading tasks"
+                    className="my-2 h-28 rounded-xl bg-muted motion-safe:animate-pulse"
+                  />
+                )}
+                {rows?.length === 0 && (
+                  <p className="task-empty">
+                    {search || filter.mode !== "all"
+                      ? "No matching tasks"
+                      : groups[state].empty}
+                  </p>
+                )}
+                {rows && (
+                  <TaskRows
+                    tasks={rows}
+                    active={state === "confirmed"}
+                    byEffort={byEffort}
+                    asOf={asOf}
+                    render={(task) => (
+                      <TaskCard
+                        key={task.id}
                         asOf={asOf}
-                        render={(task) => (
-                          <TaskCard
-                            key={task.id}
-                            asOf={asOf}
-                            task={task}
-                            estimate={(remaining_minutes) =>
-                              void save({ remaining_minutes }, task.id)
-                            }
-                            saving={saving === task.id || moves.has(task.id)}
-                            busy={busy || moves.has(task.id)}
-                            openMeeting={onOpenMeeting}
-                            onDragTask={dragTask}
-                            selected={selectedId === task.id}
-                            onSelect={(button) => {
-                              trigger.current = button;
-                              select(
-                                selectedId === task.id ? undefined : task.id,
-                              );
-                            }}
-                            move={(next) => void move(task, next)}
-                          />
-                        )}
+                        task={task}
+                        estimate={(remaining_minutes) =>
+                          void save({ remaining_minutes }, task.id)
+                        }
+                        saving={saving === task.id || moves.has(task.id)}
+                        busy={busy || moves.has(task.id)}
+                        openMeeting={onOpenMeeting}
+                        onDragTask={dragTask}
+                        selected={selectedId === task.id}
+                        onSelect={(button) => {
+                          trigger.current = button;
+                          select(selectedId === task.id ? undefined : task.id);
+                        }}
+                        move={(next) => void move(task, next)}
                       />
                     )}
-                  </section>
-                );
-              })}
+                  />
+                )}
+              </section>
             </div>
           </PageBody>
 

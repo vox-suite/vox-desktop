@@ -146,31 +146,30 @@ const assert = require("node:assert/strict");
     const back = detail.getByRole("button", { name: "Back to meetings" });
     await back.click();
     await expect(page.locator(".meeting-week")).toBeVisible();
-    await page.getByRole("button", { name: "Previous week" }).click();
+    await page.getByRole("button", { name: "Previous" }).click();
     await expect(open("Product planning follow-up")).toHaveCount(0);
-    await page.getByRole("button", { name: "Next week" }).click();
+    await page.getByRole("button", { name: "Next" }).click();
     await open("Product planning follow-up").click();
     await back.click();
-    await page.getByRole("button", { name: "Month", exact: true }).click();
+    await page.getByRole("tab", { name: "Month", exact: true }).click();
     await expect(page.locator(".meeting-month")).toBeVisible();
     await page
       .getByRole("button", { name: "Wednesday, October 28, 2026", exact: true })
       .click();
-    const day = page.getByRole("button", {
-      name: /October 28, 2026, 1 meeting/,
-    });
-    await expect(day).toHaveAttribute("data-selected-single", "true");
+    const day = page.getByRole("tab", { name: "Day" });
+    await expect(day).toHaveAttribute("aria-selected", "true");
     await expect(open("Design review")).toHaveCount(0);
     await open("Product planning follow-up").click();
     await expect(page.locator(".meeting-browser")).toBeHidden();
     await back.click();
-    await expect(day).toHaveAttribute("data-selected-single", "true");
+    await expect(day).toHaveAttribute("aria-selected", "true");
     await expect(open("Design review")).toHaveCount(0);
-    await page.getByRole("button", { name: "All meetings" }).click();
+    await page.getByRole("tab", { name: "Agenda" }).click();
     await expect(open("Design review")).toBeVisible();
-    await page.getByRole("button", { name: /next month/i }).click();
-    await expect(page.getByText("No meetings in November 2026")).toBeVisible();
-    await page.getByRole("button", { name: /previous month/i }).click();
+    await page.getByRole("tab", { name: "Month" }).click();
+    await page.getByTitle("Next", { exact: true }).click();
+    await expect(page.getByTitle("Select date range")).toContainText("Nov 1");
+    await page.getByTitle("Previous", { exact: true }).click();
     const search = page.getByRole("searchbox", { name: "Search meetings" });
     await search.fill("planning notes 22");
     await expect(open("Planning notes 22")).toBeVisible();
@@ -198,13 +197,12 @@ const assert = require("node:assert/strict");
       false,
     );
     await detail.getByRole("button", { name: "Back to meetings" }).click();
-    const calendarToggle = page.getByRole("button", { name: "Oct 2026" });
-    await expect(day).toBeHidden();
-    await calendarToggle.click();
-    await day.click();
-    await expect(day).toBeHidden();
+    await page.getByTitle("Select date range").click();
+    await page.getByRole("button", { name: /October 28.*2026/ }).click();
+    await page.keyboard.press("Escape");
+    await expect(day).toHaveAttribute("aria-selected", "true");
     await expect(open("Design review")).toHaveCount(0);
-    await page.getByRole("button", { name: "All meetings" }).click();
+    await page.getByRole("tab", { name: "Agenda" }).click();
     await open("Design review").click();
     await expect(
       detail

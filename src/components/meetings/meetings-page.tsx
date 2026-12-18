@@ -13,8 +13,9 @@ import {
   Search,
   AudioLines,
 } from "lucide-react";
-import { Calendar } from "@/components/ui/calendar";
-import { format, startOfMonth, startOfISOWeek, subDays } from "date-fns";
+import { DateControls } from "../date-controls";
+import { useDateFilter } from "../use-date-filter";
+import { format, subDays } from "date-fns";
 import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ import type { MeetingSummary } from "@/features/meetings/types";
 import { MeetingDiscovery } from "./meeting-discovery";
 import { MeetingDetail } from "./meeting-detail";
 import "./meetings.css";
-import { MeetingGrid, type CalendarView } from "./meeting-grid";
+import { MeetingGrid } from "./meeting-grid";
 
 const processingLabel = {
   transcribing: "Transcribing",
@@ -110,13 +111,6 @@ export function MeetingsPage({
   const library = meetingLibrary(accountId);
   const state = useSyncExternalStore(library.subscribe, library.snapshot);
   const [search, setSearch] = useState(state.search);
-  const [view, setView] = useState<CalendarView>(
-    state.search ? "Agenda" : "Week",
-  );
-  const [cursor, setCursor] = useState<Date>();
-  const [month, setMonth] = useState<Date>();
-  const [day, setDay] = useState<Date>();
-  const [calendarOpen, setCalendarOpen] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(
       () => void library.setSearch(search.trim()),
@@ -174,35 +168,29 @@ export function MeetingsPage({
   }, [items, timezone]);
   const today = dates.date.format(new Date());
   const latest = dates.groups.keys().next().value ?? today;
-  const visibleMonth = month ?? startOfMonth(calendarDay(latest));
-  const scope = day
-    ? format(day, "yyyy-MM-dd")
-    : month
-      ? format(month, "yyyy-MM")
-      : "";
-  const groups = [...dates.groups].filter(([key]) => key.startsWith(scope));
-  const anchor = cursor ?? calendarDay(latest);
+  const filter = useDateFilter(
+    state.search ? "all" : "week",
+    calendarDay(latest),
+    calendarDay(today),
+  );
+  const { mode, anchor, days, custom } = filter;
+  const view = custom ? "day" : mode;
+  const first = format(days[0], "yyyy-MM-dd");
+  const last = format(days[days.length - 1], "yyyy-MM-dd");
+  const groups = [...dates.groups].filter(
+    ([key]) => mode === "all" || (first <= key && key <= last),
+  );
   const oldest = state.items.at(-1);
   const needsOlder =
+    mode !== "all" &&
     state.hasMore &&
     !!oldest &&
     dates.date.format(oldest.created_ms) >=
-      format(
-        view === "Week"
-          ? subDays(startOfISOWeek(anchor), 1)
-          : view === "Month"
-            ? startOfMonth(anchor)
-            : visibleMonth,
-        "yyyy-MM-dd",
-      );
-  const canPage = view === "Agenda" && state.hasMore && (!scope || needsOlder);
-  function chooseDate(value?: Date, wholeMonth = false) {
-    setCursor(value);
-    setMonth(value && startOfMonth(value));
-    setDay(wholeMonth ? undefined : value);
-    if (!wholeMonth) setCalendarOpen(false);
+      (view === "week" ? format(subDays(days[0], 1), "yyyy-MM-dd") : first);
+  const canPage = state.hasMore && (mode === "all" || needsOlder);
+  useEffect(() => {
     if (rail.current) rail.current.scrollTop = 0;
-  }
+  }, [mode, first, last, search]);
   useEffect(() => {
     if (needsOlder && !state.selectedId && !state.listLoading && !state.error)
       void library.loadMore();
@@ -333,25 +321,6 @@ export function MeetingsPage({
                 <span aria-hidden="true" className="vox-page-title mr-auto">
                   Meetings
                 </span>
-                <div
-                  className="meeting-calendar-switch h-9"
-                  role="group"
-                  aria-label="Calendar view"
-                >
-                  {(["Week", "Month", "Agenda"] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      aria-pressed={view === mode}
-                      onClick={() => {
-                        if (mode === view) return;
-                        if (mode === "Agenda") chooseDate(cursor, true);
-                        setView(mode);
-                      }}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
                 <div className="meeting-list-search relative">
                   <Search
                     className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -366,8 +335,7 @@ export function MeetingsPage({
                     maxLength={200}
                     onChange={(event) => {
                       setSearch(event.target.value);
-                      setView("Agenda");
-                      chooseDate();
+                      filter.select("all");
                     }}
                   />
                 </div>
@@ -378,7 +346,17 @@ export function MeetingsPage({
                   }}
                 />
               </header>
-              {view !== "Agenda" ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-(--vox-page-inset) py-2">
+                <DateControls
+                  title="Meetings"
+                  filter={filter}
+                  allLabel="Agenda"
+                  recorded={(date) =>
+                    dates.groups.has(format(date, "yyyy-MM-dd"))
+                  }
+                />
+              </div>
+              {view === "week" || view === "month" ? (
                 <>
                   <MeetingGrid
                     view={view}
@@ -386,12 +364,8 @@ export function MeetingsPage({
                     groups={dates.groups}
                     time={dates.time}
                     anchor={anchor}
-                    onMove={setCursor}
                     hidden={!!state.selectedId}
-                    onDay={(value) => {
-                      chooseDate(value);
-                      setView("Agenda");
-                    }}
+                    onDay={(date) => filter.select("day", date)}
                     onOpen={(id) => void library.select(id)}
                     loading={state.listLoading || (needsOlder && !state.error)}
                     status={(meeting) => <MeetingStatus meeting={meeting} />}
@@ -411,70 +385,6 @@ export function MeetingsPage({
                 </>
               ) : (
                 <div className="meeting-browser-body">
-                  <aside
-                    aria-label="Meeting calendar"
-                    className="meeting-calendar"
-                    data-open={calendarOpen}
-                  >
-                    <div className="meeting-calendar-links">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-pressed={!scope}
-                        onClick={() => chooseDate()}
-                      >
-                        All meetings
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-pressed={scope === today}
-                        onClick={() => chooseDate(calendarDay(today))}
-                      >
-                        Today
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="calendar-toggle"
-                        aria-expanded={calendarOpen}
-                        onClick={() => setCalendarOpen(!calendarOpen)}
-                      >
-                        <CalendarDays aria-hidden />
-                        {format(visibleMonth, "MMM yyyy")}
-                      </Button>
-                    </div>
-                    <Calendar
-                      mode="single"
-                      month={visibleMonth}
-                      onMonthChange={(value) => chooseDate(value, true)}
-                      today={calendarDay(today)}
-                      selected={day}
-                      onSelect={(value) =>
-                        chooseDate(value ?? visibleMonth, !value)
-                      }
-                      showOutsideDays={false}
-                      weekStartsOn={1}
-                      modifiers={{
-                        recorded: (value) =>
-                          dates.groups.has(format(value, "yyyy-MM-dd")),
-                      }}
-                      modifiersClassNames={{ recorded: "meeting-day-recorded" }}
-                      labels={{
-                        labelDayButton: (value) => {
-                          const count = dates.groups.get(
-                            format(value, "yyyy-MM-dd"),
-                          )?.length;
-                          return (
-                            format(value, "EEEE, MMMM d, yyyy") +
-                            (count
-                              ? `, ${count} meeting${count === 1 ? "" : "s"}`
-                              : "")
-                          );
-                        },
-                      }}
-                    />
-                  </aside>
                   <nav
                     ref={rail}
                     className="meeting-list"
@@ -490,10 +400,10 @@ export function MeetingsPage({
                         >
                           {state.search
                             ? "No matching meetings"
-                            : day
-                              ? "No meetings on " + format(day, "MMMM d, yyyy")
-                              : "No meetings in " +
-                                format(visibleMonth, "MMMM yyyy")}
+                            : custom
+                              ? "No meetings in this range"
+                              : "No meetings on " +
+                                format(anchor, "MMMM d, yyyy")}
                         </p>
                       )}
                     {groups.map(([key, meetings]) => {

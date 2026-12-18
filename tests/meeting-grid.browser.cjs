@@ -16,7 +16,7 @@ const {
     const controls = await Promise.all(
       [
         toolbar.locator(".vox-page-title"),
-        toolbar.getByRole("group", { name: "Calendar view" }),
+
         toolbar.getByRole("searchbox"),
         button("Ask Vox"),
       ].map((item) => item.boundingBox()),
@@ -46,7 +46,7 @@ const {
       }
       window.dispatchEvent(new Event("focus"));
     });
-    await expect(button("Sunday, November 1, 2026")).toBeVisible();
+    await expect(button("Sunday, October 25, 2026")).toBeVisible();
     const slot = page
       .locator(".meeting-week .meeting-grid-cell")
       .filter({ hasText: "Product planning" });
@@ -67,7 +67,7 @@ const {
     expect(half.right).toBeLessThanOrEqual(full.left);
     expect(short.height).toBeGreaterThanOrEqual(19);
     expect(short.width).toBeGreaterThan(half.width);
-    await button("Month").click();
+    await page.getByRole("tab", { name: "Month" }).click();
     const friday = page
       .locator(".meeting-grid-cell")
       .filter({ has: button("Friday, October 30, 2026") });
@@ -78,15 +78,18 @@ const {
     await expect(page.locator(".meeting-list-item")).toHaveCount(3);
     await page.setViewportSize({ width: 390, height: 780 });
     for (const mode of ["Month", "Week", "Agenda"]) {
-      await button(mode).click();
-      await expect(button(mode)).toHaveAttribute("aria-pressed", "true");
+      await page.getByRole("tab", { name: mode }).click();
+      await expect(page.getByRole("tab", { name: mode })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
       expect(
         await page
           .locator(".meeting-browser")
           .evaluate((node) => node.scrollWidth <= node.clientWidth),
       ).toBe(true);
     }
-    await button("Week").click();
+    await page.getByRole("tab", { name: "Week" }).click();
     await page.evaluate(() => {
       const record = [...window.meetingFixture.records.values()][0];
       record.created_ms = Date.parse("2026-11-01T06:30:00Z");
@@ -95,7 +98,11 @@ const {
     const split = page
       .locator(".meeting-week .meeting-event")
       .filter({ hasText: "Product planning" });
-    await expect(split).toHaveCount(2);
+    await expect(split).toHaveCount(1);
+    expect((await split.boundingBox()).height).toBeCloseTo(60, 0);
+    await page.getByTitle("Next", { exact: true }).click();
+    await expect(button("Sunday, November 1, 2026")).toBeVisible();
+    await expect(split).toHaveCount(1);
     for (const part of await split.all())
       expect((await part.boundingBox()).height).toBeCloseTo(60, 0);
     console.log(
