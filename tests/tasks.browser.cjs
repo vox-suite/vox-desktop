@@ -184,7 +184,13 @@ const {
     const estimate = page.getByRole("combobox", {
       name: /Time left for ISS-403949/,
     });
-    await expect(estimate).toContainText("Vox · 1h 30m");
+    await expect(estimate).toHaveText("1h 30m");
+    await expect(estimate).toHaveAttribute("title", /Vox estimate/);
+    const issue = page.locator(".task-entry").filter({ hasText: "ISS-403949" });
+    await expect(issue.locator(".task-open")).toHaveText(
+      "Fix Customer Portal Playwright failures",
+    );
+    await expect(issue.locator(".task-metadata")).toContainText("ISS-403949");
     await estimate.click();
     await page.getByRole("option", { name: "1h 30m", exact: true }).click();
     await expect(estimate).toHaveAttribute("title", "Your estimate");

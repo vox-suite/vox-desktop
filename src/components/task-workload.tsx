@@ -59,7 +59,9 @@ export function Effort({
         ) : (
           <Timer aria-hidden />
         )}
-        <SelectValue />
+        <SelectValue>
+          {automatic && value ? duration(value) : undefined}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {automatic && value && (

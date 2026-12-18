@@ -1,12 +1,4 @@
-import {
-  ArrowUpRight,
-  CalendarClock,
-  Check,
-  Undo2,
-  Circle,
-  NotebookPen,
-  Loader2,
-} from "lucide-react";
+import { ArrowUpRight, X, Check, Undo2, Circle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Effort } from "./task-workload";
 import { groups, origins, type Task, type Status } from "./task-model";
@@ -64,7 +56,11 @@ export function TaskCard({
     task.origin === "meeting_unassigned" &&
     state !== "confirmed" &&
     state !== "done";
-  const [Icon, origin] = origins[task.origin] ?? origins.manual;
+  const [, origin] = origins[task.origin] ?? origins.manual;
+  const issue =
+    task.origin === "devrev" && !meeting
+      ? task.title.match(/^(ISS-\d+)\s*·\s*(.+)$/)
+      : null;
 
   const prefix = overdue
     ? "Overdue · "
@@ -79,7 +75,7 @@ export function TaskCard({
   const steps = task.subtasks ?? [];
   const controls = (
     <TaskActions
-      compact={state !== "suggested"}
+      compact
       state={state}
       busy={busy}
       saving={saving}
@@ -88,6 +84,12 @@ export function TaskCard({
   );
   const created = state === "suggested" && task.created_at;
   const displayed = created ? new Date(created) : due;
+  const dateLabel = created ? "Created " : prefix;
+  const estimated = !created && task.estimated;
+  const fullDate =
+    dateLabel +
+    dateFormat.format(displayed) +
+    (estimated ? " (estimated)" : "");
   return (
     <li
       className="task-entry"
@@ -101,6 +103,8 @@ export function TaskCard({
           <button
             type="button"
             className="task-open"
+            title={fullDate}
+            aria-label={issue ? task.title : undefined}
             draggable={!busy}
             onDragStart={(event) => {
               if (busy) {
@@ -123,7 +127,7 @@ export function TaskCard({
             aria-controls={selected ? "task-details" : undefined}
             onClick={(e) => onSelect(e.currentTarget)}
           >
-            {task.title}
+            {issue?.[2] ?? task.title}
           </button>
         </h3>
         <div className="task-metadata">
@@ -135,14 +139,12 @@ export function TaskCard({
               className="h-auto gap-1 p-0 text-xs"
               onClick={() => openMeeting(meeting)}
             >
-              <NotebookPen />
               Meeting
               <ArrowUpRight />
             </Button>
           ) : (
-            <span>
-              <Icon />
-              {origin}
+            <span title={issue ? origin : undefined}>
+              {issue?.[1] ?? origin}
             </span>
           )}
           {steps.length > 0 && state !== "done" && (
@@ -152,25 +154,27 @@ export function TaskCard({
                 steps.find((step) => !step.done)?.title ?? "All steps complete"
               }
             >
-              <span aria-hidden>
-                {steps.map((step) => (
-                  <i key={step.id} data-done={step.done} />
-                ))}
-              </span>
               {steps.filter((step) => step.done).length}/{steps.length} steps
             </span>
           )}
           {unclear && <span className="task-ownership">Review ownership</span>}
-          <time
-            dateTime={created || task.due}
-            title={dateFormat.format(displayed)}
-            className={overdue ? "text-destructive" : "text-muted-foreground"}
-          >
-            <CalendarClock aria-hidden />
-            {created ? "Created " : prefix}
-            {deadline(displayed, asOf)}
-            {!created && task.estimated && <span>· Est. date</span>}
-          </time>
+          {state !== "done" && (
+            <time
+              dateTime={created || task.due}
+              title={fullDate}
+              aria-label={fullDate}
+              className={overdue ? "text-destructive" : "text-muted-foreground"}
+            >
+              {dateLabel}
+              {created
+                ? displayed.toLocaleDateString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                  })
+                : deadline(displayed, asOf)}
+              {estimated && " (est.)"}
+            </time>
+          )}
         </div>
       </div>
       {active ? (
@@ -202,19 +206,21 @@ export function TaskActions({
         {state === "suggested" && (
           <Button
             disabled={busy}
-            size="sm"
+            size={compact ? "icon-sm" : "sm"}
             variant="ghost"
-            className="mr-auto text-muted-foreground"
+            aria-label="Dismiss"
+            title="Dismiss"
+            className="text-muted-foreground"
             onClick={() => move("dismissed")}
           >
-            Dismiss
+            {compact ? <X /> : "Dismiss"}
           </Button>
         )}
         <Button
           size={compact ? "icon-sm" : "sm"}
           aria-label={action.label}
           title={action.label}
-          variant={state === "suggested" ? "secondary" : "ghost"}
+          variant={state === "suggested" && !compact ? "secondary" : "ghost"}
           disabled={busy}
           onClick={() => move(action.next)}
         >
@@ -222,7 +228,7 @@ export function TaskActions({
             <Loader2 className="motion-safe:animate-spin" />
           ) : state === "done" ? (
             <Undo2 />
-          ) : compact ? (
+          ) : compact && state !== "suggested" ? (
             <Circle />
           ) : (
             <Check />
