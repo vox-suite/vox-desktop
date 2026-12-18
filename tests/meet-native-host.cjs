@@ -23,10 +23,18 @@ const state = path.join(
   home,
   "Library/Application Support/com.voxagent.desktop/call-state/meet",
 );
-let proc, message, removed;
+let proc, removed;
+const listeners = [];
+function message(frame, sender) {
+  let response;
+  for (const listener of listeners)
+    listener(frame, sender, (value) => { response = value; });
+  return response;
+}
 const chrome = {
   runtime: {
-    onMessage: { addListener: (fn) => (message = fn) },
+    getURL: (file) => "chrome-extension://" + id + "/" + file,
+    onMessage: { addListener: (fn) => listeners.push(fn) },
     connectNative: (name) => {
       assert.equal(name, "in.callvox.meeting");
       proc = spawn(
@@ -78,6 +86,8 @@ async function check(expected) {
   assert(!proc);
   message(frame, sender);
   await check(frame);
+  const popup = { url: chrome.runtime.getURL("popup.html") };
+  assert.equal(message({type: "status"}, popup).speaker, "Priya");
   message({ ...frame, muted: true }, sender);
   await check({ ...frame, muted: true });
   message(frame, { ...sender, tab: { id: 2 } });

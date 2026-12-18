@@ -327,6 +327,7 @@
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .home-dock {
     background:
+      var(--vox-glass-reflection),
       linear-gradient(
         155deg,
         color-mix(in srgb, var(--foreground) 7%, transparent),

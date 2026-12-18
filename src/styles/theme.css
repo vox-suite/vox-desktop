@@ -102,7 +102,10 @@
   --vox-glass-sheen: rgb(255 255 255 / 0.065);
   --vox-glass-shade: rgb(0 0 0 / 0.09);
   --vox-glass-panel: color-mix(in srgb, var(--vox-modal) 86%, transparent);
-  --vox-glass-reflection: linear-gradient(
+  --vox-glass-reflection:
+    radial-gradient(ellipse 62% 100% at 4% -20%, var(--vox-glass-glint), transparent 76%),
+    radial-gradient(ellipse 45% 75% at 100% 115%, color-mix(in srgb, var(--vox-action) 18%, transparent), transparent 82%),
+    linear-gradient(
     160deg,
     var(--vox-glass-sheen),
     transparent 48%,

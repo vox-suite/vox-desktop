@@ -67,6 +67,7 @@
       "entitlements": "Entitlements.plist"
     },
     "resources": [
+      "Assets.car",
       "../extensions/meet/",
       "licenses/whisper-cpp-MIT.txt",
       "licenses/whisper-rs-Unlicense.txt",

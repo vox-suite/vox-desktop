@@ -1,0 +1,13 @@
+{
+  "fill": { "solid": "extended-srgb:0.03529,0.06667,0.12941,1.00000" },
+  "groups": [{
+    "layers": [{
+      "image-name": "Glass.png",
+      "name": "Vox",
+      "glass": false,
+      "position": {"scale": 1, "translation-in-points": [0,0]}
+    }],
+    "specular": false
+  }],
+  "supported-platforms": {"squares": ["macOS"]}
+}
