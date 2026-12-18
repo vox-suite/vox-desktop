@@ -42,3 +42,23 @@ setInterval(() => {
       publish();
     }
 }, 500);
+
+// The live native port and its tab heartbeats are rebuilt by meet.js on worker restart.
+// Keep names out of storage and restrict status reads to the bundled popup.
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (
+    sender.url !== chrome.runtime.getURL("popup.html") ||
+    message?.type !== "status"
+  )
+    return;
+  const live = [...calls.values()].filter(
+    (call) => Date.now() - call.time <= 2200,
+  );
+  if (!live.length) respond({ state: "idle" });
+  else if (!port) respond({ state: "offline" });
+  else if (live.length > 1) respond({ state: "multiple" });
+  else {
+    const { muted, speaker } = live[0].frame;
+    respond({ state: "joined", muted, speaker });
+  }
+});

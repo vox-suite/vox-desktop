@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Vox for Google Meet</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script defer src="popup.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="orb.png" width="36" height="36" alt="" />
+      <h1>Vox</h1>
+      <span>Google Meet</span>
+    </header>
+    <main>
+      <section aria-live="polite">
+        <h2 id="status">Checking Meet…</h2>
+        <p id="hint"></p>
+      </section>
+      <dl hidden>
+        <div>
+          <dt>Microphone</dt>
+          <dd id="mic"></dd>
+        </div>
+        <div>
+          <dt>Speaking</dt>
+          <dd id="speaker"></dd>
+        </div>
+      </dl>
+      <a
+        href="https://meet.google.com/"
+        target="_blank"
+        rel="noopener noreferrer"
+        hidden
+        >Open Google Meet ↗</a
+      >
+    </main>
+    <footer>Audio capture and recording controls stay in Vox Desktop.</footer>
+  </body>
+</html>
