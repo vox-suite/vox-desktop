@@ -60,6 +60,19 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await page.clock.fastForward(3600100);
     await expect(panel).toContainText("9.9.8 is available");
     expect(await page.evaluate(() => window.updater.attempts)).toBe(0);
+    const settings = page
+      .locator('[data-sidebar="menu-button"]')
+      .filter({ hasText: /^Settings$/ });
+    const toggle = page.locator('[data-sidebar="trigger"]');
+    await expect(notice).toHaveCSS("background-image", /gradient/);
+    await expect(notice).toHaveCSS("box-shadow", /inset/);
+    for (const size of ["36px", "32px"]) {
+      await expect(settings).toHaveCSS("height", size);
+      await expect(notice).toHaveCSS("height", size);
+      await expect(notice).toHaveCSS("width", size);
+      await toggle.click();
+    }
+    await expect(notice).toHaveCSS("height", "36px");
     await notice.click();
     if (process.env.SHOTS) {
       for (const [width, theme] of [

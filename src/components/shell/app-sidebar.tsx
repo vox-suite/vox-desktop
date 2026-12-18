@@ -374,11 +374,11 @@ export function AppSidebar({
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
-                    size="icon-xs"
-                    variant="ghost"
+                    size="icon-lg"
+                    variant="glass"
                     aria-label={`Vox ${appUpdate.latest} update`}
                     title={appUpdate.message}
-                    className="mr-1 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/80 hover:text-background group-data-[collapsible=icon]:mr-0"
+                    className="rounded-full group-data-[collapsible=icon]:size-8"
                   >
                     {appUpdate.downloaded ? <RotateCw /> : <Download />}
                   </Button>
