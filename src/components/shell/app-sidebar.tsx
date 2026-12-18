@@ -277,6 +277,9 @@ export function AppSidebar({
             <span className="truncate font-heading text-[22px] leading-none font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
               Vox
             </span>
+            <span className="shrink-0 rounded-full border border-ink/10 bg-ink/5 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground group-data-[collapsible=icon]:hidden">
+              v{__APP_VERSION__}
+            </span>
           </div>
         </div>
       </SidebarHeader>

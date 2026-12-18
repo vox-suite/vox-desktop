@@ -1,9 +1,11 @@
 const {
   chromium,
+  webkit,
   expect,
 } = require("../../vox-web/node_modules/@playwright/test");
 (async () => {
-  const browser = await chromium.launch();
+  const engine = process.env.VOX_WEBKIT === "1" ? webkit : chromium;
+  const browser = await engine.launch();
   try {
     const page = await browser.newPage({
       viewport: { width: 1100, height: 740 },
@@ -27,15 +29,19 @@ const {
     const card = page.locator(".meeting-week .meeting-event").first();
     await expect(card).toHaveCSS("backdrop-filter", /blur/);
     await expect(button("Ask Vox")).toHaveCSS("background-image", /gradient/);
-    const media = await page.context().newCDPSession(page);
-    await media.send("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
-    });
-    await expect(card).toHaveCSS("backdrop-filter", "none");
-    await expect(card).toHaveCSS("background-image", "none");
-    await expect(button("Ask Vox")).toHaveCSS("background-image", "none");
-    await media.send("Emulation.setEmulatedMedia", { features: [] });
-    await media.detach();
+    await expect(card).toHaveCSS("background-image", /gradient/);
+    await expect(card).toHaveCSS("box-shadow", /inset/);
+    if (engine === chromium) {
+      const media = await page.context().newCDPSession(page);
+      await media.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+      });
+      await expect(card).toHaveCSS("backdrop-filter", "none");
+      await expect(card).toHaveCSS("background-image", "none");
+      await expect(button("Ask Vox")).toHaveCSS("background-image", "none");
+      await media.send("Emulation.setEmulatedMedia", { features: [] });
+      await media.detach();
+    }
     await page.evaluate(() => {
       const records = [...window.meetingFixture.records.values()];
       // UTC Saturday becomes Friday evening in the workspace.
@@ -73,6 +79,9 @@ const {
       .filter({ has: button("Friday, October 30, 2026") });
     await friday.getByText("+1 more").click();
     const day = page.locator(".meeting-day");
+    const dayCard = day.locator(".meeting-event").first();
+    await expect(dayCard).toHaveCSS("background-image", /gradient/);
+    await expect(dayCard).toHaveCSS("box-shadow", /inset/);
     await expect(day.locator(".meeting-grid-cell")).toHaveCount(1);
     await expect(day.locator("[data-hour]")).toHaveCount(24);
     await expect(day.locator(".meeting-event")).toHaveCount(3);

@@ -17,6 +17,10 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       page.getByRole("region", { name: "Meeting calendar" }),
     ).toBeVisible();
     await expect(page.locator(".meeting-event").first()).toBeVisible();
+    const version = page.locator('[data-sidebar="header"]').getByText(
+      "v" + require("../package.json").version, { exact: true },
+    );
+    await expect(version).toBeVisible();
     await page.getByRole("button", { name: "Ask Vox", exact: true }).click();
     const dialog = page.locator('[data-slot="dialog-content"]');
     await expect(dialog).toBeVisible();

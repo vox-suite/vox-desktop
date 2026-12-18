@@ -266,23 +266,32 @@
   overflow: hidden;
 }
 
-@media not (prefers-reduced-transparency: reduce) {
-  .meeting-event {
-    background-image: var(--vox-glass-reflection);
-    box-shadow:
-      var(--vox-glass-rim),
-      inset 0 0 0 1px color-mix(in srgb, var(--tone) 23%, transparent);
+.meeting-event {
+  background-image: var(--vox-glass-reflection);
+  box-shadow:
+    var(--vox-glass-rim),
+    inset 0 0 0 1px color-mix(in srgb, var(--tone) 23%, transparent);
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .meeting-hours-grid .meeting-event {
+    background-color: color-mix(
+      in srgb,
+      var(--tone) var(--tint),
+      transparent
+    );
+    -webkit-backdrop-filter: blur(10px) saturate(125%);
+    backdrop-filter: blur(10px) saturate(125%);
   }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .meeting-hours-grid .meeting-event {
-      background-color: color-mix(
-        in srgb,
-        var(--tone) var(--tint),
-        transparent
-      );
-      -webkit-backdrop-filter: blur(10px) saturate(125%);
-      backdrop-filter: blur(10px) saturate(125%);
-    }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .meeting-event {
+    background-image: none;
+    box-shadow: none;
+  }
+  .meeting-hours-grid .meeting-event {
+    background-color: color-mix(in srgb, var(--tone) var(--tint), var(--background));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

@@ -34,7 +34,7 @@ Use `--vox-action` for interactive color. Keep destructive actions, meeting anno
 | `text-action`, `bg-selected`, `ring-ring` | Links, persistent selections and keyboard focus |
 | `text-success`, `text-info`, `text-warning`, `text-destructive` | Positive outcome, information, unresolved obstacle and destructive or error state |
 
-Use the provider's identity for its mark. Use semantic colors for connection status. Keep macOS window controls recognizable. Avoid nested cards, border stacks and blurred layers on scrolling or pannable surfaces. Use the neutral glass tokens in theme.css and the shared rules in glass.css for controls and headers. Use reflective gradients and a thin rim on Agenda and Day meeting rows and Home widget options. Reserve backdrop blur for floating surfaces and respect reduced transparency. Keep text, task cards and graph nodes on opaque surfaces.
+Use the provider's identity for its mark. Use semantic colors for connection status. Keep macOS window controls recognizable. Avoid nested cards, border stacks and blurred layers on scrolling or pannable surfaces. Use the neutral glass tokens in theme.css and the shared rules in glass.css for controls and headers. Use reflective gradients and a thin rim on meeting cards and Home widget options. Apply meeting glass by default and disable it with a positive reduced-transparency query. WebKit can skip both the positive and negated queries. Reserve backdrop blur for floating surfaces and respect reduced transparency. Keep text, task cards and graph nodes on opaque surfaces.
 
 ## Layout
 

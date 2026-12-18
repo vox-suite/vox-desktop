@@ -87,17 +87,21 @@
   outline-offset: 2px;
 }
 
-@media not (prefers-reduced-transparency: reduce) {
+.vox-glass-action {
+  box-shadow:
+    var(--vox-glass-rim),
+    inset 0 0 0 1px color-mix(in srgb, var(--tone) 23%, transparent);
+  background-image:
+    radial-gradient(
+      ellipse at 50% 0%,
+      color-mix(in srgb, var(--tone) 24%, transparent),
+      transparent 75%
+    ),
+    var(--vox-glass-reflection);
+}
+@media (prefers-reduced-transparency: reduce) {
   .vox-glass-action {
-    box-shadow:
-      var(--vox-glass-rim),
-      inset 0 0 0 1px color-mix(in srgb, var(--tone) 23%, transparent);
-    background-image:
-      radial-gradient(
-        ellipse at 50% 0%,
-        color-mix(in srgb, var(--tone) 24%, transparent),
-        transparent 75%
-      ),
-      var(--vox-glass-reflection);
+    background-image: none;
+    box-shadow: none;
   }
 }
