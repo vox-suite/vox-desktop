@@ -1,0 +1,36 @@
+name: Desktop version
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Bump the patch once per push
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # The default GITHUB_TOKEN prevents a recursive push workflow.
+          # Retry on a newer main without dropping simultaneous pushes.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git reset --hard origin/main
+            if [[ -n "$(git log --grep="^Desktop-Version-Run: ${GITHUB_RUN_ID}$" -1 --format=%H)" ]]; then
+              exit 0
+            fi
+            version=$(node scripts/desktop-version.mjs bump)
+            git add package.json package-lock.json src-tauri/tauri.conf.json src-tauri/Cargo.toml Cargo.lock
+            git commit -m "Bump Vox Desktop to $version" -m "Desktop-Version-Run: $GITHUB_RUN_ID"
+            if git push origin HEAD:main; then exit 0; fi
+            sleep "$attempt"
+          done
+          exit 1

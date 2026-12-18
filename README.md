@@ -107,7 +107,9 @@ The isolated [meeting prototype](tools/meeting-prototype/README.md) evaluates se
 
 ### Release pipeline
 
-The [Desktop release workflow](.github/workflows/release.yml) is triggered manually and builds an Apple Silicon installer.
+Each push to `main` triggers the [version workflow](.github/workflows/version.yml). It commits one patch bump across npm, Tauri and Cargo, including both lockfiles. Wait for the workflow and run `git pull --ff-only` before building locally or starting another change. Rebuilding the same checkout keeps its version. Run `node scripts/desktop-version.mjs check` to verify the version.
+
+The [Desktop release workflow](.github/workflows/release.yml) is triggered manually and builds an Apple Silicon installer using the committed version. Wait for the version workflow before publishing.
 
 The release uses public application settings and the `production` GitHub environment:
 
