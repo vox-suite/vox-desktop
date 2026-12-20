@@ -3,10 +3,7 @@ import { timelineApi, type TransactionDetails } from "@/features/timeline/api";
 import { AttributeRow } from "./timeline-attribute-field";
 import { Button } from "./ui/button";
 
-type Amount = Pick<
-  TransactionDetails,
-  "direction" | "currency" | "amount_minor"
->;
+import type { Amount, createAmountLoader } from "@/features/timeline/amounts";
 
 function TransactionAmount({ details }: { details: Amount }) {
   const incoming = details.direction === "credit";
@@ -21,31 +18,32 @@ function TransactionAmount({ details }: { details: Amount }) {
 }
 
 // Keep private amounts out of the persisted timeline and fetch only visible entries.
-export function TimelineAmount({ eventId }: { eventId: string }) {
+export function TimelineAmount({
+  eventId,
+  load,
+}: {
+  eventId: string;
+  load: ReturnType<typeof createAmountLoader>;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
   const [amount, setAmount] = useState<Amount | null>(null);
   useEffect(() => {
     const node = ref.current;
     if (!node || typeof IntersectionObserver === "undefined") return;
     let live = true;
+    let cancel: (() => void) | undefined;
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting || !live) return;
       observer.disconnect();
-      void timelineApi.transaction(eventId).then(
-        ({ direction, currency, amount_minor }) => {
-          if (live) setAmount({ direction, currency, amount_minor });
-        },
-        () => {
-          /* Details panel provides retry. */
-        },
-      );
+      cancel = load(eventId, setAmount);
     });
     observer.observe(node);
     return () => {
       live = false;
+      cancel?.();
       observer.disconnect();
     };
-  }, [eventId]);
+  }, [eventId, load]);
   return (
     <span ref={ref} className="min-h-4 font-semibold tabular-nums">
       {amount && <TransactionAmount details={amount} />}

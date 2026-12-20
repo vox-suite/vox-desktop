@@ -1,3 +1,4 @@
+import type { Amount } from "./amounts";
 import { platform } from "@/platform";
 import type { components } from "@/features/api.gen";
 type S = components["schemas"];
@@ -18,15 +19,18 @@ function requireList<T>(value: T[] | null | undefined, name: string): T[] {
   return value;
 }
 
-export type TransactionDetails = {
-  direction: "credit" | "debit";
-  amount_minor: string;
-  currency: string;
+export type TransactionDetails = Amount & {
   merchant: string;
   source: string;
 };
 
 export const timelineApi = {
+  amounts: (ids: string[]) =>
+    platform().http.request<Record<string, Amount>>({
+      method: "POST",
+      path: "/v1/timeline/events/amounts",
+      body: ids,
+    }),
   transaction: (id: string) =>
     platform().http.request<TransactionDetails>({
       method: "GET",

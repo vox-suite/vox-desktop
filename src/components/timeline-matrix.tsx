@@ -29,6 +29,8 @@ import {
   cellSources,
   buildTimelineMatrix,
 } from "./timeline-matrix-model";
+import { createAmountLoader } from "@/features/timeline/amounts";
+import { timelineApi } from "@/features/timeline/api";
 import { TimelineAmount } from "./transaction-rows";
 import { TimelineActivity } from "./timeline-activity";
 import "./timeline-matrix.css";
@@ -78,6 +80,7 @@ export function TimelineMatrix({
   onSelect: (entry: TimelineEntry) => void;
   onLoadMore: (day: string) => void;
 }) {
+  const [loadAmount] = useState(() => createAmountLoader(timelineApi));
   const plot = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const viewport = plot.current;
@@ -373,7 +376,11 @@ export function TimelineMatrix({
                     {transaction ? (
                       <span className="timeline-matrix-event-title flex flex-wrap items-center gap-x-3">
                         <span>{transaction.title}</span>
-                        <TimelineAmount eventId={event.id} />
+                        <TimelineAmount
+                          key={event.id}
+                          eventId={event.id}
+                          load={loadAmount}
+                        />
                       </span>
                     ) : (
                       <span className="timeline-matrix-event-title">

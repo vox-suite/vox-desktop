@@ -16,10 +16,14 @@ const {
         const request = mock.http.request;
         window.requests = [];
         mock.http.request = async req => {
+          if (req.path.endsWith('/amounts')) {
+            window.requests.push(req.body);
+            return Object.fromEntries(req.body.map(id=>[id,{direction:id==='credit'?'credit':'debit',amount_minor:'123456',currency:'INR'}]));
+          }
           if (req.path.endsWith('/transaction')) {
             window.requests.push(req.path);
             const credit = req.path.endsWith('/credit/transaction');
-            if (credit && window.requests.filter(p => p === req.path).length === 2) throw Error("offline");
+            if (credit && window.requests.filter(p => p === req.path).length === 1) throw Error("offline");
             return {direction: credit ? 'credit' : 'debit', amount_minor: '123456',
               currency: 'INR', merchant: credit ? '' : 'Sample Cafe', source: 'fold'};
           }
@@ -57,7 +61,7 @@ const {
       "+₹1,234.56",
     );
     await expect(row("Project review").locator(".lucide-calendar-days")).toBeVisible();
-    expect(await page.evaluate(() => window.requests.length)).toBe(2);
+    expect(await page.evaluate(() => window.requests.flat().sort())).toEqual(["credit","debit"]);
     await row("Payment sent").click();
     await expect(panel).toContainText("Payment sent");
     await expect(panel).toContainText("-₹1,234.56");
