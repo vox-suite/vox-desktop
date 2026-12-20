@@ -12,7 +12,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { ActivityImport } from "./activity-import";
-import { PlayStationImport } from "./playstation-import";
 import { parsePlayStationCredential } from "./playstation-credential";
 import { GithubRepositories } from "./github-repositories";
 import { connectorSyncFailure } from "./connector-sync-failure";
@@ -55,10 +54,6 @@ export function CoreAccountPanel({
     data?.accounts.filter((account) => account.provider === provider) ?? [];
   const isImport = setup?.kind === "import";
   const available = module.available && !loadError;
-  const playstationImport =
-    provider === "playstation"
-      ? module.capabilities?.find(({ operation }) => operation === "import")
-      : undefined;
   const hasAccountSetup =
     setup?.kind === "credential" || setup?.kind === "oauth";
   const helpUrl = externalHelpUrl(setup?.help_url);
@@ -288,17 +283,6 @@ export function CoreAccountPanel({
         </Button>
       )}
       {!credentialForm && setupHelp}
-      {playstationImport && available && (
-        <PlayStationImport
-          service={service}
-          functionId={playstationImport.id}
-          running={accounts.some(
-            (account) =>
-              account.account_id === "import" &&
-              account.sync_state === "running",
-          )}
-        />
-      )}
       {isImport && available && (
         <ActivityImport
           module={module}
