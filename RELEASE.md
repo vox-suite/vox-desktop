@@ -4,7 +4,7 @@ Vox Desktop for Apple Silicon
 - Switching sessions pauses Live Tutor. In a new call, choose Resume tutor and then Continue to pick up a saved step.
 
 - Chat opens beside the workspace. Drag its divider to resize. Below 980 px, opening a panel temporarily collapses navigation.
-- Scroll through a Blueprint to move a drawing forward or backward. Vox adjusts the scroll distance for each step.
+- Scroll through a Blueprint to move a drawing forward or backward. Vox adjusts the scroll distance for each step. Hover over the marks on the right to preview a step, click to jump or drag to browse.
 
 - Gregorio is available under Agent Identity as a deep, warm American English voice.
 - Blueprint follows your light or dark theme and accent. Silent commas keep word timing.

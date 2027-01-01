@@ -1,6 +1,7 @@
 .bp-show {
   position: absolute;
   inset: 0;
+  scrollbar-width: none;
   overflow-anchor: none;
   overscroll-behavior: contain;
   min-height: 0;
@@ -13,9 +14,9 @@
   top: 0;
   height: 100%;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
-  padding: 12px clamp(12px, 4cqw, 50px);
+  padding: 16px max(40px, 4cqw) 22px;
   gap: 10px;
 }
 .bp-stage-title {
@@ -76,24 +77,131 @@
   outline: 2px solid var(--vox-action);
   outline-offset: -2px;
 }
-.bp-scroll-hint {
-  grid-row: 4;
+
+.bp-show::-webkit-scrollbar {
+  display: none;
+}
+.bp-step-rail {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: var(--bp-line);
-  font-size: 12px;
+  flex-direction: column;
+  max-height: 72%;
+  width: 44px;
+  touch-action: none;
   user-select: none;
 }
-.bp-scroll-hint svg {
+.bp-step-rail button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 14px 0 0;
+  min-height: 0;
+  flex: 1;
+  cursor: pointer;
+  color: var(--bp-ink);
+  outline: none;
+}
+.bp-step-rail button::after {
+  content: "";
+  height: 2px;
+  width: 7px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.26;
+  transition:
+    width 0.16s ease-out,
+    opacity 0.16s ease-out,
+    background-color 0.16s;
+}
+.bp-step-rail button[data-past="true"]::after {
+  opacity: 0.53;
+}
+.bp-step-rail button[data-near="2"]::after {
+  width: 10px;
+  opacity: 0.5;
+}
+.bp-step-rail button[data-near="1"]::after {
   width: 14px;
-  height: 14px;
-  color: var(--vox-action);
+  opacity: 0.7;
+}
+.bp-step-rail button[data-near="0"]::after,
+.bp-step-rail button:focus-visible::after {
+  width: 19px;
+  opacity: 0.95;
+}
+.bp-step-rail button[aria-current="step"]::after {
+  width: 21px;
+  height: 3px;
+  opacity: 1;
+  background: var(--vox-action);
+}
+.bp-step-preview {
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  transform: translate(4px, -50%);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: max-content;
+  max-width: min(256px, 68cqw);
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--vox-shadow-float);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font: 500 12px/1.4 var(--font-sans);
+  transition:
+    opacity 0.12s,
+    transform 0.12s;
+}
+.bp-step-preview b {
+  font: 12px var(--font-mono);
+  color: var(--vox-primary);
+}
+.bp-step-preview span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bp-step-rail button[data-near="0"] .bp-step-preview,
+.bp-step-rail:not(:hover) button:focus-visible .bp-step-preview {
+  visibility: visible;
+  transform: translate(0, -50%);
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-step-rail button::after,
+  .bp-step-preview {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .bp-step-rail button::after {
+    background: ButtonText;
+    forced-color-adjust: none;
+  }
+  .bp-step-rail button[aria-current="step"]::after {
+    background: Highlight;
+  }
 }
 @container (max-width: 580px) {
   .bp-stage {
-    padding: 10px;
+    padding: 10px 34px 14px 10px;
     gap: 6px;
+  }
+  .bp-step-rail {
+    width: 34px;
+  }
+  .bp-step-rail button {
+    padding-right: 8px;
   }
 }

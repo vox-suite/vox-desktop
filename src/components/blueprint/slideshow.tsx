@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { StepRail } from "./step-rail";
 import { useDrawing } from "@/features/blueprint/session";
 import { arrange, locate } from "@/features/blueprint/scroll";
 import { EngineSection } from "./engine";
@@ -48,7 +48,7 @@ export function ScrollDrawing() {
   const angle = reduced
     ? step.angle
     : Math.min(719.99, from + (to - from) * progress);
-  const last = offset >= total - 1;
+
   return (
     <section
       className="bp-show"
@@ -118,10 +118,14 @@ export function ScrollDrawing() {
             {step.note}
           </p>
         )}
-        <div className="bp-scroll-hint" aria-hidden>
-          {last ? <ArrowUp /> : <ArrowDown />}
-          {last ? "Scroll back" : "Scroll to explore"}
-        </div>
+        <StepRail
+          area={area}
+          segments={segments}
+          index={index}
+          fraction={
+            segments.length === 1 ? Math.round((24 * offset) / total) / 24 : 0
+          }
+        />
       </div>
       <div aria-hidden style={{ height: total }} />
     </section>
