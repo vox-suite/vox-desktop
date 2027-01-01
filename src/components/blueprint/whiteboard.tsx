@@ -10,6 +10,7 @@ import { Eraser, PenLine, X, BrushCleaning } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDrawing } from "@/features/blueprint/session";
 import type { Step } from "@/features/blueprint/document";
+import { author } from "@/features/blueprint/board";
 import { Geometry } from "./vector-scene";
 import { layout } from "@/features/blueprint/scene";
 import "./whiteboard.css";
@@ -36,7 +37,7 @@ export function BoardTools({ tutor }: { tutor: boolean }) {
     } else if (row.id !== selected) store.select(row.id);
     store.setTool("pen");
   }
-  if (tutor) return null;
+  if (tutor && (!row || row.id !== selected)) return null;
   return (
     <div
       className="flex items-center gap-1"
@@ -71,7 +72,7 @@ export function BoardTools({ tutor }: { tutor: boolean }) {
             aria-label="Wipe ink"
             title="Wipe ink on this step"
             disabled={!row?.marks?.length}
-            onClick={() => store.apply([{ kind: "wipe" }])}
+            onClick={() => store.pen({ kind: "wipe" })}
           >
             <BrushCleaning />
           </Button>
@@ -102,7 +103,7 @@ export function Whiteboard({
   const { document: store, tool, selected } = useDrawing();
   const mode = selected === step.id ? tool : null;
   const marker = "pen" + useId().replaceAll(":", "");
-  const pending = useRef<{ id: number; token: string; points: Point[] } | null>(
+  const pending = useRef<{ id: number; base: Step; points: Point[] } | null>(
     null,
   );
   const [line, preview] = useState("");
@@ -134,13 +135,13 @@ export function Whiteboard({
       const part = (e.target as Element)
         .closest("[data-part-name]")
         ?.getAttribute("data-part-name");
-      if (part) store.apply([{ kind: "erase", part }]);
+      if (part) store.pen({ kind: "erase", part });
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
     pending.current = {
       id: e.pointerId,
-      token: store.snapshot().token,
+      base: step,
       points: [read(e)],
     };
   }
@@ -158,9 +159,20 @@ export function Whiteboard({
     const drag = pending.current;
     if (!drag || drag.id !== e.pointerId) return;
     move(e);
-    if (mode === "pen" && drag.token === store.snapshot().token) {
+    // Accept a concurrent annotation while the pointer is down. Never
+    // transplant a stroke to another step or coordinate system.
+    const base = drag.base;
+    if (
+      mode === "pen" &&
+      store.snapshot().selected === base.id &&
+      step.id === base.id &&
+      step.scene === base.scene &&
+      step.angle === base.angle &&
+      step.sketch === base.sketch &&
+      step.math === base.math
+    ) {
       const part = "stroke_" + crypto.randomUUID().slice(0, 8);
-      store.apply([{ kind: "mark", part, shape: ["stroke", drag.points] }]);
+      store.pen({ kind: "mark", part, shape: ["stroke", drag.points] });
     }
     reset();
   }
@@ -197,8 +209,14 @@ export function Whiteboard({
           </marker>
         </defs>
         {step.marks?.map(({ part, shape }) => (
-          <g data-part-name={part} key={part + JSON.stringify(shape)}>
-            <title>{part}</title>
+          <g
+            data-author={author({ part, shape })}
+            data-part-name={part}
+            key={part + JSON.stringify(shape)}
+          >
+            <title>
+              {shape[0] === "stroke" ? "Your stroke" : "Vox · " + part}
+            </title>
             {shape[0] === "stroke" ? (
               <polyline points={shape[1].join(" ")} />
             ) : (

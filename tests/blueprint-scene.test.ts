@@ -188,3 +188,53 @@ test("annotation batches are atomic, named, bounded and survive recovery indepen
   assert.equal(doc.context().board?.length, 32);
   assert(Buffer.byteLength(JSON.stringify(doc.context())) < 8192);
 });
+
+test("Vox cannot forge, replace or wipe pen strokes, including on reload", () => {
+  const doc = new Blueprint();
+  assert(doc.apply([{ kind: "add", id: "drive", label: "Drive" }], "drive"));
+  const token = doc.context().token;
+  assert(
+    doc.pen({
+      kind: "mark",
+      part: "stroke_123",
+      shape: [
+        "stroke",
+        [
+          [36.4, 15],
+          [30, 20],
+          [21, 45],
+        ],
+      ],
+    }),
+  );
+  assert.deepEqual(doc.context().user_ink, [[21, 15, 37, 45]]);
+  assert.equal(doc.context().token, token);
+  const write = { kind: "mark", part: "a", shape: ["text", 50, 30, "drive"] };
+  assert(doc.receive({ token, operations: [write] }, "Label"));
+  const loaded = new Blueprint();
+  loaded.restore(JSON.parse(JSON.stringify(doc.serialize())));
+  loaded.select("drive");
+  const issue = (op: unknown) =>
+    loaded.receive({ token: loaded.context().token, operations: [op] }, "OK");
+  assert(!issue({ ...write, part: "stroke_123" }));
+  assert(!issue({ kind: "erase", part: "stroke_123" }));
+  assert(
+    !issue({
+      kind: "mark",
+      part: "fake",
+      shape: [
+        "stroke",
+        [
+          [2, 3],
+          [4, 5],
+        ],
+      ],
+    }),
+  );
+  assert.deepEqual(loaded.context().board, ["a"]);
+  assert(issue({ kind: "wipe" }));
+  assert.deepEqual(loaded.context().board, []);
+  assert.deepEqual(loaded.context().user_ink, [[21, 15, 37, 45]]);
+  assert(loaded.pen({ kind: "wipe" }));
+  assert(!loaded.context().user_ink);
+});

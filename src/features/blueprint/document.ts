@@ -1,4 +1,12 @@
-import { annotate, annotations, tools, isInk, type Mark } from "./board.ts";
+import {
+  annotate,
+  annotations,
+  tools,
+  isInk,
+  author,
+  penBounds,
+  type Mark,
+} from "./board.ts";
 import { sceneSchema, type Scene } from "./scene.ts";
 import type { Bookmark } from "./bookmark.ts";
 import { MAX_ROWS, sheetRows } from "./sheets.ts";
@@ -436,10 +444,12 @@ export class Blueprint {
       if (bytes(recent) + bytes(excerpt) > 1680) break;
       recent.unshift([from, excerpt]);
     }
+    const marks = selected ? (drawing.steps[center]?.marks ?? []) : [];
     const board = selected
-      ? (drawing.steps[center]?.marks ?? []).map((m) => m.part)
+      ? marks.filter((m) => author(m) === "vox").map((m) => m.part)
       : undefined;
-    let left = 6400 - bytes(recent) - bytes(board ?? []);
+    const user_ink = penBounds(marks);
+    let left = 6400 - bytes(recent) - bytes(board ?? []) - bytes(user_ink);
 
     for (const i of rows) {
       const s = drawing.steps[i];
@@ -471,6 +481,7 @@ export class Blueprint {
     return {
       scene_v1: true,
       ...(board ? { board } : {}),
+      ...(user_ink.length ? { user_ink } : {}),
       ...(recent.length ? { recent } : {}),
       ...(this.state.presentation && slide
         ? {
@@ -491,7 +502,13 @@ export class Blueprint {
       links,
     };
   };
-  apply = (ops: Edit[], selected = this.state.selected) => {
+  pen = (op: import("./board.ts").InkEdit) =>
+    this.apply([op], this.state.selected, "pen");
+  apply = (
+    ops: Edit[],
+    selected = this.state.selected,
+    source: "pen" | "vox" = "vox",
+  ) => {
     const { drawing, revision } = this.state;
     if (ops.length === 1 && ops[0].kind === "focus")
       return this.focus(ops[0].line - 1);
@@ -509,7 +526,7 @@ export class Blueprint {
     } else {
       try {
         next = inkOnly
-          ? annotate(drawing, selected, ops)
+          ? annotate(drawing, selected, ops, source)
           : ops.reduce(
               (d, op) =>
                 change(
@@ -579,7 +596,10 @@ export class Blueprint {
             : null,
         drawing: next,
         revision: revision + 1,
-        token: crypto.randomUUID(),
+        // Local ink is independent of the current spoken turn. A new
+        // scene or Vox operation still rotates the stale-response guard.
+        token:
+          inkOnly && source === "pen" ? this.state.token : crypto.randomUUID(),
         notice: "",
         selected: next.steps.some((s) => s.id === selected) ? selected : null,
       },

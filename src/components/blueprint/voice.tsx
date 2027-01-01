@@ -130,6 +130,7 @@ export function useBlueprintVoice(
     if (mode === "off") return;
     let active = true;
     let sent = "";
+    let sentRevision = -1;
     let applying = false;
     let unsubscribe: (() => void) | undefined;
     let remove: (() => void) | undefined;
@@ -139,8 +140,9 @@ export function useBlueprintVoice(
       choose("off");
     }
     function sync() {
-      if (!active || sent === store.snapshot().token) return;
-      if (sent && tutor && !applying) {
+      const { token, revision } = store.snapshot();
+      if (!active || (sent === token && sentRevision === revision)) return;
+      if (sent && sent !== token && tutor && !applying) {
         setStatus("ready");
         resetWriting();
       }
@@ -155,6 +157,7 @@ export function useBlueprintVoice(
           }),
       };
       sent = context.token;
+      sentRevision = revision;
       queue.current = queue.current
         .then(async () => {
           if (!active) return;

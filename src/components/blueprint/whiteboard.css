@@ -32,6 +32,11 @@
   touch-action: none;
   cursor: crosshair;
 }
+.bp-ink-layer [data-author="user"],
+.bp-ink-layer > polyline {
+  color: var(--vox-text);
+  stroke-width: 2.8;
+}
 .bp-ink-layer[data-tool="erase"] [data-part-name]:hover {
   color: var(--vox-danger);
   cursor: pointer;
