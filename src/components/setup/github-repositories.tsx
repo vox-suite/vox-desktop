@@ -3,7 +3,7 @@ import { Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { WorkspaceState } from "@/components/ui/workspace-state";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import type {
   CoreAccount,
   GithubRepositories as Repositories,
@@ -76,14 +76,11 @@ export function GithubRepositories({
       disabled={disabled}
     >
       <legend className="px-1 text-xs font-medium">Repositories</legend>
-      <label className="grid gap-1 text-xs">
-        Filter repositories
-        <Input
-          type="search"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-      </label>
+      <SearchField
+        label="Filter repositories"
+        value={search}
+        onValueChange={setSearch}
+      />
       <div className="max-h-56 overflow-auto">
         {repositories.map((repo) => (
           <label

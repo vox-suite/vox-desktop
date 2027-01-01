@@ -1,12 +1,10 @@
-const {
-  chromium,
-  expect,
-} = require("../../vox-web/node_modules/@playwright/test");
+const { chromium, expect } = require("@playwright/test");
 (async () => {
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({
       viewport: { width: 1120, height: 640 },
+      locale: "en-US",
     });
     const url =
       (process.env.VOX_MEETINGS_TEST_URL || "http://127.0.0.1:1432") +
@@ -99,17 +97,30 @@ const {
     });
     expect(liveReads).toEqual({ unrelated: 0, burst: 2, reconnected: 3 });
     const search = page.getByRole("searchbox");
+    await page.keyboard.press("/");
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
     await search.fill("priya");
     await expect(page.locator(".task-entry")).toHaveCount(1);
+    await click("Clear search");
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
     await search.fill("nothing");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
-    await search.fill("");
+    await click("Clear filters");
+    await expect(search).toHaveValue("");
     await click("Open meeting");
     await expect(page).toHaveURL(/#meeting$/);
+    await page.getByTitle("Select date range").click();
     await click("Today");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
-    await page.getByRole("tab", { name: "All" }).click();
+    await page.getByTitle("Select date range").click();
     await expect(page.getByRole("tab")).toHaveCount(4);
+    await page.getByRole("tab", { name: "All" }).click();
+    await expect(page.getByTitle("Select date range")).toContainText(
+      "All dates",
+    );
+    await expect(page.getByRole("tab")).toHaveCount(0);
     await expect(
       page.locator("[data-page-header] input[type=search]"),
     ).toBeVisible();
@@ -157,6 +168,9 @@ const {
     await click("Mark done");
     await click("Reopen");
     await click("New task");
+    const newTitle = page.getByPlaceholder("Send the project proposal");
+    await newTitle.press("/");
+    await expect(newTitle).toHaveValue("/");
     await page
       .getByPlaceholder("Send the project proposal")
       .fill("Review budget");
@@ -191,6 +205,7 @@ const {
     await expect(details).toContainText("No description yet.");
     await page.keyboard.press("Escape");
     await expect(details).toHaveCount(0);
+    await page.getByTitle("Select date range").click();
     await click("Today");
     await expect(page.getByText("Send the launch proposal")).toHaveCount(0);
     await expect(page.getByText("Review budget")).toBeVisible();
@@ -228,6 +243,10 @@ const {
     const today = page
       .locator(".task-period")
       .filter({ hasText: "Confirm the rollout plan" });
+    await expect(page.locator(".task-summary")).toContainText("1 of 8 done");
+    await expect(
+      page.locator(".task-step-meter").first().locator("i"),
+    ).toHaveCount(5);
     await expect(today.locator("summary")).toContainText("1h 15m estimated");
     await today.locator("summary").click();
     await expect(today.locator("ul")).toBeHidden();
@@ -250,7 +269,12 @@ const {
       .getByRole("option", { name: "Let Vox estimate", exact: true })
       .click();
     await expect(estimate).toContainText("Auto");
+    await expect(issue.locator("time")).toHaveAttribute(
+      "aria-label",
+      /^Overdue/,
+    );
     await click("Effort");
+    await expect(issue.locator("time")).toHaveClass(/text-destructive/);
     await expect(
       page.getByText("Up to 30 min", { exact: false }).first(),
     ).toBeVisible();
@@ -272,7 +296,8 @@ const {
     ).toContainText("45m estimated");
     await search.fill("Step 5");
     await expect(page.locator(".task-entry")).toHaveCount(1);
-    await search.fill("");
+    await search.press("Escape");
+    await expect(search).toHaveValue("");
     for (const mode of ["light", "dark"]) {
       for (const accent of ["blue", "red", "orange"]) {
         await page.evaluate(
@@ -282,8 +307,17 @@ const {
           },
           [mode, accent],
         );
-        for (const width of [1160, 820, 390]) {
+        for (const width of [1160, 820, 680, 390, 320]) {
           await page.setViewportSize({ width, height: 760 });
+          for (const selector of [
+            "[data-workspace-dates]",
+            "[data-page-header]",
+          ]) {
+            const toolbar = page.locator(".tasks-page > " + selector);
+            expect(
+              await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth),
+            ).toBe(true);
+          }
           expect(
             await page
               .locator(".tasks-page [data-page-body]")

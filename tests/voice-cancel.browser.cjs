@@ -15,6 +15,17 @@ const assert = require("node:assert/strict");
         body: `window.voiceStarts=[];window.voiceEnds=0;const idle={state:'idle',active:false,mic_level:0,is_speaking:false,is_vox_speaking:false};export const api={callStatus:async()=>idle,startCall:()=>new Promise((resolve,reject)=>window.voiceStarts.push({resolve,reject})),endCall:async()=>{window.voiceEnds++;}};export const invokeErrorMessage=String;`,
       }),
     );
+    await page.clock.install();
+    await page.addInitScript(() => {
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: (callback) => callback,
+        invoke: async (command, args) => {
+          if (command === "plugin:event|listen" && args.event === "vox-voice-error")
+            window.voiceError = args.handler;
+          return 1;
+        },
+      };
+    });
     await page.goto(
       process.env.VOICE_TEST_URL ||
         "http://127.0.0.1:1432/tests/voice-cancel-preview.html",
@@ -42,9 +53,25 @@ const assert = require("node:assert/strict");
     await expect(page.getByTestId("error")).toContainText(
       "current setup failed",
     );
+    const notice = page.getByTestId("error");
+    await page.clock.fastForward(3000);
+    const stalled = "Voice playback stalled; reconnect";
+    await page.evaluate((payload) => window.voiceError({ payload }), stalled);
+    await expect(notice).toHaveText(stalled);
+    // The older setup error's timeout must not dismiss this new failure.
+    await page.clock.fastForward(4000);
+    await expect(notice).toHaveText(stalled);
+    await page.clock.fastForward(2100);
+    await expect(notice).toBeEmpty();
+    await expect(state).toHaveText("idle");
+    await page.evaluate((payload) => window.voiceError({ payload }), stalled);
+    await expect(notice).toHaveText(stalled);
+    await toggle.click();
+    await expect(notice).toBeEmpty();
+    await expect(state).toHaveText("connecting");
     assert.deepEqual(errors, []);
     console.log(
-      "PASS connecting cancellation, polling, stale start result, current failure",
+      "PASS connecting cancellation, polling, stale start result, warning timeout and retry",
     );
   } finally {
     await browser.close();

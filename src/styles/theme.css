@@ -333,6 +333,11 @@
   letter-spacing: -.02em;
 }
 
+.tasks-page > [data-page-header] .vox-page-title {
+  font: 600 var(--vox-title-size)/1.25 var(--font-heading);
+  letter-spacing: -0.03em;
+}
+
 /* Draft on the same neutral surface as the workspace. Only the active
    stroke, selection and focus use the current accent. */
 :root,

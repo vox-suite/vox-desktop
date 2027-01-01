@@ -13,6 +13,13 @@ export function useCallSession(signedIn: boolean) {
   const [isVoxSpeaking, setIsVoxSpeaking] = useState(false);
   const [callError, setCallError] = useState("");
 
+  // Expire the shared notice without changing the live call or its controls.
+  useEffect(() => {
+    if (!callError) return;
+    const timer = window.setTimeout(() => setCallError(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [callError]);
+
   useEffect(() => {
     if (!signedIn) return;
     const delay = isActive ? 90 : 800;
@@ -90,6 +97,7 @@ export function useCallSession(signedIn: boolean) {
       const status = await api.startCall();
       if (current !== operation.current) return;
       if (status.state === "active" || status.active) {
+        setCallError("");
         setCallState("active");
         setIsActive(true);
       } else {

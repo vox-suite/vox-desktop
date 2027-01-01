@@ -1,0 +1,74 @@
+.vox-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--muted-foreground);
+}
+.vox-search input {
+  height: 36px;
+  padding-inline: 38px;
+  border: 0;
+  border-radius: var(--vox-radius-pill);
+  background: color-mix(in srgb, var(--muted) 64%, var(--background));
+  color: var(--foreground);
+  font-size: 13px;
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--foreground) 7%, transparent);
+  appearance: none;
+}
+.vox-search input::-webkit-search-cancel-button,
+.vox-search input::-webkit-search-decoration {
+  appearance: none;
+}
+.vox-search input:hover {
+  background: var(--muted);
+}
+.vox-search input:focus {
+  background: var(--vox-surface);
+  box-shadow:
+    inset 0 0 0 1px var(--vox-action),
+    0 0 0 3px color-mix(in srgb, var(--vox-action) 13%, transparent);
+}
+.vox-search-icon {
+  position: absolute;
+  left: 14px;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+.vox-search input:focus + .vox-search-icon {
+  color: var(--vox-action);
+}
+.vox-search kbd {
+  position: absolute;
+  right: 10px;
+  width: 20px;
+  line-height: 18px;
+  text-align: center;
+  border-radius: 5px;
+  background: var(--vox-surface);
+  border: 1px solid var(--border);
+  font-size: var(--vox-meta-size);
+  pointer-events: none;
+}
+.vox-search input:focus ~ kbd {
+  display: none;
+}
+.vox-search button {
+  position: absolute;
+  right: 7px;
+  border-radius: 50%;
+  color: var(--vox-reading);
+}
+.vox-search button:hover {
+  background: var(--vox-border);
+  color: var(--foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vox-search input {
+    transition:
+      background-color 150ms,
+      box-shadow 150ms;
+  }
+}

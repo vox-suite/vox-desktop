@@ -1,7 +1,4 @@
-const {
-  chromium,
-  expect,
-} = require("../../vox-web/node_modules/@playwright/test");
+const { chromium, expect } = require("@playwright/test");
 const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
 (async () => {
   const browser = await chromium.launch();
@@ -61,7 +58,9 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     const before = await transform();
     await tab("List").click();
     await expect(page.locator(".connection-map")).toHaveAttribute("inert", "");
-    const search = page.getByRole("textbox", { name: "Search connections" });
+    const search = page.getByRole("searchbox", { name: "Search connections" });
+    await page.keyboard.press("/");
+    await expect(search).toBeFocused();
     await search.fill("nonexistent");
     await expect(page.getByText("No matching connections")).toBeVisible();
     await search.fill("spotify");
@@ -81,6 +80,19 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await button("Close details").click();
     await button("Add node").click();
     await expect(page.getByRole("dialog")).toBeVisible();
+    const marketplace = page.getByRole("searchbox", {
+      name: "Search Marketplace",
+    });
+    await expect(marketplace).toBeFocused();
+    await marketplace.fill("spotify");
+    await button("Clear Marketplace search").click();
+    await expect(marketplace).toHaveValue("");
+    await expect(marketplace).toBeFocused();
+    await marketplace.fill("vox");
+    await marketplace.press("Escape");
+    await expect(marketplace).toHaveValue("");
+    await marketplace.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(errors).toEqual([]);
     console.log(
       "PASS Connections activity, account filtering, view switching, reduced motion and compact controls",

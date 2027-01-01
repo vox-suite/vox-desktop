@@ -1,0 +1,1211 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kram · Vox widget study</title>
+  <link rel="stylesheet" href="../../src/styles/fonts.css" />
+  <link rel="stylesheet" href="../../src/styles/vox-theme.css" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --ink: var(--vox-text, #191b19);
+      --muted: var(--vox-text-muted, #5b5b58);
+      --line: var(--vox-border-strong, #cdcfc9);
+      --paper: var(--vox-panel, #fcfcfa);
+      --tint: var(--vox-surface-raised, #f1f1ee);
+      --act: var(--vox-sky, #2b64c4);
+      --heading: "Space Grotesk", system-ui, sans-serif;
+      --mono: "JetBrains Mono", monospace;
+    }
+    body {
+      margin: 0;
+      font:
+        14px Inter,
+        system-ui,
+        sans-serif;
+      color: var(--ink);
+      background: #f4f3ee;
+    }
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+      border: 0;
+      background: none;
+      min-width: 0;
+      padding: 0;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 550;
+      transition:
+        background 0.15s,
+        transform 0.15s;
+    }
+    button:active {
+      transform: scale(0.97);
+    }
+    button:hover {
+      background-color: #1518220c;
+    }
+    :focus-visible {
+      outline: 3px solid var(--act);
+      outline-offset: 2px;
+    }
+    button svg,
+    .ico {
+      width: 21px;
+      height: 21px;
+      vertical-align: middle;
+      flex: none;
+    }
+    header,
+    footer,
+    .row,
+    .platform,
+    .center,
+    .mode,
+    .choices,
+    .go,
+    .controls {
+      display: flex;
+      align-items: center;
+    }
+    header,
+    footer,
+    .row {
+      justify-content: space-between;
+    }
+    header,
+    footer {
+      padding: 0 clamp(16px, 4vw, 70px);
+      gap: 12px;
+    }
+    header {
+      height: 80px;
+    }
+    .brand {
+      font: 600 21px var(--heading);
+      letter-spacing: -0.8px;
+      gap: 11px;
+    }
+    .brand span {
+      font:
+        450 14px Inter,
+        system-ui;
+      letter-spacing: 0;
+      border-left: 1px solid #cccac3;
+      padding-left: 13px;
+      color: var(--muted);
+    }
+    .platform,
+    .mode {
+      border-radius: 30px;
+      background: #e7e6e0;
+      padding: 4px;
+    }
+    .platform button,
+    .mode button {
+      font-size: 13px;
+      line-height: 36px;
+      padding: 0 17px;
+      border-radius: 26px;
+    }
+    .platform svg {
+      margin-right: 8px;
+      width: 16px;
+      height: 16px;
+      vertical-align: -3px;
+    }
+    button[aria-pressed="true"] {
+      color: var(--act);
+      background: white;
+      box-shadow: 0 1px 4px #2222;
+    }
+    main {
+      isolation: isolate;
+      position: relative;
+      margin: 0 16px;
+      min-height: max(620px, calc(100svh - 144px));
+      display: grid;
+      place-content: center;
+      grid-template-columns: minmax(315px, 380px) minmax(350px, 405px);
+      gap: clamp(30px, 9vw, 165px);
+      padding: 46px 32px 74px;
+      border-radius: 26px;
+      overflow: hidden;
+      background: #f4dfbc;
+    }
+    #land {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      width: 100%;
+      height: 100%;
+    }
+    section {
+      align-self: center;
+      position: relative;
+      min-width: 0;
+    }
+    .widget,
+    .sheet {
+      background: var(--paper);
+      box-shadow:
+        0 25px 52px -15px #0c18214d,
+        0 2px 6px #1e211920;
+      border: 1px solid #fff9;
+    }
+    .widget {
+      border-radius: 32px;
+      overflow: hidden;
+    }
+    .intro {
+      position: relative;
+      padding: 22px 23px 18px;
+      isolation: isolate;
+    }
+    .intro > svg {
+      position: absolute;
+      right: 8px;
+      top: 0;
+      width: 43%;
+      height: 100%;
+      z-index: -1;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font: 500 35px/1.15 var(--heading);
+      letter-spacing: -1.8px;
+    }
+    .mini {
+      font: 600 10.5px var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+    }
+    .intro p {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .choices {
+      padding: 0 12px 12px;
+      gap: 6px;
+    }
+    .choices button {
+      border-radius: 21px;
+      background: var(--tint);
+      flex: 1;
+      height: 76px;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 7px;
+      font-size: 13px;
+    }
+    .choices svg {
+      width: 25px;
+      height: 25px;
+    }
+    .choices button:is(:hover, [aria-pressed="true"]) {
+      color: var(--act);
+      background: color-mix(in srgb, var(--act) 11%, white);
+      box-shadow: none;
+    }
+    .quick {
+      border-top: 1px solid #dededa;
+      display: flex;
+      margin: 0 16px;
+      position: relative;
+    }
+    .quick:after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 25%;
+      height: 50%;
+      width: 1px;
+      background: #dededa;
+    }
+    .quick button {
+      flex: 1;
+      border-radius: 15px;
+      min-height: 52px;
+      font-size: 13px;
+      color: var(--act);
+    }
+    .quick svg {
+      width: 17px;
+      height: 17px;
+      margin-right: 4px;
+      vertical-align: -4px;
+    }
+    .caption {
+      position: absolute;
+      top: calc(100% + 18px);
+      text-align: center;
+      font: 500 11px var(--mono);
+      text-transform: uppercase;
+      letter-spacing: 1.6px;
+      color: white;
+      background: #11272eb3;
+      width: max-content;
+      left: 50%;
+      transform: translateX(-50%);
+      border-radius: 8px;
+      padding: 5px 9px;
+      text-shadow: 0 1px 6px #0009;
+    }
+    .sheet {
+      border-radius: 29px 29px 12px 12px;
+      position: relative;
+      min-height: 400px;
+      padding: 17px 24px 23px;
+      background-image: linear-gradient(
+        90deg,
+        transparent 0 13px,
+        #ca49371f 13px 14px,
+        transparent 14px
+      );
+    }
+    .sheet:before {
+      content: "";
+      position: absolute;
+      left: calc(50% - 20px);
+      width: 40px;
+      height: 4px;
+      border-radius: 4px;
+      top: 9px;
+      background: var(--line);
+    }
+    .sheet:after {
+      content: "";
+      position: absolute;
+      bottom: -6px;
+      left: 10px;
+      right: 10px;
+      height: 7px;
+      background: radial-gradient(
+          circle at 50% 100%,
+          transparent 4px,
+          var(--paper) 4.5px
+        )
+        0 0 / 13px 7px;
+    }
+    .close,
+    .circle {
+      border-radius: 50%;
+      display: grid;
+      place-content: center;
+    }
+    .close {
+      width: 40px;
+      height: 40px;
+      margin-right: -8px;
+    }
+    .sheet .mini {
+      color: var(--muted);
+      display: flex;
+      gap: 9px;
+      align-items: center;
+    }
+    .sheet .mini svg {
+      width: 18px;
+      height: 18px;
+      color: var(--act);
+    }
+    h2 {
+      font: 550 30px/1.25 var(--heading);
+      letter-spacing: -1.2px;
+      margin: 6px 0 16px;
+    }
+    .mode {
+      background: var(--tint);
+      margin-bottom: 12px;
+    }
+    .mode button {
+      flex: 1;
+      padding: 0 4px;
+      white-space: nowrap;
+      line-height: 40px;
+    }
+    .entry {
+      display: flex;
+      align-items: center;
+      border-bottom: 1px solid var(--line);
+      gap: 10px;
+      min-height: 51px;
+    }
+    .entry svg {
+      color: var(--muted);
+      width: 19px;
+    }
+    .entry input {
+      flex: 1;
+      font-size: 17px;
+      padding: 10px 0;
+    }
+    .entry input[name="book"] {
+      font:
+        italic 23px Georgia,
+        serif;
+    }
+    .entry input::placeholder {
+      color: #737471;
+    }
+    .entry input:focus {
+      outline: none;
+    }
+    .entry:focus-within {
+      border-color: var(--act);
+      box-shadow: 0 1px var(--act);
+    }
+    .center,
+    .controls,
+    .go {
+      justify-content: center;
+    }
+    .controls {
+      margin-top: 18px;
+      gap: 12px;
+    }
+    .circle {
+      width: 46px;
+      height: 46px;
+      flex: none;
+      border: 1px solid var(--line);
+      color: var(--act);
+    }
+    .quantity {
+      width: 55%;
+      text-align: center;
+    }
+    .quantity input {
+      font: 500 54px/1 var(--heading);
+      letter-spacing: -2px;
+      width: 100%;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .quantity label,
+    .unit {
+      display: block;
+      font-size: 14px;
+      color: var(--muted);
+      margin-top: -4px;
+    }
+    .unit {
+      border-bottom: 1px dashed var(--line);
+      margin: 0 auto;
+      width: 90%;
+      text-align: center;
+    }
+    .ruler {
+      position: relative;
+      height: 34px;
+      display: flex;
+      align-items: center;
+      margin: 7px 0 0;
+    }
+    .ruler:before {
+      position: absolute;
+      inset: 0;
+      content: "";
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(
+            to right,
+            var(--line) 0 1px,
+            transparent 1px 10px
+          )
+          center/100px 10px repeat-x,
+        repeating-linear-gradient(to right, #808481 0 1px, transparent 1px 50px)
+          center/100px 20px repeat-x;
+      mask-image: linear-gradient(
+        90deg,
+        transparent,
+        black 8% 92%,
+        transparent
+      );
+    }
+    .ruler input {
+      appearance: none;
+      width: 100%;
+      height: 34px;
+      z-index: 1;
+      cursor: ew-resize;
+    }
+    .ruler input::-webkit-slider-thumb {
+      appearance: none;
+      background: var(--act);
+      width: 4px;
+      height: 30px;
+      border-radius: 2px;
+      box-shadow: 0 0 0 3px var(--paper);
+    }
+    .ruler input::-moz-range-thumb {
+      background: var(--act);
+      width: 4px;
+      height: 30px;
+      border: none;
+      border-radius: 2px;
+    }
+    .why {
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      min-height: 48px;
+      padding: 0 5px;
+      border-radius: 8px;
+    }
+    .why svg {
+      width: 16px;
+    }
+    .tail {
+      margin-top: 11px;
+      border-top: 1px dashed var(--line);
+      padding-top: 17px;
+    }
+    .go {
+      color: white;
+      border-radius: 25px;
+      background: var(--act);
+      width: 100%;
+      height: 50px;
+      gap: 9px;
+      font-size: 15px;
+    }
+    .go:hover {
+      background: color-mix(in srgb, var(--act) 90%, black);
+    }
+    .preview {
+      padding: 17px 6px 4px;
+      text-align: center;
+    }
+    .preview svg {
+      width: 112px;
+      height: 89px;
+      color: var(--act);
+    }
+    .preset {
+      display: flex;
+      gap: 6px;
+      margin: 16px 0;
+    }
+    main:has(#editor[hidden]) {
+      grid-template-columns: minmax(0, 380px);
+    }
+    .quantity {
+      min-width: 0;
+    }
+    .preset button {
+      background: var(--tint);
+      border-radius: 20px;
+      flex: 1;
+      min-height: 44px;
+      font-size: 14px;
+    }
+    .preset button:hover {
+      color: var(--act);
+    }
+    .preset button[aria-pressed="true"] {
+      background: var(--act);
+      color: white;
+    }
+    #stamp {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      background: var(--paper);
+      color: var(--act);
+    }
+    #stamp strong {
+      font: 600 22px var(--mono);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      border: 3px double;
+      border-width: 5px;
+      padding: 11px 19px;
+      border-radius: 8px;
+      transform: rotate(-8deg);
+      animation: press 0.22s ease-out;
+    }
+    @keyframes press {
+      from {
+        transform: rotate(-15deg) scale(1.6);
+        opacity: 0;
+      }
+    }
+    [data-os="mac"] .widget,
+    [data-os="mac"] .sheet {
+      border-radius: 21px;
+    }
+    [data-os="mac"] .sheet {
+      padding: 17px 22px 22px;
+      min-height: 0;
+    }
+    [data-os="mac"] .sheet:before,
+    [data-os="mac"] .sheet:after {
+      display: none;
+    }
+    [data-os="mac"] .choices button {
+      height: 61px;
+      grid-auto-flow: column;
+      align-items: center;
+      border-radius: 14px;
+      font-size: 12px;
+    }
+    [data-os="mac"] .choices svg {
+      width: 18px;
+    }
+    [data-os="mac"] .go {
+      height: 42px;
+      border-radius: 12px;
+    }
+    [data-os="mac"] .mode button {
+      line-height: 32px;
+    }
+    [data-os="mac"] .quick button {
+      min-height: 42px;
+    }
+    [data-os="mac"] .intro {
+      padding: 15px 20px;
+    }
+    [data-os="mac"] .widget {
+      background: #ffffffea;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    footer {
+      height: 64px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    footer a {
+      color: var(--ink);
+      text-underline-offset: 4px;
+    }
+    @media (max-width: 790px) {
+      main {
+        margin: 0 8px;
+        grid-template-columns: minmax(0, 395px);
+        padding: 32px 14px 64px;
+        gap: 60px;
+        min-height: calc(100svh - 135px);
+      }
+      header {
+        height: 70px;
+      }
+      .brand span,
+      .platform svg {
+        display: none;
+      }
+      .platform button {
+        padding: 0 11px;
+      }
+      .sheet {
+        padding: 17px 19px 20px;
+      }
+      footer {
+        font-size: 11px;
+      }
+      .caption {
+        top: calc(100% + 12px);
+      }
+      .intro {
+        padding: 17px;
+      }
+      .choices button,
+      .mode button,
+      .quick button {
+        font-size: 12px;
+      }
+      [data-os="mac"] .choices button {
+        grid-auto-flow: row;
+        gap: 4px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+  </style>
+  <body data-os="android">
+    <header>
+      <div class="brand center">
+        <svg width="29" height="29" viewBox="0 0 30 30" aria-hidden="true">
+          <circle cx="15" cy="15" r="14" fill="#244d95" />
+          <path
+            d="M2 14Q8 4 15 15T28 14M3 18Q8 8 15 19T27 18M4 10Q9 1 15 11T26 10"
+            stroke="white"
+            stroke-width="1.6"
+            fill="none"
+          /></svg
+        >Vox <span>Kram &nbsp; / &nbsp; Widget study</span>
+      </div>
+      <div class="platform" aria-label="Preview platform">
+        <button data-os="android" aria-pressed="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <rect x="5" y="2" width="14" height="20" rx="3" />
+            <path d="M10 18h4" /></svg
+          >Android</button
+        ><button data-os="mac" aria-pressed="false">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <rect x="2" y="3" width="20" height="14" rx="2" />
+            <path d="M12 17v4M7 21h10" /></svg
+          >macOS
+        </button>
+      </div>
+    </header>
+    <main>
+      <svg
+        id="land"
+        viewBox="0 0 1440 810"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+      >
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1">
+            <stop stop-color="#f2e3c5" />
+            <stop offset=".55" stop-color="#f6cc96" />
+            <stop offset="1" stop-color="#c68a64" />
+          </linearGradient>
+          <filter id="noise">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency=".6"
+              numOctaves="3"
+              stitchTiles="stitch"
+            />
+          </filter>
+          <filter id="edge" x="-10%" width="120%">
+            <feTurbulence
+              type="fractalNoise"
+              baseFrequency=".035 .09"
+              numOctaves="4"
+              result="n"
+            />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale="11" />
+          </filter>
+          <path id="bird" d="M-15-6Q-6-6 0 0Q3-6 14-7Q4-4 0 4Q-3-2-15-6" />
+        </defs>
+        <path fill="url(#sky)" d="M0 0h1440v810H0z" />
+        <circle cx="656" cy="196" r="102" fill="#dc592f" />
+        <g fill="#fff0cf" opacity=".64" filter="url(#edge)">
+          <path
+            d="M0 188Q75 160 191 176T590 184L800 181L717 193H0M437 230L812 215L977 207L954 228L540 235Z"
+          />
+        </g>
+        <g fill="#3a4541">
+          <use href="#bird" transform="translate(411 115) rotate(-10)" />
+          <use
+            href="#bird"
+            transform="translate(462 83) scale(.75) rotate(11)"
+          />
+          <use
+            href="#bird"
+            transform="translate(496 108) scale(.55) rotate(-15)"
+          />
+          <use
+            href="#bird"
+            transform="translate(384 80) scale(.55) rotate(10)"
+          />
+        </g>
+        <g filter="url(#edge)">
+          <path
+            fill="#be9a7b"
+            d="M-20 238L142 204L242 255L437 227L543 296L687 267L724 280L973 193L1080 218L1190 140L1290 180L1460 98V830H-20Z"
+          />
+          <path
+            fill="#85847a"
+            d="M-20 170L130 220L290 328L427 295L631 382L845 275L1010 309L1185 244L1320 269L1460 200V830H-20Z"
+          />
+          <path
+            fill="#566d70"
+            d="M-20 282L167 313L370 405L582 350L749 426L945 327L1125 365L1328 265L1460 245V830H-20Z"
+          />
+          <path fill="#efc99b" d="M-20 438H1460V810H-20Z" />
+          <path
+            fill="#34535a"
+            d="M-20 300Q264 432 410 402T783 464L560 476L707 490H-20M1460 302Q1260 398 1025 416L809 474L1460 480Z"
+          />
+          <path
+            fill="#233d45"
+            d="M-20 380Q326 424 581 534L739 567L547 593L797 627L780 830H-20M1460 391L1200 456L955 525L838 544L1161 564L1460 577Z"
+          />
+          <path
+            fill="#142d34"
+            d="M-20 474Q311 560 618 713L784 770Q1031 606 1460 472V840H-20Z"
+          />
+        </g>
+        <g id="trees" fill="#142d34"></g>
+        <path
+          filter="url(#noise)"
+          opacity=".29"
+          style="mix-blend-mode: multiply"
+          d="M0 0h1440v810H0z"
+        />
+      </svg>
+      <section aria-label="Kram widget">
+        <div class="widget">
+          <div class="intro">
+            <h1>Kram</h1>
+            <p>What did you do?</p>
+            <svg viewBox="0 0 160 100" aria-hidden="true">
+              <circle cx="90" cy="42" r="27" fill="#de5d31" />
+              <g fill="#263d56">
+                <use href="#bird" transform="translate(38 27) scale(.48)" />
+                <use href="#bird" transform="translate(57 21) scale(.31)" />
+              </g>
+              <g filter="url(#edge)">
+                <path fill="#9caeb2" d="M10 68L65 48L103 59L145 36V79H10Z" />
+                <path
+                  fill="#537586"
+                  d="M9 68L38 59L72 70L98 61L143 50V85L9 77Z"
+                />
+                <path
+                  fill="#193845"
+                  d="M14 58L41 69L109 78L141 71L138 85L16 85Z"
+                />
+              </g>
+            </svg>
+          </div>
+          <div class="choices"></div>
+          <div class="quick"></div>
+          <div id="stamp" role="status" hidden><strong>Recorded</strong></div>
+        </div>
+        <p class="caption" id="location">Home screen</p>
+      </section>
+      <section id="editor" aria-label="Capture preview">
+        <form class="sheet" id="form"></form>
+        <p class="caption" id="surface">Vox · Bottom sheet</p>
+      </section>
+    </main>
+    <footer>
+      <span
+        >Interactive preview · No data leaves this page or survives a
+        reload.</span
+      ><a href="../plans/2027-01-01-kram.md">Feature plan</a>
+    </footer>
+    <script>
+      const $ = (q) => document.querySelector(q);
+      const paths = {
+        push: "M2 10v4M5 6v12M8 8v8M8 12h8M16 8v8M19 6v12M22 10v4",
+        reading: "M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20",
+        other: "M5 12h14M12 5v14",
+        minus: "M5 12h14",
+        close: "M6 6l12 12M6 18L18 6",
+        check: "M4 12l5 5L20 6",
+        book: "M5 19V5Q5 3 8 3H19V17H8Q5 17 5 19T8 21H19V17M14 3v8l-2-2-2 2V3",
+        pen: "M4 16L17 3L21 7L8 20L3 21ZM14 6l4 4",
+        leaf: "M3 21L15 9M6 18Q1 7 20 3Q21 21 6 18Z",
+        stamp: "M5 17h14v-2q0-3-5-3l1-6a3 3 0 1 0-6 0l1 6q-5 0-5 3zM5 21h14",
+      };
+      const icon = (name) =>
+        '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+        paths[name] +
+        '"/></svg>';
+      let seed = 73;
+      function rand() {
+        seed = (seed * 16807) % 2147483647;
+        return seed / 2147483647;
+      }
+      function pine(x, y, h) {
+        let path = "M" + x + " " + (y - h);
+        for (let side of [1, -1]) {
+          for (let i = 1; i < 18; i++) {
+            const dy = (h * i) / 18,
+              wide = side * dy * (0.09 + rand() * 0.09);
+            path +=
+              " L" +
+              (x + wide) +
+              " " +
+              (y - h + dy) +
+              " l" +
+              -wide * 0.5 +
+              " " +
+              -dy * 0.018;
+          }
+          path += " L" + x + " " + y + " Z";
+        }
+        return '<path d="' + path + '"/>';
+      }
+      let forest = "";
+      for (let i = 0; i < 120; i++) {
+        let d = rand() * 620;
+        forest += pine(d, 512 + d * 0.37, 45 + rand() * 175 * (1 - d / 750));
+        forest += pine(
+          1440 - d,
+          522 + d * 0.35,
+          60 + rand() * 230 * (1 - d / 760),
+        );
+      }
+      $("#trees").innerHTML = forest;
+      const activities = {
+        push: "Push-ups",
+        reading: "Reading",
+        other: "Other",
+      };
+      const modes = {
+        reading: ["Pages", "Finished", "Just read"],
+        other: ["Once", "Amount", "Time"],
+      };
+      const editor = $("#editor"),
+        form = $("#form");
+      let active = "reading",
+        mode = 0,
+        draft = {},
+        timer;
+      const demoEvents = [];
+      const escapeText = (s) =>
+        String(s ?? "")
+          .replaceAll("&", "&amp;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("<", "&lt;");
+      $(".choices").innerHTML = Object.entries(activities)
+        .map(
+          ([k, v]) =>
+            '<button data-kind="' + k + '">' + icon(k) + v + "</button>",
+        )
+        .join("");
+      $(".quick").innerHTML =
+        '<button data-quick="push" aria-label="Record 10 push-ups">' +
+        icon("other") +
+        '10 push-ups</button><button data-quick="reading" aria-label="Record I read today">' +
+        icon("check") +
+        "I read today</button>";
+      function field(name, label, glyph, required = false) {
+        return (
+          '<label class="entry">' +
+          icon(glyph) +
+          '<input name="' +
+          name +
+          '" aria-label="' +
+          label +
+          '" placeholder="' +
+          label +
+          '" maxlength="180" value="' +
+          escapeText(draft[name]) +
+          '" ' +
+          (required ? "required" : "") +
+          "></label>"
+        );
+      }
+      function amount(unit, initial, max) {
+        const n = draft.amount ?? initial;
+        const editable = unit === null;
+        return (
+          '<div class="controls"><button type="button" class="circle" data-delta="-1" aria-label="Decrease">' +
+          icon("minus") +
+          '</button><div class="quantity"><input id="amount" type="text" inputmode="' +
+          (editable ? "decimal" : "numeric") +
+          '" name="amount" maxlength="9" value="' +
+          escapeText(n) +
+          '" aria-label="Amount" required>' +
+          (editable
+            ? '<input name="unit" class="unit" placeholder="unit" aria-label="Unit" maxlength="24" required value="' +
+              escapeText(draft.unit) +
+              '">'
+            : '<label for="amount">' + unit + "</label>") +
+          '</div><button type="button" class="circle" data-delta="1" aria-label="Increase">' +
+          icon("other") +
+          '</button></div><div class="ruler"><input type="range" ' +
+          (editable ? 'min="0.001" step="0.001"' : 'min="1"') +
+          ' data-limit="' +
+          max +
+          '" max="' +
+          max +
+          '" value="' +
+          escapeText(n) +
+          '" aria-label="Adjust amount"></div>'
+        );
+      }
+      function draw() {
+        for (const button of document.querySelectorAll("[data-kind]"))
+          button.setAttribute(
+            "aria-pressed",
+            String(active === button.dataset.kind && !editor.hidden),
+          );
+        if (editor.hidden) return;
+        const reading = active === "reading",
+          push = active === "push";
+        let content =
+          '<div class="row"><div class="mini">' +
+          icon(active) +
+          " Kram / " +
+          activities[active] +
+          '</div><button type="button" class="close" aria-label="Close editor">' +
+          icon("close") +
+          "</button></div>" +
+          "<h2>" +
+          (push
+            ? "How many push-ups?"
+            : reading
+              ? ["I read", "I finished", "I read today"][mode]
+              : "I did something else") +
+          "</h2>";
+        if (!push)
+          content +=
+            '<div class="mode">' +
+            modes[active]
+              .map(
+                (v, i) =>
+                  '<button type="button" data-mode="' +
+                  i +
+                  '" aria-pressed="' +
+                  (i === mode) +
+                  '">' +
+                  v +
+                  "</button>",
+              )
+              .join("") +
+            "</div>";
+        if (reading) {
+          if (mode === 0)
+            content +=
+              field("book", "Book title (optional)", "book") +
+              amount("pages", 12, 60);
+          else
+            content +=
+              '<div class="preview">' +
+              icon(mode === 1 ? "book" : "reading") +
+              "</div>" +
+              field(
+                "book",
+                mode === 1 ? "Book title" : "Book title (optional)",
+                "book",
+                mode === 1,
+              );
+        } else if (push) {
+          content +=
+            amount("reps", 10, 50) +
+            '<div class="preset">' +
+            [5, 10, 15, 20, 25]
+              .map(
+                (n) =>
+                  '<button type="button" data-count="' +
+                  n +
+                  '">' +
+                  n +
+                  "</button>",
+              )
+              .join("") +
+            "</div>";
+        } else {
+          content += field("activity", "What did you do?", "pen", true);
+          if (mode === 1) content += amount(null, 1, 100);
+          else if (mode === 2) content += amount("minutes", 15, 120);
+          else content += '<div class="preview">' + icon("leaf") + "</div>";
+        }
+        content +=
+          draft.why !== undefined
+            ? field("why", "Why it matters (optional)", "leaf")
+            : '<button type="button" class="why">' +
+              icon("other") +
+              "Add a why</button>";
+        content +=
+          '<div class="tail"><button type="submit" class="go">' +
+          icon("stamp") +
+          "Record</button></div>";
+        form.innerHTML = content;
+        updatePresets();
+      }
+      function updatePresets() {
+        const box = $("#amount");
+        if (box) {
+          const slider = $("[type=range]");
+          const number = Number(box.value.replace(",", ".")) || 0;
+          slider.max = Math.max(Number(slider.dataset.limit), number);
+          slider.value = number;
+          box.style.fontSize = box.value.length > 4 ? "24px" : "";
+        }
+        for (const button of form.querySelectorAll("[data-count]"))
+          button.setAttribute(
+            "aria-pressed",
+            String(Number(button.dataset.count) === Number($("#amount").value)),
+          );
+      }
+      function openEditor(kind) {
+        if (!$("#stamp").hidden) return;
+        active = kind;
+        mode = 0;
+        draft = {};
+        editor.hidden = false;
+        draw();
+        if (matchMedia("(max-width:790px)").matches)
+          editor.scrollIntoView({ block: "nearest" });
+        $(".close").focus({ preventScroll: true });
+      }
+      function closeEditor() {
+        editor.hidden = true;
+        form.replaceChildren();
+        draft = {};
+        draw();
+        $('[data-kind="' + active + '"]').focus({ preventScroll: true });
+      }
+      function record(payload) {
+        if (!$("#stamp").hidden) return;
+        demoEvents.push({
+          id: crypto.randomUUID?.() ?? String(demoEvents.length + 1),
+          occurredAt: new Date().toISOString(),
+          zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          source: document.body.dataset.os,
+          ...payload,
+        });
+        closeEditor();
+        $("#stamp").hidden = false;
+        if (matchMedia("(max-width:790px)").matches)
+          $(".widget").scrollIntoView({ block: "nearest" });
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          $("#stamp").hidden = true;
+        }, 1150);
+      }
+      function sync(n) {
+        $("#amount").value = n;
+        $("#amount").setCustomValidity("");
+        updatePresets();
+      }
+      document.addEventListener("click", (ev) => {
+        const b = ev.target.closest("button");
+        if (!b) return;
+        const d = b.dataset;
+        if (d.os) {
+          document.body.dataset.os = d.os;
+          document
+            .querySelectorAll("button[data-os]")
+            .forEach((el) => el.setAttribute("aria-pressed", String(b === el)));
+          $("#location").textContent =
+            d.os === "mac" ? "Desktop" : "Home screen";
+          $("#surface").textContent =
+            d.os === "mac" ? "Vox · Quick window" : "Vox · Bottom sheet";
+        } else if (d.kind) openEditor(d.kind);
+        else if (d.quick)
+          record(
+            d.quick === "push"
+              ? { kind: "pushups", amount: 10, unit: "rep" }
+              : { kind: "reading.day" },
+          );
+        else if (b.classList.contains("close")) closeEditor();
+        else if (d.mode !== undefined || b.classList.contains("why")) {
+          Object.assign(draft, Object.fromEntries(new FormData(form)));
+          if (d.mode !== undefined) {
+            if (active === "other" && mode !== Number(d.mode)) {
+              draft["value" + mode] = draft.amount;
+              draft.amount = draft["value" + d.mode];
+            }
+            mode = Number(d.mode);
+            draw();
+            $('[data-mode="' + mode + '"]').focus();
+          } else {
+            draft.why = "";
+            draw();
+            $("[name=why]").focus();
+          }
+        } else if (d.delta)
+          sync(
+            Math.max(
+              active === "other" && mode === 1 ? 0.001 : 1,
+              Math.round(
+                ((Number($("#amount").value.replace(",", ".")) || 0) +
+                  Number(d.delta)) *
+                  1000,
+              ) / 1000,
+            ),
+          );
+        else if (d.count) sync(d.count);
+      });
+      form.addEventListener("input", (ev) => {
+        ev.target.setCustomValidity("");
+        if (ev.target.type === "range") {
+          const value = Number(ev.target.value);
+          sync(
+            ev.target.step === "0.001"
+              ? Math.max(0.1, Math.round(value * 10) / 10)
+              : value,
+          );
+        }
+        if (ev.target.id === "amount") {
+          updatePresets();
+        }
+      });
+      form.onsubmit = (ev) => {
+        ev.preventDefault();
+        const values = Object.fromEntries(new FormData(form));
+        for (const [key, raw] of Object.entries(values)) {
+          values[key] = raw.trim();
+          const own = form.elements.namedItem(key);
+          if (own.required && !values[key]) {
+            own.setCustomValidity("Enter a value.");
+            own.reportValidity();
+            return;
+          }
+        }
+        const payload = {
+          kind:
+            active === "reading"
+              ? ["reading.pages", "reading.finished", "reading.day"][mode]
+              : active === "push"
+                ? "pushups"
+                : ["custom.once", "custom.amount", "custom.duration"][mode],
+        };
+        if (values.amount) {
+          const decimal = payload.kind === "custom.amount";
+          const num = values.amount.replace(",", ".");
+          if (
+            !/^\d+(?:\.\d{1,3})?$/.test(num) ||
+            Number(num) <= 0 ||
+            (!decimal && !Number.isInteger(Number(num)))
+          ) {
+            $("#amount").setCustomValidity(
+              decimal
+                ? "Enter a positive amount with up to three decimals."
+                : "Enter a positive whole number.",
+            );
+            $("#amount").reportValidity();
+            return;
+          }
+          payload.amount = Number(num);
+          payload.unit =
+            values.unit ||
+            (active === "push"
+              ? "rep"
+              : active === "reading"
+                ? "page"
+                : "minute");
+        }
+        for (const key of ["why", "activity", "book"])
+          if (values[key]) payload[key] = values[key];
+        record(payload);
+      };
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !editor.hidden) closeEditor();
+      });
+      draw();
+    </script>
+  </body>
+</html>

@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { paths } from "./action-paths";
 
 export function ActionGlyph({
@@ -7,6 +8,7 @@ export function ActionGlyph({
   name: string;
   size?: number;
 }) {
+  const lens = useId();
   const [plane, ink] =
     paths[Object.hasOwn(paths, name) ? (name as keyof typeof paths) : "spark"];
   return (
@@ -17,7 +19,14 @@ export function ActionGlyph({
       aria-hidden="true"
       fill="none"
     >
-      <path d={plane} fill="currentColor" opacity=".24" />
+      <defs>
+        <radialGradient id={lens} cx="35%" cy="22%" r="80%">
+          <stop stopColor="currentColor" stopOpacity=".64" />
+          <stop offset=".52" stopColor="currentColor" stopOpacity=".12" />
+          <stop offset="1" stopColor="currentColor" stopOpacity=".48" />
+        </radialGradient>
+      </defs>
+      <path d={plane} fill={`url(#${lens})`} />
       <path
         d={plane + " " + ink}
         stroke="currentColor"

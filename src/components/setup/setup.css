@@ -553,17 +553,6 @@
   grid-area: search;
 }
 
-.setup-marketplace-search input {
-  min-block-size: 40px;
-  border-color: var(--border);
-  background: color-mix(in oklab, var(--vox-background) 42%, transparent);
-}
-
-.setup-marketplace-search input:focus-visible {
-  border-color: color-mix(in oklab, var(--foreground) 28%, var(--border));
-  box-shadow: 0 0 0 1px var(--border);
-}
-
 .setup-marketplace-tablist[data-slot="tabs-list"] {
   display: flex;
   flex-direction: column;

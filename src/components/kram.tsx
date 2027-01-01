@@ -114,6 +114,7 @@ function Dial({
             type="button"
             title={label}
             aria-label={label}
+            className={!step ? "vox-glass-icon" : undefined}
             aria-pressed={!step}
             onClick={(e) => {
               if (!moved.current || e.detail === 0) turn(step);
@@ -229,13 +230,12 @@ function Creator({
   );
 }
 
-export function KramButton({ home = false }: { home?: boolean }) {
+export function KramButton() {
   return (
     <Button
       type="button"
       variant="glass"
       size="sm"
-      className={home ? "home-kram" : ""}
       onClick={() => window.dispatchEvent(new Event("vox-kram"))}
     >
       <ActionGlyph name="spark" />
@@ -385,7 +385,7 @@ export function Actions({
                   select(a);
                 }}
               >
-                <span>
+                <span className="vox-glass-icon">
                   <ActionGlyph name={a.icon} size={23} />
                 </span>
                 <b>{a.name}</b>

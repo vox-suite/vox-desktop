@@ -1,6 +1,6 @@
 import { committed, reconnected } from "@/features/live-events";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { CalendarClock, Search, Timer } from "lucide-react";
 import { platform } from "@/platform";
 import { PageBody, PageContainer } from "@/components/ui/page-container";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+import { SearchField } from "@/components/ui/search-field";
 import { TaskRows } from "./task-workload";
 import { addDays } from "date-fns";
 import { WorkspacePage } from "./workspace-page";
@@ -237,6 +238,8 @@ export function TasksPage({
     status ??
     states.find((value) => filtered?.some((t) => t.state === value)) ??
     "confirmed";
+  const hasFilters = !!search || filter.mode !== "all";
+  const EmptyIcon = hasFilters ? Search : groups[state].icon;
   const rows = filtered
     ?.filter((t) => t.state === state)
     .sort((a, b) => created(b) - created(a));
@@ -277,25 +280,104 @@ export function TasksPage({
       >
         <WorkspacePage
           className="vox-canvas-panel @container/tasks tasks-page [grid-area:canvas]"
-          dates={{ title: "Tasks", filter, allLabel: "All" }}
-          leading={
-            items && (
-              <svg className="task-ring" viewBox="0 0 40 40" aria-hidden>
-                <circle cx="20" cy="20" r="16" />
-                <circle
-                  cx="20"
-                  cy="20"
-                  r="16"
-                  pathLength="100"
-                  strokeDasharray="100"
-                  strokeDashoffset={total ? 100 - (100 * done) / total : 100}
-                />
-              </svg>
-            )
-          }
+          dates={{ title: "Tasks", filter, allLabel: "All", compact: true }}
+          dateRow={(dates) => (
+            <>
+              <div
+                className="task-status"
+                role="group"
+                aria-label="Task status"
+              >
+                {states.map((value) => {
+                  const Icon = groups[value].icon;
+                  const acceptsDrop = destination === value;
+                  const count = filtered?.filter(
+                    (t) => t.state === value,
+                  ).length;
+                  return (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      key={value}
+                      aria-pressed={state === value}
+                      onClick={() => setStatus(value)}
+                      className="task-group"
+                      data-drop={
+                        acceptsDrop
+                          ? overTarget
+                            ? "over"
+                            : "ready"
+                          : undefined
+                      }
+                      onDragOver={(event) => {
+                        if (!acceptsDrop) return;
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = "move";
+                        setOverTarget(true);
+                      }}
+                      onDragLeave={(event) => {
+                        if (
+                          acceptsDrop &&
+                          !event.currentTarget.contains(
+                            event.relatedTarget as Node | null,
+                          )
+                        )
+                          setOverTarget(false);
+                      }}
+                      onDrop={(event) => {
+                        if (!acceptsDrop || !dragged) return;
+                        event.preventDefault();
+                        dragTask();
+                        if (
+                          event.dataTransfer.getData(
+                            "application/x-vox-task",
+                          ) === dragged.id
+                        )
+                          void move(dragged, value);
+                      }}
+                      data-state={value}
+                    >
+                      <Icon aria-hidden className="size-4" />
+                      {groups[value].label} <span>{count}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+              <div className="task-filters">
+                {dates}
+                {state === "confirmed" && (
+                  <div
+                    className="task-grouping"
+                    role="group"
+                    aria-label="Group to do by"
+                  >
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-pressed={!byEffort}
+                      onClick={() => setByEffort(false)}
+                    >
+                      <CalendarClock aria-hidden /> Deadline
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      aria-pressed={byEffort}
+                      onClick={() => setByEffort(true)}
+                    >
+                      <Timer aria-hidden /> Effort
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
           summary={
             total > 0 && (
-              <div className="text-xs text-muted-foreground" aria-live="polite">
+              <div
+                className="task-summary text-muted-foreground"
+                aria-live="polite"
+              >
                 {[
                   `${done} of ${total} done`,
                   minutes ? duration(minutes) + " estimated" : "",
@@ -307,20 +389,13 @@ export function TasksPage({
           }
           actions={
             <>
-              <label className="relative order-last w-full @min-[36rem]/tasks:order-none @min-[36rem]/tasks:ml-auto @min-[36rem]/tasks:w-52">
-                <Search
-                  aria-hidden
-                  className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                />
-                <Input
-                  type="search"
-                  className="h-9 pl-8"
-                  placeholder="Search tasks"
-                  aria-label="Search tasks"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-              </label>
+              <SearchField
+                className="task-search"
+                label="Search tasks"
+                value={query}
+                onValueChange={setQuery}
+                shortcut
+              />
               <Dialog
                 open={open}
                 onOpenChange={(value) => {
@@ -409,88 +484,6 @@ export function TasksPage({
           )}
           <PageBody className="@container px-(--vox-page-inset) pb-5">
             <div className="task-board">
-              <div className="flex flex-wrap items-center gap-2 py-3">
-                <div
-                  className="task-status"
-                  role="group"
-                  aria-label="Task status"
-                >
-                  {states.map((value) => {
-                    const acceptsDrop = destination === value;
-                    const count = filtered?.filter(
-                      (t) => t.state === value,
-                    ).length;
-                    return (
-                      <button
-                        key={value}
-                        aria-pressed={state === value}
-                        onClick={() => setStatus(value)}
-                        className="task-group"
-                        data-drop={
-                          acceptsDrop
-                            ? overTarget
-                              ? "over"
-                              : "ready"
-                            : undefined
-                        }
-                        onDragOver={(event) => {
-                          if (!acceptsDrop) return;
-                          event.preventDefault();
-                          event.dataTransfer.dropEffect = "move";
-                          setOverTarget(true);
-                        }}
-                        onDragLeave={(event) => {
-                          if (
-                            acceptsDrop &&
-                            !event.currentTarget.contains(
-                              event.relatedTarget as Node | null,
-                            )
-                          )
-                            setOverTarget(false);
-                        }}
-                        onDrop={(event) => {
-                          if (!acceptsDrop || !dragged) return;
-                          event.preventDefault();
-                          dragTask();
-                          if (
-                            event.dataTransfer.getData(
-                              "application/x-vox-task",
-                            ) === dragged.id
-                          )
-                            void move(dragged, value);
-                        }}
-                        data-state={value}
-                      >
-                        {groups[value].label} <span>{count}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {state === "confirmed" && (
-                  <div
-                    className="task-grouping"
-                    role="group"
-                    aria-label="Group to do by"
-                  >
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      aria-pressed={!byEffort}
-                      onClick={() => setByEffort(false)}
-                    >
-                      Deadline
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      aria-pressed={byEffort}
-                      onClick={() => setByEffort(true)}
-                    >
-                      Effort
-                    </Button>
-                  </div>
-                )}
-              </div>
               <section
                 aria-label={groups[state].label}
                 data-state={state}
@@ -504,21 +497,36 @@ export function TasksPage({
                   />
                 )}
                 {rows?.length === 0 && (
-                  <p className="task-empty">
-                    {search || filter.mode !== "all"
-                      ? "No matching tasks"
-                      : groups[state].empty}
-                  </p>
+                  <div className="task-empty">
+                    <EmptyIcon aria-hidden className="size-7 text-dim" />
+                    <p role="status">
+                      {hasFilters ? "No matching tasks" : groups[state].empty}
+                    </p>
+                    {hasFilters && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setQuery("");
+                          filter.select("all");
+                        }}
+                      >
+                        Clear filters
+                      </Button>
+                    )}
+                  </div>
                 )}
                 {rows && (
                   <TaskRows
                     tasks={rows}
+                    activeCount={active.length}
                     active={state === "confirmed"}
                     byEffort={byEffort}
                     asOf={asOf}
                     render={(task) => (
                       <TaskCard
                         key={task.id}
+                        byEffort={byEffort}
                         asOf={asOf}
                         task={task}
                         estimate={(remaining_minutes) =>

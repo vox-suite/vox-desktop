@@ -8,7 +8,7 @@ import { useDrawing } from "@/features/blueprint/session";
 import { SpokenNote, InkEquation, type Ink } from "./ink";
 import { EngineSection } from "./engine";
 
-const Writing = memo(function Writing({
+export const Writing = memo(function Writing({
   step,
   ink,
 }: {

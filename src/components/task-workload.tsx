@@ -78,7 +78,15 @@ export function Effort({
   );
 }
 
-function Workload({ tasks, showSteps }: { tasks: Task[]; showSteps: boolean }) {
+function Workload({
+  tasks,
+  showSteps,
+  showTime,
+}: {
+  tasks: Task[];
+  showSteps: boolean;
+  showTime: boolean;
+}) {
   const minutes = tasks.reduce((sum, t) => sum + (t.remaining_minutes ?? 0), 0);
   const missing = tasks.filter((t) => !t.remaining_minutes).length;
   const steps = tasks
@@ -91,7 +99,7 @@ function Workload({ tasks, showSteps }: { tasks: Task[]; showSteps: boolean }) {
           {steps} open {steps === 1 ? "step" : "steps"}
         </span>
       )}
-      {minutes > 0 && (
+      {showTime && minutes > 0 && (
         <span>
           <Timer aria-hidden className="size-3.5" />
           {duration(minutes)} estimated
@@ -138,12 +146,14 @@ function bucket(task: Task, asOf: number) {
 
 export function TaskRows({
   tasks,
+  activeCount,
   active,
   byEffort,
   asOf,
   render,
 }: {
   tasks: Task[];
+  activeCount: number;
   active: boolean;
   byEffort: boolean;
   asOf: number;
@@ -167,12 +177,13 @@ export function TaskRows({
         className="task-period"
         data-late={name === "Overdue"}
       >
-        <summary>
+        <summary className="vox-section-title">
           <ChevronDown aria-hidden className="size-3.5" />
           {name}
           <span>{rows.length}</span>
           <Workload
             tasks={rows}
+            showTime={rows.length !== activeCount}
             showSteps={!byEffort || !!rows[0].remaining_minutes}
           />
         </summary>

@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { ChevronRight, Search } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { ChevronRight } from "lucide-react";
+import { SearchField } from "@/components/ui/search-field";
 import { WorkspaceState } from "@/components/ui/workspace-state";
 import type { CoreAccount } from "./core-connector-accounts";
 import type { SetupNode } from "./setup-model";
@@ -39,19 +39,14 @@ export function ConnectionList({
     );
   return (
     <div className="connection-directory">
-      <div className="relative">
-        <Search
-          aria-hidden
-          className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          aria-label="Search connections"
-          placeholder="Search connections and accounts"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="pl-9"
-        />
-      </div>
+      <SearchField
+        className="w-full max-w-md"
+        label="Search connections"
+        placeholder="Search connections and accounts"
+        shortcut
+        value={query}
+        onValueChange={setQuery}
+      />
       {(["connector", "module", "core"] as const).map((kind) => {
         const group = rows.filter(({ data }) => data.module.kind === kind);
         if (!group.length) return null;

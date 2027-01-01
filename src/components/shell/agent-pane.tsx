@@ -1,13 +1,11 @@
 import { useEffect, useState, useContext } from "react";
 import { AudioLines, Sun, Moon, Sunset, Sunrise, PhoneOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { KramButton } from "../kram";
 import { HomeSurface } from "./home-surface";
 import type { Surface } from "@/features/home/surface";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
 import { WindowForegroundContext } from "@/hooks/use-window-foreground";
 import type { ShellTab } from "./shell-tabs";
-import { ActivityLogs } from "../activity-logs";
 import "./home.css";
 
 const clock = new Intl.DateTimeFormat(undefined, {
@@ -82,7 +80,6 @@ export function AgentPane({
   return (
     <div className="home-overlay">
       <HomeClock name={name} />
-      {workspace && <ActivityLogs />}
       {workspace && (isActive || callState === "connecting" || callError) && (
         <div className="home-call" role="status">
           <AudioLines aria-hidden />
@@ -104,7 +101,6 @@ export function AgentPane({
           )}
         </div>
       )}
-      {workspace && surface?.kram && <KramButton home />}
       <HomeSurface
         workspace={workspace}
         surface={surface}

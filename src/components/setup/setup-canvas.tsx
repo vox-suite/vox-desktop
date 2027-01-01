@@ -18,14 +18,12 @@ import {
   List,
   Workflow,
   Blocks,
-  X,
   Ellipsis,
   Link2,
   Plug,
   Minus,
   Maximize,
   Plus,
-  Search,
   Trash2,
 } from "lucide-react";
 import {
@@ -43,7 +41,7 @@ import { FoldConnection } from "./fold-connection";
 import { MeetingAccessEditor } from "./meeting-access-editor";
 import { AgentIdentityEditor } from "./agent-identity-editor";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { IconTile } from "@/components/ui/icon-tile";
 import {
   DropdownMenu,
@@ -715,6 +713,9 @@ function SetupWorkbench({
                   className="setup-marketplace no-drag"
                   overlayClassName="setup-marketplace-overlay"
                   showCloseButton={false}
+                  onEscapeKeyDown={(event) => {
+                    if (query && event.target === search.current) event.preventDefault();
+                  }}
                   onOpenAutoFocus={(event) => {
                     if (search.current) {
                       event.preventDefault();
@@ -756,35 +757,15 @@ function SetupWorkbench({
                         </TabsTrigger>
                       </TabsList>
                     </div>
-                    <div className="setup-marketplace-search relative">
-                      <Search
-                        aria-hidden
-                        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-                      />
-                      <Input
-                        aria-label="Search Marketplace"
-                        placeholder="Search…"
-                        ref={search}
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        className="pl-9 pr-9"
-                      />
-                      {query && (
-                        <Button
-                          type="button"
-                          size="icon-xs"
-                          variant="ghost"
-                          className="absolute top-1/2 right-2 -translate-y-1/2"
-                          aria-label="Clear Marketplace search"
-                          onClick={() => {
-                            setQuery("");
-                            search.current?.focus();
-                          }}
-                        >
-                          <X aria-hidden />
-                        </Button>
-                      )}
-                    </div>
+                    <SearchField
+                      className="setup-marketplace-search"
+                      inputRef={search}
+                      label="Search Marketplace"
+                      placeholder="Search apps and modules"
+                      clearLabel="Clear Marketplace search"
+                      value={query}
+                      onValueChange={setQuery}
+                    />
                     <TabsContent
                       value="apps"
                       className="setup-marketplace-content"

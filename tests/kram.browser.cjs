@@ -112,7 +112,9 @@ const { chromium, expect } = require("@playwright/test");
       (await page.locator(".action-wheel").boundingBox()).width,
     ).toBeGreaterThan(300);
     await page.goto(url + "briefing");
-    await click("Actions");
+    await expect(page.locator(".home-clock")).toBeVisible();
+    await expect(button("Actions")).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new Event("vox-kram")));
     const dialog = page.getByRole("dialog", { name: "Actions" });
     await expect(dialog).toBeVisible();
     await page.setViewportSize({ width: 390, height: 710 });

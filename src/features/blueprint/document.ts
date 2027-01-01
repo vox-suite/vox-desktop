@@ -19,7 +19,17 @@ const content = {
   note: z.string().max(520).optional(),
   sketch: sketch.optional(),
 };
+const playback = z.strictObject({
+  kind: z.literal("playback"),
+  fps: z.number().int().min(1).max(30).optional(),
+  ms: z.number().int().min(250).max(60000).optional(),
+  text_ms: z.number().int().min(0).max(60000).optional(),
+  line: z.number().int().min(1).max(MAX_ROWS).optional(),
+  play: z.boolean().optional(),
+});
+type Playback = z.infer<typeof playback>;
 const action = z.discriminatedUnion("kind", [
+  playback,
   z.strictObject({
     kind: z.literal("sheet"),
     topic: z.enum(["integrals", "engine"]),
@@ -51,11 +61,14 @@ export type Step = {
   math?: string;
   note?: string;
   angle?: number;
+  ms?: number;
+  text_ms?: number;
   sketch?: z.infer<typeof sketch>;
   x: number;
   y: number;
 };
 export type Drawing = {
+  fps?: number;
   title: string;
   steps: Step[];
   links: { from: string; to: string }[];
@@ -110,6 +123,26 @@ function change(d: Drawing, op: Edit): Drawing {
     return node;
   };
   switch (op.kind) {
+    case "playback": {
+      if (!steps.length || (op.line && op.line > steps.length))
+        throw Error("Invalid slide");
+      return {
+        ...d,
+        fps: op.fps ?? d.fps,
+        steps:
+          op.ms == null && op.text_ms == null
+            ? steps
+            : steps.map((s, i) =>
+                op.line && op.line !== i + 1
+                  ? s
+                  : {
+                      ...s,
+                      ms: op.ms ?? s.ms,
+                      text_ms: op.text_ms ?? s.text_ms,
+                    },
+              ),
+      };
+    }
     case "sheet": {
       if (steps.length + op.count > MAX_ROWS) throw Error("This sheet is full");
       const title =
@@ -202,6 +235,7 @@ export class Blueprint {
   private state = {
     scrollTo: null as null | { index: number },
     drawing: blank,
+    presentation: null as Playback | null,
     revision: 0,
     selected: null as string | null,
     token: crypto.randomUUID() as string,
@@ -234,6 +268,8 @@ export class Blueprint {
     this.requestId++;
     this.update({ token: crypto.randomUUID(), busy: false });
   };
+  present = (active: boolean) =>
+    this.update({ presentation: active ? { kind: "playback" } : null });
   focus = (index: number) => {
     const step = this.state.drawing.steps[index];
     if (!step) return false;
@@ -282,7 +318,18 @@ export class Blueprint {
       if (left < 0) break;
       links.push(link);
     }
+    const slide = drawing.steps[center];
     return {
+      ...(this.state.presentation && slide
+        ? {
+            playback: {
+              fps: drawing.fps ?? 12,
+              line: center + 1,
+              ms: slide.ms,
+              text_ms: slide.text_ms,
+            },
+          }
+        : {}),
       token,
       revision,
       total: drawing.steps.length,
@@ -340,7 +387,22 @@ export class Blueprint {
       this.past = [...this.past.slice(-49), drawing];
       this.future = [];
     }
+    const timing = ops
+      .slice()
+      .reverse()
+      .find((op): op is Playback => op.kind === "playback");
+    const engine = ops.some(
+      (op) => op.kind === "sheet" && op.topic === "engine",
+    );
+    const presentation = !next.steps.length
+      ? null
+      : (timing ??
+        (engine
+          ? { kind: "playback" as const, line: drawing.steps.length + 1 }
+          : this.state.presentation));
+    if (timing?.line) selected = next.steps[timing.line - 1]?.id ?? selected;
     this.update({
+      presentation,
       scrollTo:
         next.steps.length > drawing.steps.length
           ? { index: drawing.steps.length }

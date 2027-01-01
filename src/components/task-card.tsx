@@ -1,4 +1,13 @@
-import { ArrowUpRight, X, Check, Undo2, Circle, Loader2 } from "lucide-react";
+import {
+  ArrowUpRight,
+  X,
+  Check,
+  Undo2,
+  Circle,
+  Loader2,
+  CalendarDays,
+  CircleCheck,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Effort } from "./task-workload";
 import { groups, origins, type Task, type Status } from "./task-model";
@@ -8,26 +17,25 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
   timeStyle: "short",
 });
 const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
-const shortFormat = new Intl.DateTimeFormat(undefined, {
+const shortDate = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
-  hour: "numeric",
-  minute: "2-digit",
 });
 
-function deadline(due: Date, asOf: number) {
-  const day = new Date(asOf);
-  if (day.toDateString() === due.toDateString())
-    return "today, " + timeFormat.format(due);
-  if (day.getFullYear() !== due.getFullYear()) return dateFormat.format(due);
-  day.setDate(day.getDate() + 1);
-  return day.toDateString() === due.toDateString()
-    ? "tomorrow, " + timeFormat.format(due)
-    : shortFormat.format(due);
+function deadline(due: Date, asOf: number, estimated: boolean) {
+  const today = new Date(asOf);
+  if (today.toDateString() === due.toDateString())
+    return "Today, " + timeFormat.format(due);
+  const date =
+    today.getFullYear() === due.getFullYear()
+      ? shortDate.format(due)
+      : due.toLocaleDateString(undefined, { dateStyle: "medium" });
+  return estimated ? date : date + ", " + timeFormat.format(due);
 }
 
 export function TaskCard({
   estimate,
+  byEffort,
   asOf,
   task,
   busy,
@@ -39,6 +47,7 @@ export function TaskCard({
   move,
 }: {
   estimate: (minutes: number | null) => void;
+  byEffort: boolean;
   asOf: number;
   task: Task;
   busy: boolean;
@@ -56,7 +65,7 @@ export function TaskCard({
     task.origin === "meeting_unassigned" &&
     state !== "confirmed" &&
     state !== "done";
-  const [, origin] = origins[task.origin] ?? origins.manual;
+  const [Source, origin] = origins[task.origin] ?? origins.manual;
   const issue =
     task.origin === "devrev" && !meeting
       ? task.title.match(/^(ISS-\d+)\s*·\s*(.+)$/)
@@ -73,6 +82,7 @@ export function TaskCard({
           : "Deadline · ";
   const active = state === "confirmed";
   const steps = task.subtasks ?? [];
+  const completed = steps.filter((step) => step.done).length;
   const controls = (
     <TaskActions
       compact
@@ -98,6 +108,9 @@ export function TaskCard({
       aria-busy={saving}
     >
       {active && controls}
+      {state === "done" && (
+        <CircleCheck className="size-5 text-success" aria-hidden />
+      )}
       <div className="task-content">
         <h3>
           <button
@@ -139,11 +152,15 @@ export function TaskCard({
               className="h-auto gap-1 p-0 text-xs"
               onClick={() => openMeeting(meeting)}
             >
-              Meeting
+              <Source aria-hidden /> Meeting
               <ArrowUpRight />
             </Button>
           ) : (
-            <span title={issue ? origin : undefined}>
+            <span
+              className={issue ? "font-mono" : undefined}
+              title={issue ? origin : undefined}
+            >
+              <Source aria-hidden />
               {issue?.[1] ?? origin}
             </span>
           )}
@@ -154,29 +171,49 @@ export function TaskCard({
                 steps.find((step) => !step.done)?.title ?? "All steps complete"
               }
             >
-              {steps.filter((step) => step.done).length}/{steps.length} steps
+              <span
+                className="task-step-meter"
+                data-continuous={steps.length > 8}
+                aria-hidden
+              >
+                {steps.length <= 8 ? (
+                  steps.map((step) => <i key={step.id} data-done={step.done} />)
+                ) : (
+                  <i
+                    style={{ width: (100 * completed) / steps.length + "%" }}
+                    data-done="true"
+                  />
+                )}
+              </span>
+              {completed}/{steps.length} {steps.length === 1 ? "step" : "steps"}
             </span>
           )}
           {unclear && <span className="task-ownership">Review ownership</span>}
-          {state !== "done" && (
-            <time
-              dateTime={created || task.due}
-              title={fullDate}
-              aria-label={fullDate}
-              className={overdue ? "text-destructive" : "text-muted-foreground"}
-            >
-              {dateLabel}
-              {created
-                ? displayed.toLocaleDateString(undefined, {
-                    month: "short",
-                    day: "numeric",
-                  })
-                : deadline(displayed, asOf)}
-              {estimated && " (est.)"}
-            </time>
-          )}
         </div>
       </div>
+      {state !== "done" && (
+        <time
+          dateTime={created || task.due}
+          title={fullDate}
+          aria-label={fullDate}
+          className={
+            overdue && byEffort ? "text-destructive" : "text-muted-foreground"
+          }
+        >
+          <CalendarDays aria-hidden className="size-3.5" />
+          <span>
+            {active && !(overdue && byEffort) ? (
+              <span className="sr-only">{dateLabel}</span>
+            ) : (
+              dateLabel
+            )}
+            {created
+              ? shortDate.format(displayed)
+              : deadline(displayed, asOf, estimated)}
+            {estimated && " (est.)"}
+          </span>
+        </time>
+      )}
       {active ? (
         <Effort task={task} busy={busy} onChange={estimate} />
       ) : (
@@ -229,7 +266,10 @@ export function TaskActions({
           ) : state === "done" ? (
             <Undo2 />
           ) : compact && state !== "suggested" ? (
-            <Circle />
+            <>
+              <Circle />
+              <Check className="task-check" />
+            </>
           ) : (
             <Check />
           )}

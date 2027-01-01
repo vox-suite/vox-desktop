@@ -16,6 +16,7 @@ const personas = [
 const voices = [
   ["aai-kyla", "Kyla · American English"],
   ["aai-peter", "Peter · American English"],
+  ["aai-gregorio", "Gregorio · American English, deep and warm"],
   ["aai-titus", "Titus · American English"],
   ["aai-buford", "Buford · British English, older male"],
   ["aai-carrie", "Carrie · British English"],

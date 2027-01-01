@@ -13,7 +13,6 @@ import {
   ArrowLeft,
   CalendarDays,
   ChevronRight,
-  Search,
   AudioLines,
 } from "lucide-react";
 import { WorkspacePage } from "../workspace-page";
@@ -22,7 +21,7 @@ import { format, subDays } from "date-fns";
 import { StateRows, WorkspaceState } from "@/components/ui/workspace-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/ui/search-field";
 import { IconTile } from "@/components/ui/icon-tile";
 import { PageContainer, PageBody } from "@/components/ui/page-container";
 import { SidebarTrigger } from "@/components/ui/sidebar";
@@ -331,24 +330,17 @@ export function MeetingsPage({
               }}
               actions={
                 <>
-                  <div className="relative order-last w-full @min-[36rem]/meetings:order-none @min-[36rem]/meetings:ml-auto @min-[36rem]/meetings:w-52">
-                    <Search
-                      className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
-                      aria-hidden
-                    />
-                    <Input
-                      className="h-9 pl-9"
-                      type="search"
-                      aria-label="Search meetings"
-                      placeholder="Search meetings"
-                      value={search}
-                      maxLength={200}
-                      onChange={(event) => {
-                        setSearch(event.target.value);
-                        filter.select("all");
-                      }}
-                    />
-                  </div>
+                  <SearchField
+                    className="order-last w-full @min-[36rem]/meetings:order-none @min-[36rem]/meetings:ml-auto @min-[36rem]/meetings:w-56"
+                    label="Search meetings"
+                    value={search}
+                    shortcut
+                    maxLength={200}
+                    onValueChange={(value) => {
+                      setSearch(value);
+                      filter.select("all");
+                    }}
+                  />
                   {speechTools}
                   <MeetingDiscovery
                     timezone={timezone}

@@ -17,6 +17,8 @@ import { Input } from "@/components/ui/input";
 import { useDrawing } from "@/features/blueprint/session";
 import { podcast, type Step } from "@/features/blueprint/document";
 import { StepEditor } from "./step-editor";
+import { Slideshow } from "./slideshow";
+import "./slideshow.css";
 import { Sheet } from "./sheet";
 import { Diagram } from "./diagram";
 import { BlueprintPrompt } from "./prompt";
@@ -116,7 +118,8 @@ export default function BlueprintPage({
   voiceTransport?: VoiceTransport;
 }) {
   const voice = useBlueprintVoice(activeCall, voiceTransport);
-  const { document: store, drawing } = useDrawing();
+  const { document: store, drawing, presentation } = useDrawing();
+  const presenting = presentation && !voice.tutor;
   const [length, setLength] = useState("");
   const validLength =
     !length ||
@@ -228,7 +231,20 @@ export default function BlueprintPage({
                 }}
               />
             )}
-            {drawing.steps.length > 0 && graphAllowed && (
+            {drawing.steps.length > 0 && !voice.tutor && (
+              <Button
+                size="xs"
+                variant="outline"
+                className="ml-auto text-foreground"
+                onClick={() => {
+                  store.present(!presenting);
+                  setGraph(false);
+                }}
+              >
+                {presenting ? "Sheet view" : "Slideshow"}
+              </Button>
+            )}
+            {drawing.steps.length > 0 && graphAllowed && !presenting && (
               <Button
                 variant="outline"
                 size="xs"
@@ -242,7 +258,9 @@ export default function BlueprintPage({
           </div>
           <div className="relative flex min-h-0 flex-1">
             {drawing.steps.length ? (
-              graph && graphAllowed ? (
+              presenting ? (
+                <Slideshow edit={edit} />
+              ) : graph && graphAllowed ? (
                 <Diagram edit={edit} />
               ) : (
                 <Sheet edit={edit} ink={voice.tutor ? voice.ink : undefined} />

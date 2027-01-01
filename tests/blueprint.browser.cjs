@@ -31,6 +31,15 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await page.mouse.move(10, 10);
     await page.evaluate(() => document.fonts.ready);
     await snap("engine");
+    await expect(page.getByLabel("Frame rate")).toHaveValue("12");
+    await page.getByLabel("Frame rate").selectOption("24");
+    await button("Play slideshow").click();
+    await button("Pause slideshow").click();
+    await button("Next slide").click();
+    await expect(
+      page.getByLabel("Blueprint slideshow").locator("h2"),
+    ).toContainText("Intake");
+    await button("Sheet view").click();
     await page.getByLabel("Go to line").fill("2048");
     await button("Go").click();
     await expect(button("Select line 2048")).toBeInViewport();

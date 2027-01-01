@@ -51,12 +51,6 @@
   font-size: 14px;
   color: var(--vox-reading);
 }
-.home-activity {
-  position: absolute;
-  right: var(--home-inset);
-  top: var(--home-inset);
-  pointer-events: auto;
-}
 .home-map-tools,
 .home-dock,
 .home-call,
@@ -80,14 +74,54 @@
   gap: 3px;
 }
 .home-map-tools {
+  top: var(--home-inset);
   right: var(--home-inset);
-  top: 50%;
-  transform: translateY(-50%);
-  flex-direction: column;
   z-index: 2;
+  padding: 2px;
+  gap: 0;
+  border-radius: 100px;
+  border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+  box-shadow: var(--vox-glass-rim), 0 2px 8px var(--vox-glass-shade);
+  color: color-mix(in srgb, var(--foreground) 58%, transparent);
 }
-.home-map-tools button:last-child {
-  border-top: 1px solid var(--border);
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .home-map-tools {
+    background: var(--vox-glass-reflection),
+      color-mix(in srgb, var(--vox-surface) 34%, transparent);
+    -webkit-backdrop-filter: blur(12px) saturate(125%);
+    backdrop-filter: blur(12px) saturate(125%);
+  }
+}
+.home-map-tools button {
+  width: 32px;
+  height: 32px;
+  color: inherit;
+  border-radius: 50%;
+}
+.home-map-tools button svg {
+  width: 15px;
+  height: 15px;
+}
+.home-map-tools:is(:hover, :focus-within) {
+  background-color: var(--vox-surface);
+  color: var(--foreground);
+}
+.home-map-tools button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .home-map-tools {
+    transition: color 150ms, background-color 150ms;
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .home-map-tools {
+    color: var(--foreground);
+    background: var(--vox-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 .home-dock {
   bottom: var(--home-inset);
@@ -135,6 +169,11 @@
   height: 18px;
   flex: none;
   color: var(--vox-action);
+}
+.home-shortcut > .vox-glass-icon {
+  width: 34px;
+  height: 34px;
+  padding: 7px;
 }
 .home-shortcut svg:last-child {
   width: 14px;
@@ -253,12 +292,6 @@
     gap: 6px;
   }
   .home-shortcut > svg:last-child {
-    display: none;
-  }
-  .home-clock {
-    max-width: calc(100% - 2 * var(--home-inset) - 50px);
-  }
-  .home-activity span {
     display: none;
   }
 }
@@ -381,7 +414,7 @@
     scroll-snap-type: x mandatory;
   }
   .home-dock[data-layout] .home-shortcut { scroll-snap-align: center; }
-  .home-clock { max-width: calc(100% - 2 * var(--home-inset)); }
+  .home-clock { top: calc(var(--home-inset) + 46px); max-width: calc(100% - 2 * var(--home-inset)); }
   .home-clock time { font-size: 24px; }
   .home-clock h1 { font-size: 12px; }
   .home-clock h1 svg { display: none; }

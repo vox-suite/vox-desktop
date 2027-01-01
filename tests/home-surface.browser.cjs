@@ -73,6 +73,9 @@ const {
       await expect(
         page.getByRole("group", { name: "Map controls" }),
       ).toBeVisible({ timeout: 30000 });
+    await expect(dock.locator(".vox-glass-icon").first()).toHaveCSS(
+      "background-image", /radial-gradient/,
+    );
     for (const width of [1250, 700, 400]) {
       await page.setViewportSize({ width, height: 810 });
       await page.emulateMedia({
@@ -107,6 +110,7 @@ const {
     await page.goto(settings, { waitUntil: "domcontentloaded" });
     const home = page.getByRole("tab", { name: "Home" });
     await home.click();
+    await expect(page.getByRole("switch", { name: "Actions" })).toHaveCount(0);
     if (process.env.HOME_SHOTS)
       await page.screenshot({ path: process.env.HOME_SHOTS + "settings.png" });
     await page.getByRole("switch", { name: "Spent today" }).click();
@@ -119,6 +123,7 @@ const {
     await page.getByRole("switch", { name: "Meeting time today" }).click();
     await page.goto(base, { waitUntil: "domcontentloaded" });
     await expect(page.locator(".home-clock")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^(Activity|Actions)$/ })).toHaveCount(0);
     await expect(dock).toHaveCount(0);
     expect(await reads()).toBe(0);
     expect(errors).toEqual([]);

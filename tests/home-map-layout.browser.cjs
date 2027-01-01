@@ -85,6 +85,11 @@ const {
     });
     await page.waitForFunction(() => window.orbitSteps >= 3);
     const tools = page.getByRole("group", { name: "Map controls" });
+    const group = await tools.boundingBox();
+    const bounds = await map.boundingBox();
+    expect(group.y - bounds.y).toBeLessThanOrEqual(36);
+    expect(bounds.x + bounds.width - group.x - group.width).toBeLessThanOrEqual(36);
+    expect(group.width).toBeGreaterThan(group.height);
     for (const name of ["Zoom in", "Zoom out", "Reset map view"]) {
       await tools.getByRole("button", { name, exact: true }).click();
     }

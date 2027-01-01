@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 
 type Props = ComponentProps<typeof PageContainer> & {
   dates: ComponentProps<typeof DateControls>;
+  dateRow?: (controls: ReactNode) => ReactNode;
   leading?: ReactNode;
   summary?: ReactNode;
   actions?: ReactNode;
@@ -12,6 +13,7 @@ type Props = ComponentProps<typeof PageContainer> & {
 
 export function WorkspacePage({
   dates,
+  dateRow,
   leading,
   summary,
   actions,
@@ -19,6 +21,7 @@ export function WorkspacePage({
   className,
   ...props
 }: Props) {
+  const controls = <DateControls {...dates} />;
   return (
     <PageContainer
       data-workspace-page={dates.title}
@@ -39,7 +42,7 @@ export function WorkspacePage({
         data-workspace-dates
         className="mx-(--vox-page-inset) flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border py-2"
       >
-        <DateControls {...dates} />
+        {dateRow ? dateRow(controls) : controls}
       </div>
       {children}
     </PageContainer>

@@ -67,7 +67,7 @@ export function HomeSurface({
   ) {
     return (
       <button type="button" className="home-shortcut" onClick={onClick}>
-        <Icon aria-hidden />
+        <Icon aria-hidden className="vox-glass-icon" />
         <span>
           <small className="text-muted-foreground">{label}</small>
           <strong aria-busy={value === undefined} title={value}>
@@ -89,7 +89,7 @@ export function HomeSurface({
           {tile(Network, "Manage apps", "Connections", () =>
             navigate("connections"),
           )}
-          {tile(History, "Your activity", "Timeline", () =>
+          {tile(History, "View history", "Timeline", () =>
             navigate("timeline"),
           )}
         </>

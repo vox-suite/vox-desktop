@@ -105,3 +105,27 @@
     box-shadow: none;
   }
 }
+
+/* The highlights follow the edge of the lens, leaving the glyph clear. */
+.vox-glass-icon {
+  color: var(--vox-action);
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  background:
+    radial-gradient(ellipse 46% 24% at 38% 10%, var(--vox-glass-glint), transparent),
+    radial-gradient(ellipse 58% 34% at 66% 107%, color-mix(in srgb, currentColor 42%, transparent), transparent),
+    radial-gradient(circle at 48% 54%, transparent 42%, var(--vox-glass-shade) 74%),
+    linear-gradient(155deg, var(--vox-glass-glint), transparent 52%),
+    var(--vox-selected);
+  box-shadow:
+    var(--vox-glass-rim),
+    inset 1px 2px 3px var(--vox-glass-glint),
+    inset -1px -2px 4px var(--vox-glass-shade),
+    0 3px 6px var(--vox-glass-shade);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .vox-glass-icon {
+    background: var(--vox-surface);
+    box-shadow: none;
+  }
+}
