@@ -2,65 +2,75 @@ name: release
 
 on:
   workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: write
 
+concurrency: desktop-production-release
+
 jobs:
   publish:
     environment: production
-    runs-on: macos-14
-
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: desktop
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          path: desktop
+          persist-credentials: false
+          fetch-depth: 0
 
-      - name: Check the module storage boundary
-        run: python3 scripts/check-module-boundary.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
 
-      - name: Use the checked-in desktop version
-        run: echo "VERSION=$(node scripts/desktop-version.mjs check)" >> "$GITHUB_ENV"
+      - name: Check release revision and production configuration
+        env:
+          HAS_SIGNER: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+          HAS_URL: ${{ vars.VOX_SUPABASE_URL != '' }}
+          HAS_ANON_KEY: ${{ vars.VOX_SUPABASE_ANON_KEY != '' }}
+        run: |
+          set -eu
+          version=$(node scripts/desktop-version.mjs check)
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          case "$GITHUB_REF" in
+            refs/heads/main|"refs/tags/v$version") ;;
+            *) echo "::error::Release ref does not match main or the checked-in version"; exit 1 ;;
+          esac
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          python3 scripts/check-module-boundary.py
+          if [[ "$HAS_SIGNER" != true ]]; then
+            echo "::error::Configure the existing TAURI_SIGNING_PRIVATE_KEY in production"
+            exit 1
+          fi
+          if [[ "$HAS_URL" != true || "$HAS_ANON_KEY" != true ]]; then
+            echo "::error::Missing production Supabase URL or public key"
+            exit 1
+          fi
 
-      - name: Install meson and ninja
-        run: brew install meson ninja
+      - uses: actions/checkout@v4
+        with:
+          repository: vox-suite/vox-shared
+          ref: 6f9d4711eb2052160bcb0f00216540b557787cf6
+          path: vox-shared
+          persist-credentials: false
 
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin
 
-      - name: Install Dioxus CLI
-        run: cargo install dioxus-cli --locked
-
-      - name: Configure Apple signing
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - name: Install build dependencies
         run: |
-          if [ -n "${APPLE_CERTIFICATE:-}" ]; then
-            {
-              echo "APPLE_CERTIFICATE<<EOF"
-              echo "$APPLE_CERTIFICATE"
-              echo "EOF"
-              echo "APPLE_CERTIFICATE_PASSWORD=$APPLE_CERTIFICATE_PASSWORD"
-              echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY"
-              echo "APPLE_ID=$APPLE_ID"
-              echo "APPLE_PASSWORD=$APPLE_PASSWORD"
-              echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
-            } >> "$GITHUB_ENV"
-            echo "Apple signing enabled"
-          else
-            echo "Apple signing skipped (no APPLE_CERTIFICATE secret)"
-          fi
+          brew install cmake ninja minisign
+          npm ci
+          cargo metadata --locked --format-version 1 > /dev/null
 
-      - name: Build and publish
-        uses: tauri-apps/tauri-action@v0
+      - name: Build Apple Silicon installer and sign updater
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VOX_SUPABASE_URL: ${{ vars.VOX_SUPABASE_URL }}
           VOX_SUPABASE_ANON_KEY: ${{ vars.VOX_SUPABASE_ANON_KEY }}
           VOX_API_URL: https://api.callvox.in
@@ -70,33 +80,48 @@ jobs:
           VOX_OAUTH_REDIRECT_URI: ${{ vars.VOX_OAUTH_REDIRECT_URI }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: src-tauri
-          tagName: v${{ env.VERSION }}
-          releaseName: Vox ${{ env.VERSION }}
-          releaseBody: |
-            Vox desktop voice client (Apple Silicon).
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [[ -z "$APPLE_CERTIFICATE" ]]; then
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+            export APPLE_SIGNING_IDENTITY=-
+          fi
+          npm run tauri -- build --target aarch64-apple-darwin --bundles app,dmg
 
-            ## Install (unsigned build)
-            macOS may say the app is “damaged” because Gatekeeper quarantines unsigned downloads.
-            After installing `Vox.app`, run:
+      - name: Verify installer, updater signature and manifest
+        run: |
+          set -euo pipefail
+          bundle=target/aarch64-apple-darwin/release/bundle
+          app="$bundle/macos/Vox.app"
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = "$VERSION"
+          codesign --verify --deep --strict "$app"
+          hdiutil verify "$bundle/dmg/Vox_${VERSION}_aarch64.dmg"
+          node -p 'require("./src-tauri/tauri.conf.json").plugins.updater.pubkey' | base64 -D > "$RUNNER_TEMP/vox.pub"
+          base64 -D < "$app.tar.gz.sig" > "$RUNNER_TEMP/vox.minisig"
+          minisign -Vm "$app.tar.gz" -p "$RUNNER_TEMP/vox.pub" -x "$RUNNER_TEMP/vox.minisig" -l
+          node <<'JS'
+          const fs = require("node:fs");
+          const version = process.env.VERSION;
+          const signature = fs.readFileSync("target/aarch64-apple-darwin/release/bundle/macos/Vox.app.tar.gz.sig", "utf8").trim();
+          const url = `https://github.com/${process.env.GITHUB_REPOSITORY}/releases/download/v${version}/Vox.app.tar.gz`;
+          const notes = fs.readFileSync("RELEASE.md", "utf8").trim();
+          fs.writeFileSync("latest.json", JSON.stringify({
+            version, notes, pub_date: new Date().toISOString(),
+            platforms: { "darwin-aarch64": { signature, url } }
+          }, null, 2));
+          JS
 
-            ```
-            xattr -cr /Applications/Vox.app
-            ```
-
-            Or if it is still in Downloads:
-
-            ```
-            xattr -cr ~/Downloads/Vox*.dmg ~/Downloads/Vox*.app 2>/dev/null
-            xattr -cr /Applications/Vox.app
-            ```
-
-            Then open **Vox** normally.
-
-            Google sign-in redirect (Supabase Auth URL config): `vox://auth/callback`
-
-            Add `APPLE_CERTIFICATE` (+ password / identity / notarization secrets) for signed/notarized releases that skip this step.
-          releaseDraft: false
-          prerelease: false
-          args: --target aarch64-apple-darwin
+      - name: Publish stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bundle=target/aarch64-apple-darwin/release/bundle
+          gh release create "v$VERSION" --target "$(git rev-parse HEAD)" \
+            --title "Vox $VERSION" --notes-file RELEASE.md \
+            "$bundle/dmg/Vox_${VERSION}_aarch64.dmg" \
+            "$bundle/macos/Vox.app.tar.gz" "$bundle/macos/Vox.app.tar.gz.sig" latest.json

@@ -111,7 +111,7 @@ The isolated [meeting prototype](tools/meeting-prototype/README.md) evaluates se
 
 Each push to `main` triggers the [version workflow](.github/workflows/version.yml). It commits one patch bump across npm, Tauri and Cargo, including both lockfiles. Wait for the workflow and run `git pull --ff-only` before building locally or starting another change. Rebuilding the same checkout keeps its version. Run `node scripts/desktop-version.mjs check` to verify the version.
 
-The [Desktop release workflow](.github/workflows/release.yml) is triggered manually and builds an Apple Silicon installer using the committed version. Wait for the version workflow before publishing.
+Include [release notes](RELEASE.md) with the changes on main. Wait for the version workflow and fast-forward main. To publish, dispatch the [Desktop release workflow](.github/workflows/release.yml) from main or push a stable tag matching the checked-in version, such as `v0.1.50`. Both paths require the current main commit. The workflow verifies the Apple Silicon installer and checks the updater signature against the embedded public key before publishing.
 
 The release uses public application settings and the `production` GitHub environment:
 
