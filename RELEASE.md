@@ -1,7 +1,7 @@
 Vox Desktop for Apple Silicon
 
-- Kram is now Actions. Open Settings → Actions to create your first action. Choose an icon, add an optional reason and turn the dial to select how to record it.
-- Record directly in the macOS widget. The list shows when you last updated each action. Actions syncs your settings across devices and keeps your encrypted entries out of Timeline and chat.
-- Sign in to Vox to connect the widget. If Vox has been closed for more than a day, reopen it to refresh access.
+- In Blueprint, start Live tutor during a call. Request up to 32 exercises and follow the current problem number while Vox writes each equation in time with its explanation.
+- Speak to interrupt. Playback pauses locally while Vox listens, and the current equation stays available for questions. Say “continue” to advance.
+- Reduced motion shows complete equations immediately. Check generated calculations before relying on them.
 
 The updater signature is separate from Apple notarization.

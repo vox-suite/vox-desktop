@@ -5,9 +5,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { typeset, type Step } from "@/features/blueprint/document";
 import { useDrawing } from "@/features/blueprint/session";
+import { InkEquation, type Ink } from "./ink";
 import { EngineSection } from "./engine";
 
-const Writing = memo(function Writing({ step }: { step: Step }) {
+const Writing = memo(function Writing({
+  step,
+  ink,
+}: {
+  step: Step;
+  ink?: Ink;
+}) {
   return (
     <>
       <h2>{step.label}</h2>
@@ -28,17 +35,27 @@ const Writing = memo(function Writing({ step }: { step: Step }) {
           ))}
         </svg>
       ) : null}
-      {step.math && (
-        <div
-          className="bp-expression"
-          dangerouslySetInnerHTML={{ __html: typeset(step.math) }}
-        />
+      {step.math && ink ? (
+        <InkEquation ink={ink} math={step.math} />
+      ) : (
+        step.math && (
+          <div
+            className="bp-expression"
+            dangerouslySetInnerHTML={{ __html: typeset(step.math) }}
+          />
+        )
       )}
       {step.note && <p>{step.note}</p>}
     </>
   );
 });
-export function Sheet({ edit }: { edit: (step: Step) => void }) {
+export function Sheet({
+  edit,
+  ink,
+}: {
+  ink?: Ink;
+  edit: (step: Step) => void;
+}) {
   const { drawing, selected, document: store, scrollTo } = useDrawing();
   const { steps } = drawing;
   const wrap = useRef<HTMLDivElement>(null);
@@ -142,7 +159,7 @@ export function Sheet({ edit }: { edit: (step: Step) => void }) {
                   {String(item.index + 1).padStart(3, "0")}
                 </button>
                 <div className="min-w-0">
-                  <Writing step={s} />
+                  <Writing step={s} ink={ink?.id === s.id ? ink : undefined} />
                 </div>
               </article>
             );

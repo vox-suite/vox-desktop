@@ -15,6 +15,11 @@ export function BlueprintPrompt({
     <div className="grid min-w-0 grid-cols-1 gap-2">
       {tutor && (
         <div className="text-xs text-muted-foreground" role="status">
+          {tutor.lesson && (
+            <>
+              Problem {tutor.lesson.exercise} of {tutor.lesson.total} ·{" "}
+            </>
+          )}
           {!tutor.ready
             ? "Connecting tutor…"
             : tutor.status === "paused"

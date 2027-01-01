@@ -22,12 +22,19 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       const receive = (token, reply, operations, tutor = "running") =>
         page.evaluate((p) => window.deliver(p), {
           blueprint: { token, operations },
+          lesson: { exercise: 1, total: 8 },
           reply,
           tutor,
         });
       const note = "Let u be x squared.";
       await receive(token, note, [
-        { kind: "add", id: "x", label: "Substitute", math: "u=x^2", note },
+        {
+          kind: "add",
+          id: "x",
+          label: "Substitute",
+          math: "u=x^2+\\frac{1}{2}x",
+          note,
+        },
       ]);
       await expect(page.locator(".katex")).toHaveCount(1);
       await expect(page.getByLabel("Select line 1")).toHaveAttribute(
@@ -35,6 +42,35 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         "true",
       );
       expect((await current()).selected).toEqual("x");
+      const pen = page.locator(".bp-expression[data-written]");
+      await expect(pen).toHaveCount(1);
+      const tick = (elapsed, held = false, id = "x") =>
+        page.evaluate((p) => window.deliver(p), {
+          type: "ink",
+          id,
+          elapsed,
+          duration: 5000,
+          held,
+        });
+      await tick(1600, true);
+      await expect
+        .poll(async () => Number(await pen.getAttribute("data-written")))
+        .toBeGreaterThan(0);
+      const first = Number(await pen.getAttribute("data-written"));
+      expect(first).toBeLessThan(
+        Number(await pen.getAttribute("data-symbols")),
+      );
+      await tick(4000, true, "old");
+      expect(Number(await pen.getAttribute("data-written"))).toBe(first);
+      await tick(3650, true);
+      await expect
+        .poll(async () => Number(await pen.getAttribute("data-written")))
+        .toBeGreaterThan(first);
+      await expect(page.getByRole("status")).toContainText("Problem 1 of 8");
+      await page.evaluate(() =>
+        window.deliver({ type: "ink", id: "x", done: true }),
+      );
+      await expect(pen).toHaveCount(0);
       await button("Pause").click();
       const step = await current();
       await receive(step.token, "Use the chain rule.", [], "paused");

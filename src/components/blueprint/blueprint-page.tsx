@@ -245,7 +245,7 @@ export default function BlueprintPage({
               graph && graphAllowed ? (
                 <Diagram edit={edit} />
               ) : (
-                <Sheet edit={edit} />
+                <Sheet edit={edit} ink={voice.tutor ? voice.ink : undefined} />
               )
             ) : (
               <div className="bp-empty">

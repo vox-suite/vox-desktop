@@ -111,6 +111,7 @@ impl ProcessingState {
 pub struct AudioEngine {
     output_queue: Arc<Mutex<VecDeque<f32>>>,
     playback_epoch: Arc<AtomicU64>,
+    tutor_hold: Arc<AtomicBool>,
     playback_started_ms: Arc<AtomicU64>,
     stop_tx: Mutex<Option<oneshot::Sender<()>>>,
     out_rate: u32,
@@ -150,6 +151,8 @@ impl AudioEngine {
     ) -> Result<Self, String> {
         let mic_tx = mic_tx.into();
         let output_queue = Arc::new(Mutex::new(VecDeque::<f32>::new()));
+        let tutor_hold = Arc::new(AtomicBool::new(false));
+        let hold = tutor_hold.clone();
         let playback_epoch = Arc::new(AtomicU64::new(0));
         let playback_started_ms = Arc::new(AtomicU64::new(u64::MAX));
         let playback_clock = std::time::Instant::now();
@@ -280,7 +283,11 @@ impl AudioEngine {
                     output_device.build_output_stream(
                         &out_config,
                         move |data: &mut [f32], _| {
-                            drain_output_f32(data, &queue, &played_at, playback_clock);
+                            if hold.load(Ordering::Acquire) {
+                                data.fill(0.0);
+                            } else {
+                                drain_output_f32(data, &queue, &played_at, playback_clock);
+                            }
                             aec_out.render(data, out_rate, out_channels);
                         },
                         |err| eprintln!("Output audio stream error: {err}"),
@@ -294,7 +301,11 @@ impl AudioEngine {
                     output_device.build_output_stream(
                         &out_config,
                         move |data: &mut [i16], _| {
-                            drain_output_i16(data, &queue, &played_at, playback_clock);
+                            if hold.load(Ordering::Acquire) {
+                                data.fill(0);
+                            } else {
+                                drain_output_i16(data, &queue, &played_at, playback_clock);
+                            }
                             let played: Vec<f32> =
                                 data.iter().map(|&s| s as f32 / 32768.0).collect();
                             aec_out.render(&played, out_rate, out_channels);
@@ -341,6 +352,7 @@ impl AudioEngine {
         Ok(Self {
             output_queue,
             playback_epoch,
+            tutor_hold,
             playback_started_ms,
             stop_tx: Mutex::new(Some(thread_stop_tx)),
             out_rate,
@@ -406,10 +418,15 @@ impl AudioEngine {
         frames * 1000.0 / self.out_rate.max(1) as f64
     }
 
+    pub fn hold_tutor_playback(&self, hold: bool) {
+        self.tutor_hold.store(hold, Ordering::Release);
+    }
+
     pub fn clear_playback(&self) {
         self.playback_epoch.fetch_add(1, Ordering::SeqCst);
         let mut queue = self.output_queue.lock().unwrap();
         queue.clear();
+        self.hold_tutor_playback(false);
         self.playback_started_ms.store(u64::MAX, Ordering::Relaxed);
         drop(queue);
         self.resampler.lock().unwrap().reset();

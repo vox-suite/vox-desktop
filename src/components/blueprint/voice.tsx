@@ -8,7 +8,17 @@ import type { Blueprint } from "@/features/blueprint/document";
 
 type Mode = "off" | "edit" | "tutor";
 type Status = "ready" | "running" | "paused" | "done";
-type Packet = { reply: string; blueprint: unknown; tutor?: Status | null };
+import type { Ink } from "./ink";
+type Progress = { exercise: number; total: number };
+type Packet =
+  | Ink
+  | {
+      type?: "blueprint";
+      lesson?: Progress;
+      reply: string;
+      blueprint: unknown;
+      tutor?: Status | null;
+    };
 type Context = ReturnType<Blueprint["context"]> & { tutor: boolean };
 export interface VoiceTransport {
   listen: (receive: (payload: Packet) => void) => Promise<() => void>;
@@ -27,6 +37,12 @@ export function useBlueprintVoice(
   transport: VoiceTransport = desktop,
 ) {
   const { document: store } = useDrawing();
+  const [ink, setInk] = useState<Ink>();
+  const [lesson, setLesson] = useState<Progress>();
+  function resetWriting() {
+    setInk(undefined);
+    setLesson(undefined);
+  }
   const [requested, choose] = useState<Mode>("off");
   const [status, setStatus] = useState<Status>("ready");
   const [ready, setReady] = useState(false);
@@ -34,6 +50,7 @@ export function useBlueprintVoice(
   const mode = activeCall ? requested : "off";
   const tutor = mode === "tutor";
   function change(next: Mode) {
+    resetWriting();
     setReady(false);
     setStatus("ready");
     store.notice("");
@@ -53,7 +70,10 @@ export function useBlueprintVoice(
     }
     function sync() {
       if (!active || sent === store.snapshot().token) return;
-      if (sent && tutor && !applying) setStatus("ready");
+      if (sent && tutor && !applying) {
+        setStatus("ready");
+        resetWriting();
+      }
       const context = { ...store.context(), tutor };
       sent = context.token;
       queue.current = queue.current
@@ -66,6 +86,16 @@ export function useBlueprintVoice(
     }
     void transport
       .listen((packet) => {
+        if (packet.type === "ink") {
+          if (active && tutor && store.snapshot().selected === packet.id) {
+            setInk((prev) =>
+              prev?.id !== packet.id ? prev : packet.done ? undefined : packet,
+            );
+            if (packet.interrupted)
+              setStatus((prev) => (prev === "running" ? "paused" : prev));
+          }
+          return;
+        }
         if (
           !active ||
           typeof packet.reply !== "string" ||
@@ -78,13 +108,22 @@ export function useBlueprintVoice(
             store.receive(packet.blueprint, packet.reply);
             return;
           }
+          const previous = store.snapshot().revision;
           const accepted = store.receiveLesson(packet.blueprint, packet.reply);
           if (accepted === "invalid") {
             failed(
               "Vox couldn’t write this step. The lesson stopped. Try a simpler equation.",
             );
-          } else if (accepted === "accepted" && packet.tutor)
+          } else if (accepted === "accepted" && packet.tutor) {
+            const id = store.snapshot().selected;
+            setInk(
+              packet.lesson && previous !== store.snapshot().revision && id
+                ? { type: "ink", id, elapsed: 0 }
+                : undefined,
+            );
+            setLesson(packet.lesson ?? undefined);
             setStatus(packet.tutor);
+          }
         } finally {
           applying = false;
         }
@@ -115,6 +154,7 @@ export function useBlueprintVoice(
     remember(activeCall);
     choose("off");
     setStatus("ready");
+    resetWriting();
     setReady(false);
   }
   function say(text: string) {
@@ -166,5 +206,5 @@ export function useBlueprintVoice(
       )}
     </>
   );
-  return { controls, tutor, ready, say, status };
+  return { controls, tutor, ready, say, status, ink, lesson };
 }
