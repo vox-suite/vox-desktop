@@ -1,7 +1,8 @@
 Vox Desktop for Apple Silicon
 
-- Record push-ups, pages read, finished books, reading days and custom activities with Kram. Add a reason when you want to.
-- Open Kram from Home, Connections or the macOS 14+ widget. Widget shortcuts open an editable draft.
-- Pending entries stay encrypted on your Mac until Core confirms storage. Kram has no history view and stays out of Timeline and chat.
+- Open Blueprint for a continuous engineering sheet with printed labels, technical drawings and editable equations.
+- Start Talk to Vox, then choose Live tutor in Blueprint. Ask Vox to work a problem step by step. Interrupt with a question or use Pause, then say “continue” when ready.
+- Tutor mode shares the selected step and nearby sheet content during the call. Leaving Blueprint ends the lesson. Drafts last until you sign out or close the app.
+- Check important calculations. Generated explanations can contain mistakes.
 
-Open Settings → General → Software updates to get the signed update. The updater signature is separate from Apple notarization.
+The updater signature is separate from Apple notarization.

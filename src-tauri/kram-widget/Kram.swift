@@ -24,7 +24,7 @@ private struct Hills: View {
                 var path = Path()
                 path.move(to: CGPoint(x:0, y:h))
                 for (idx, y) in heights.enumerated() {
-                    path.addLine(to: CGPoint(x:w*CGFloat(idx)/3, y:h*y))
+                    path.addLine(to: CGPoint(x:w * CGFloat(idx) / CGFloat(3), y:h * CGFloat(y)))
                 }
                 path.addLine(to: CGPoint(x:w, y:h))
                 context.fill(path, with:.color([Color.gray.opacity(0.55), .teal, .indigo][i]))

@@ -1,0 +1,276 @@
+.bp-page {
+  container-type: inline-size;
+}
+.bp-sheet {
+  --bp-minor: color-mix(in srgb, var(--bp-line) 8%, transparent);
+  --bp-major: color-mix(in srgb, var(--bp-line) 12%, transparent);
+  flex: 1;
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bp-sheet);
+  color: var(--bp-ink);
+  background-image:
+    linear-gradient(90deg, var(--bp-minor) 1px, transparent 1px),
+    linear-gradient(var(--bp-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--bp-major) 1px, transparent 1px),
+    linear-gradient(var(--bp-major) 1px, transparent 1px);
+  background-size:
+    20px 20px,
+    20px 20px,
+    100px 100px,
+    100px 100px;
+}
+.bp-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 50px;
+  padding: 8px 20px;
+  font: 500 14px var(--font-mono);
+}
+.bp-legend input {
+  color: var(--vox-text);
+}
+.bp-legend span:last-child,
+.bp-id {
+  color: var(--bp-line);
+}
+.bp-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  overflow: auto;
+  justify-content: safe center;
+  gap: 8px;
+  text-align: center;
+  padding: 0 16px 32px;
+}
+.bp-empty h2 {
+  font: 600 clamp(20px, 4cqi, 30px)/1.15 var(--font-heading);
+  letter-spacing: -0.04em;
+}
+.bp-empty p,
+.bp-empty button {
+  font-size: 14px;
+}
+.bp-empty button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--bp-line);
+  font-weight: 600;
+}
+.bp-empty button:hover {
+  text-decoration: underline;
+}
+.bp-sketch {
+  width: min(90%, 430px);
+  min-height: 0;
+  max-height: 32vh;
+  margin-bottom: 12px;
+}
+.bp-composer {
+  padding: 8px 20px 16px;
+  background: var(--vox-surface);
+  border-top: 1px solid var(--vox-border);
+}
+.bp-composer > div {
+  max-width: 760px;
+  margin: auto;
+}
+.bp-sheet .react-flow {
+  --xy-background-color: transparent;
+  --xy-edge-stroke: var(--bp-line);
+  --xy-edge-stroke-width: 1.8;
+  --xy-connectionline-stroke: var(--bp-ink);
+  --xy-edge-stroke-selected: var(--bp-ink);
+}
+.bp-block {
+  width: 218px;
+  padding: 16px 20px;
+  border: 1px solid var(--bp-line);
+  border-radius: 8px;
+  background: var(--bp-paper);
+  display: grid;
+  gap: 8px;
+}
+.bp-id {
+  font: 500 11px var(--font-mono);
+  letter-spacing: 0.1em;
+}
+.bp-block strong {
+  font: 600 17px/1.25 var(--font-heading);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.bp-block .react-flow__handle {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--bp-line);
+  background: var(--bp-sheet);
+}
+.bp-block .react-flow__handle:hover {
+  background: var(--bp-line);
+}
+.bp-math {
+  overflow: auto;
+  max-height: 120px;
+}
+.bp-sheet .react-flow__node:is(.selected, :focus-visible) .bp-block {
+  outline: 3px solid var(--vox-action);
+  outline-offset: 3px;
+}
+.bp-sheet .react-flow__edge.selected path.react-flow__edge-path {
+  stroke-dasharray: 6 4;
+  stroke-width: 3;
+}
+.bp-tools {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  border-radius: 12px;
+  background: var(--vox-surface);
+  color: var(--vox-text);
+  padding: 4px;
+  border: 1px solid var(--vox-border);
+  box-shadow: var(--vox-shadow-float);
+}
+.bp-connect {
+  max-width: 118px;
+  font-size: 13px;
+}
+@container (width < 500px) {
+  .bp-page [data-page-header] {
+    padding: 10px 12px;
+  }
+  .bp-legend {
+    padding-inline: 12px;
+  }
+  .bp-composer {
+    padding: 4px 12px 12px;
+  }
+  .bp-connect {
+    max-width: 92px;
+  }
+}
+.bp-sheet-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 16px;
+  font: 12px var(--font-mono);
+  border-block: 1px solid var(--bp-major);
+}
+.bp-roll {
+  position: relative;
+  max-width: 840px;
+  margin: auto;
+  overflow-anchor: none;
+}
+.bp-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: clamp(48px, 9cqi, 80px) minmax(0, 1fr);
+  align-items: baseline;
+  gap: clamp(12px, 3cqi, 32px);
+  padding: 26px clamp(12px, 3cqi, 36px) 28px 0;
+  overflow-wrap: anywhere;
+}
+.bp-line:before {
+  content: "";
+  position: absolute;
+  left: clamp(48px, 9cqi, 80px);
+  height: 100%;
+  width: 1px;
+  background: var(--bp-major);
+}
+.bp-line:hover,
+.bp-line[aria-current="true"] {
+  background: var(--bp-minor);
+}
+.bp-line[aria-current="true"]:before {
+  background: var(--bp-line);
+  width: 2px;
+}
+.bp-number {
+  color: var(--bp-line);
+  font: 500 12px var(--font-mono);
+  min-height: 32px;
+}
+.bp-line h2 {
+  font: 600 clamp(17px, 2.6cqi, 22px)/1.3 var(--font-heading);
+  letter-spacing: -0.02em;
+}
+.bp-line p {
+  max-width: 65ch;
+  font-size: 14px;
+  line-height: 1.65;
+  margin-top: 12px;
+  text-wrap: pretty;
+}
+.bp-expression {
+  font-size: clamp(16px, 2.5cqi, 21px);
+  overflow: auto;
+  padding-block: 14px 4px;
+}
+.bp-engine {
+  display: block;
+  width: 100%;
+  max-width: 650px;
+  min-width: 0;
+  margin: 16px auto;
+  overflow: visible;
+}
+.bp-examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 28px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bp-line[aria-current="true"] polyline {
+    animation: bp-write 0.6s ease-out both;
+    stroke-dasharray: 1600;
+  }
+  @keyframes bp-write {
+    from {
+      stroke-dashoffset: 1600;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+}
+.bp-sketchpad {
+  width: 100%;
+  aspect-ratio: 5/2;
+  touch-action: none;
+  cursor: crosshair;
+  color: var(--bp-ink);
+  background-color: var(--bp-sheet);
+  background-image: radial-gradient(var(--bp-line) 0.6px, transparent 0.8px);
+  background-size: 14px 14px;
+  border-radius: 8px;
+}
+@container (width < 620px) {
+  .bp-engine {
+    min-width: 450px;
+  }
+  .bp-line > div {
+    overflow-x: auto;
+  }
+}
+
+.bp-empty button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

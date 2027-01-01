@@ -573,6 +573,20 @@ const mock: Platform = {
         }
         return currentTopology as never;
       }
+      if (path === "/v1/connector-accounts/agent/blueprint") {
+        const draft = b.blueprint as { token: string };
+        return {
+          reply: "Here’s a sample plan.",
+          blueprint: {
+            token: draft.token,
+            operations: [
+              { kind: "add", id: "story", label: "Write the story" },
+              { kind: "add", id: "release", label: "Publish 🚀" },
+              { kind: "connect", from: "story", to: "release" },
+            ],
+          },
+        } as never;
+      }
       if (path === "/v1/connector-accounts/agent/chat") {
         const sharedGithub = b.activity_source === "demo-github";
         const sharedSpotify = b.activity_source === "demo-spotify";
@@ -673,6 +687,7 @@ if (page === "apps" || page === "setup") {
     localStorage.setItem(key, JSON.stringify(unlinked));
 }
 const tabs = {
+  blueprint: "blueprint",
   home: "agent",
   meetings: "meetings",
   day: "timeline",

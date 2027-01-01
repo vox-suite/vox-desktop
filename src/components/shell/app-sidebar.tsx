@@ -3,6 +3,7 @@ import { VoxLogo } from "@/components/vox-logo";
 import { meetingLibrary, meetingRecording } from "@/features/meetings/api";
 import {
   House,
+  DraftingCompass,
   Download,
   NotebookPen,
   ChevronsUpDown,
@@ -106,6 +107,7 @@ const NAV_ITEMS = [
     label: "Meetings",
     icon: NotebookPen,
   },
+  { id: "blueprint", label: "Blueprint", icon: DraftingCompass },
   { id: "tasks", label: "Tasks", icon: ListChecks },
 ] as const satisfies readonly {
   id: ShellTab;

@@ -332,3 +332,17 @@
   font: 500 1rem/1.25 var(--font-heading);
   letter-spacing: -.02em;
 }
+
+/* Blueprint drawing ink stays independent of the app's selection accent. */
+:root, [data-theme="dark"] {
+  --bp-sheet: #102d62;
+  --bp-ink: #f4f9ff;
+  --bp-line: #badbff;
+  --bp-paper: #153975;
+}
+[data-theme="light"] {
+  --bp-sheet: #edf5ff;
+  --bp-ink: #102f5b;
+  --bp-line: #265e9e;
+  --bp-paper: #ffffff;
+}

@@ -1,3 +1,5 @@
+import { BlueprintContext } from "@/features/blueprint/session";
+import { Blueprint } from "@/features/blueprint/document";
 import { KramCapture } from "./kram";
 import { useHome } from "@/features/home/use-home";
 import { MeetingRecordingUpdates } from "@/components/meetings/recording-controls";
@@ -36,6 +38,7 @@ import {
 import type { Collection } from "@/lib/tauri";
 import { PageLoading } from "@/components/ui/page-loading";
 
+const BlueprintPage = lazy(() => import("./blueprint/blueprint-page"));
 const loadMeetings = () => import("@/components/meetings/meetings-page");
 const MeetingsPage = lazy(() =>
   loadMeetings().then((m) => ({ default: m.MeetingsPage })),
@@ -122,6 +125,12 @@ export function HomeShell({
         onToggleCall={onToggleCall}
       />
     );
+  } else if (activeTab === "blueprint") {
+    body = (
+      <Suspense fallback={<PageLoadingFrame title="Blueprint" />}>
+        <BlueprintPage activeCall={isActive} />
+      </Suspense>
+    );
   } else if (activeTab === "tasks") {
     body = <TasksPage key={connectionAccount} onOpenMeeting={openMeeting} />;
   } else if (activeTab === "timeline") {
@@ -191,6 +200,7 @@ export function HomeShell({
           data-tauri-drag-region
           className={
             activeTab === "connections" ||
+            activeTab === "blueprint" ||
             activeTab === "timeline" ||
             activeTab === "tasks"
               ? "vox-canvas-inset"
@@ -243,8 +253,28 @@ export function HomeShell({
 
   return (
     <WindowForegroundContext.Provider value={foreground}>
-      {shell}
+      <BlueprintSession
+        key={connectionAccount}
+        expand={() => onTabChange("blueprint")}
+      >
+        {shell}
+      </BlueprintSession>
     </WindowForegroundContext.Provider>
+  );
+}
+
+function BlueprintSession({
+  expand,
+  children,
+}: {
+  expand: () => void;
+  children: ReactNode;
+}) {
+  const [document] = useState(() => new Blueprint());
+  return (
+    <BlueprintContext.Provider value={{ document, expand }}>
+      {children}
+    </BlueprintContext.Provider>
   );
 }
 

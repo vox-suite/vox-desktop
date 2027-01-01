@@ -26,6 +26,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 pub struct BridgeVoiceState {
     generation: AtomicU64,
     muted: AtomicBool,
+    blueprint_enabled: AtomicBool,
     microphone: Mutex<Option<String>>,
     microphone_switch:
         Mutex<Option<mpsc::Sender<(Option<String>, oneshot::Sender<Result<(), String>>)>>>,
@@ -84,6 +85,24 @@ pub async fn send_desktop_text(
         .ok_or("Start Talk to Vox before sending a message")?;
     sender.send(frame).await.map_err(|_| "Session ended".into())
 }
+#[tauri::command]
+pub async fn set_blueprint_context(
+    state: State<'_, BridgeVoiceState>,
+    context: Option<Value>,
+) -> Result<(), String> {
+    if !state.blueprint_enabled.load(Ordering::SeqCst) {
+        return Err("This call does not support Blueprint. Update Core and Bridge and reconnect.".into());
+    }
+    let sender = state.text.lock().map_err(|_| "Voice unavailable")?
+        .clone().ok_or("Start Talk to Vox first")?;
+    let frame = json!({"type":"blueprint_context","context":context}).to_string();
+    if frame.len() > 8192 {
+        sender.send(json!({"type":"blueprint_context","context":null}).to_string()).await.map_err(|_|"Session ended")?;
+        return Err("This drawing is too large for voice edits. Use the text box.".into());
+    }
+    sender.send(frame).await.map_err(|_| "Session ended".into())
+}
+
 #[derive(Deserialize)]
 struct Bootstrap {
     session_id: String,
@@ -140,9 +159,9 @@ pub async fn run_session_loop(
         let(socket,_)=tokio::time::timeout(Duration::from_secs(10),connect_async(url.as_str())).await.map_err(|_|"Voice connection timed out")?.map_err(|_|"Could not connect to Vox Bridge")?;
         let socket_connected_ms=session_started.elapsed().as_millis() as u64;
         let(mut sender,mut receiver)=socket.split();
-        send_frame(&mut sender,Message::Text(json!({"type":"start","ticket":bootstrap.ticket,"client_metrics":true,"audio_formats":["pcm_s16le_16000","mulaw"]}).to_string().into())).await.map_err(|_|"Voice connection closed")?;
+        send_frame(&mut sender,Message::Text(json!({"type":"start","ticket":bootstrap.ticket,"client_metrics":true,"blueprint_v1":true,"audio_formats":["pcm_s16le_16000","mulaw"]}).to_string().into())).await.map_err(|_|"Voice connection closed")?;
         let first=tokio::time::timeout(Duration::from_secs(15),receiver.next()).await.map_err(|_|"Voice session timed out")?;
-        let wideband=match first {Some(Ok(Message::Text(raw)))=>{let frame:Value=serde_json::from_str(&raw).map_err(|_|"Invalid voice handshake")?;if frame["type"]!="connected" || frame["input_mode"]!="stream"{return Err("Voice session rejected".into());}match (frame["audio_format"].as_str(),frame["sample_rate"].as_u64()){(Some("pcm_s16le"),Some(16000))=>true,(Some("mulaw"),Some(8000))=>false,_=>return Err("Voice session rejected".into())}},_=>return Err("Voice session rejected".into())};
+        let wideband=match first {Some(Ok(Message::Text(raw)))=>{let frame:Value=serde_json::from_str(&raw).map_err(|_|"Invalid voice handshake")?;if frame["type"]!="connected" || frame["input_mode"]!="stream"{return Err("Voice session rejected".into());}app.state::<BridgeVoiceState>().blueprint_enabled.store(frame["blueprint_v1"]==true, Ordering::SeqCst);match (frame["audio_format"].as_str(),frame["sample_rate"].as_u64()){(Some("pcm_s16le"),Some(16000))=>true,(Some("mulaw"),Some(8000))=>false,_=>return Err("Voice session rejected".into())}},_=>return Err("Voice session rejected".into())};
         let(frame_bytes,playback_rate)=if wideband{(640,16000)}else{(160,8000)};
         let mut playback_carry:Option<u8>=None;
         if app.state::<AuthManager>().current_session().as_ref().map(|s|&s.user_id)!=Some(&session.user_id){return Err("Signed out".into());}
@@ -165,6 +184,7 @@ pub async fn run_session_loop(
         send_frame(&mut sender,Message::Text(json!({"type":"client_metric","stage":"session_ready","elapsed_ms":session_started.elapsed().as_millis() as u64,"generation":0,"buffered_ms":0}).to_string().into())).await?;
         let mut generation = 1u64;
         let mut received_audio = false;
+        let mut tutor_audio = false;
         let mut reported_playback = false;
         let mut auth_tick=tokio::time::interval(Duration::from_secs(1));
         let mut tick=tokio::time::interval(Duration::from_millis(20));
@@ -196,7 +216,7 @@ pub async fn run_session_loop(
                 text=text_rx.recv()=>{if let Some(frame)=text{send_frame(&mut sender,Message::Text(frame.into())).await.map_err(|_|"Voice disconnected")?;}},
                 frame=receiver.next()=>match frame {
                     Some(Ok(Message::Binary(bytes)))=>{
-                        if bytes.len()>8192 || engine.queued_playback_ms()>10_000.0{return Err("Voice playback stalled; reconnect".into());}
+                        if bytes.len()>8192 || engine.queued_playback_ms()>if tutor_audio { 45_000.0 } else { 10_000.0 }{return Err("Voice playback stalled; reconnect".into());}
                         let first_received_ms = (!received_audio).then(|| session_started.elapsed().as_millis() as u64);
                         received_audio = true;
                         let pcm:Vec<f32>=if wideband{codec::decode_s16le(&mut playback_carry,&bytes)}else{bytes.iter().map(|&b|codec::decode(b)).collect()};engine.enqueue_pcm(&pcm,playback_rate,engine.playback_epoch());
@@ -206,7 +226,13 @@ pub async fn run_session_loop(
                     },
                     Some(Ok(Message::Text(raw)))=>{
                         let frame:Value=serde_json::from_str(&raw).map_err(|_|"Invalid voice message")?;
-                        match frame["type"].as_str(){Some("audio_start")=>{let next=frame["generation"].as_u64().unwrap_or(generation);if next!=generation{engine.reset_playback_measurement();reported_playback=false;}generation=next;received_audio=false;},Some("clear")=>{engine.clear_playback();playback_carry=None;marks.clear();generation=frame["generation"].as_u64().unwrap_or(generation);received_audio=false;reported_playback=false;},Some("mark")=>{if let Some(name)=frame["name"].as_str(){marks.push_back(name.into());}},Some("error")=>return Err("Voice session failed".into()),_=>{}}
+                        if frame["type"]=="blueprint" && raw.len()<=65536 &&
+                            app.state::<BridgeVoiceState>().generation.load(Ordering::SeqCst)==session_generation {
+                            tutor_audio=frame["tutor"].is_string();
+                            let _=app.emit_to("main","vox-blueprint",frame);
+                            continue;
+                        }
+                        match frame["type"].as_str(){Some("audio_start")=>{tutor_audio=false;let next=frame["generation"].as_u64().unwrap_or(generation);if next!=generation{engine.reset_playback_measurement();reported_playback=false;}generation=next;received_audio=false;},Some("clear")=>{engine.clear_playback();playback_carry=None;marks.clear();generation=frame["generation"].as_u64().unwrap_or(generation);received_audio=false;reported_playback=false;},Some("mark")=>{if let Some(name)=frame["name"].as_str(){marks.push_back(name.into());}},Some("error")=>return Err("Voice session failed".into()),_=>{}}
                     },
                     Some(Ok(Message::Ping(bytes)))=>{send_frame(&mut sender,Message::Pong(bytes)).await.map_err(|_|"Voice disconnected")?;},
                     Some(Ok(Message::Close(_)))|None=>break,Some(Err(_))=>return Err("Voice disconnected".into()),_=>{}
@@ -229,6 +255,7 @@ pub async fn run_session_loop(
     vox_playing.store(false, Ordering::SeqCst);
     let state = app.state::<BridgeVoiceState>();
     if state.generation.load(Ordering::SeqCst) == session_generation {
+        state.blueprint_enabled.store(false, Ordering::SeqCst);
         *state.text.lock().unwrap() = None;
         *app.state::<BridgeVoiceState>()
             .microphone_switch
@@ -259,3 +286,6 @@ where
         .map_err(|_| "Voice connection stalled".to_string())?
         .map_err(|_| "Voice disconnected".to_string())
 }
+
+#[cfg(test)]
+mod lesson_test;

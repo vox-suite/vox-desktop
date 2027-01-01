@@ -1,0 +1,154 @@
+import { memo, useEffect, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { Pencil, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { typeset, type Step } from "@/features/blueprint/document";
+import { useDrawing } from "@/features/blueprint/session";
+import { EngineSection } from "./engine";
+
+const Writing = memo(function Writing({ step }: { step: Step }) {
+  return (
+    <>
+      <h2>{step.label}</h2>
+      {step.angle != null && <EngineSection angle={step.angle} />}
+      {step.sketch?.length ? (
+        <svg
+          role="img"
+          aria-label={step.label}
+          className="bp-engine"
+          viewBox="0 0 600 240"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        >
+          {step.sketch.map((line, i) => (
+            <polyline key={i} points={line.map((p) => p.join(",")).join(" ")} />
+          ))}
+        </svg>
+      ) : null}
+      {step.math && (
+        <div
+          className="bp-expression"
+          dangerouslySetInnerHTML={{ __html: typeset(step.math) }}
+        />
+      )}
+      {step.note && <p>{step.note}</p>}
+    </>
+  );
+});
+export function Sheet({ edit }: { edit: (step: Step) => void }) {
+  const { drawing, selected, document: store, scrollTo } = useDrawing();
+  const { steps } = drawing;
+  const wrap = useRef<HTMLDivElement>(null);
+  const [line, go] = useState("");
+  // Read virtual rows here each render. Never pass the mutable virtualizer to memoized children.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const virtual = useVirtualizer({
+    count: steps.length,
+    getScrollElement: () => wrap.current,
+    getItemKey: (i) => steps[i].id,
+    estimateSize: (i) =>
+      steps[i].angle != null ? 520 : steps[i].math ? 185 : 112,
+    overscan: 3,
+  });
+  useEffect(() => {
+    if (scrollTo) virtual.scrollToIndex(scrollTo.index, { align: "start" });
+  }, [scrollTo, virtual]);
+  const target = steps.find((s) => s.id === selected);
+  return (
+    <div className="bp-writing absolute inset-0 flex flex-col">
+      <div className="bp-sheet-tools">
+        <form
+          className="flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (store.focus(Number(line) - 1)) go("");
+          }}
+        >
+          <label className="flex items-center gap-2">
+            Line
+            <Input
+              aria-label="Go to line"
+              type="number"
+              min="1"
+              max={steps.length}
+              required
+              value={line}
+              onChange={(e) => go(e.target.value)}
+              className="h-7 w-20 text-foreground"
+            />
+          </label>
+          <span>of {steps.length.toLocaleString()}</span>
+          <Button
+            type="submit"
+            size="xs"
+            variant="outline"
+            className="text-foreground"
+          >
+            Go
+          </Button>
+        </form>
+        {target && (
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              className="text-foreground"
+              size="sm"
+              onClick={() => edit(target)}
+            >
+              <Pencil />
+              Edit line
+            </Button>
+            <Button
+              variant="outline"
+              className="text-foreground"
+              size="icon-sm"
+              aria-label="Remove line"
+              onClick={() => store.apply([{ kind: "remove", id: target.id }])}
+            >
+              <Trash2 />
+            </Button>
+          </div>
+        )}
+      </div>
+      <div
+        ref={wrap}
+        className="min-h-0 flex-1 overflow-auto"
+        aria-label="Engineering sheet"
+        role="region"
+      >
+        <div className="bp-roll" style={{ height: virtual.getTotalSize() }}>
+          {virtual.getVirtualItems().map((item) => {
+            const s = steps[item.index];
+            return (
+              <article
+                key={s.id}
+                ref={virtual.measureElement}
+                className="bp-line"
+                data-index={item.index}
+                aria-current={selected === s.id}
+                style={{ transform: "translateY(" + item.start + "px)" }}
+                onClick={() => store.select(s.id)}
+                onDoubleClick={() => edit(s)}
+              >
+                <button
+                  className="bp-number"
+                  aria-label={"Select line " + (item.index + 1)}
+                  aria-pressed={selected === s.id}
+                  onClick={() => store.select(s.id)}
+                >
+                  {String(item.index + 1).padStart(3, "0")}
+                </button>
+                <div className="min-w-0">
+                  <Writing step={s} />
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,417 @@
+import { MAX_ROWS, sheetRows } from "./sheets.ts";
+import { z } from "zod";
+import katex from "katex";
+
+const id = z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/);
+const label = z.string().trim().min(1).max(160);
+const sketch = z
+  .array(
+    z
+      .array(z.tuple([z.number().min(0).max(600), z.number().min(0).max(240)]))
+      .min(2)
+      .max(48),
+  )
+  .max(16);
+const content = {
+  id,
+  label,
+  math: z.string().max(256).optional(),
+  note: z.string().max(520).optional(),
+  sketch: sketch.optional(),
+};
+const action = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("sheet"),
+    topic: z.enum(["integrals", "engine"]),
+    count: z.number().int().positive().max(MAX_ROWS),
+  }),
+  z.strictObject({
+    kind: z.literal("focus"),
+    line: z.number().int().positive().max(MAX_ROWS),
+  }),
+  z.strictObject({ kind: z.literal("add"), ...content }),
+  z.strictObject({ kind: z.literal("edit"), ...content }),
+  z.strictObject({ kind: z.literal("title"), label }),
+  z.strictObject({ kind: z.literal("remove"), id }),
+  z.strictObject({ kind: z.literal("connect"), from: id, to: id }),
+  z.strictObject({ kind: z.literal("disconnect"), from: id, to: id }),
+  z.strictObject({ kind: z.literal("below"), id, anchor: id }),
+  z.strictObject({ kind: z.literal("undo") }),
+  z.strictObject({ kind: z.literal("redo") }),
+]);
+export const responseSchema = z.strictObject({
+  token: z.string().uuid(),
+  operations: z.array(action).max(64),
+});
+type Move = { kind: "move"; id: string; x: number; y: number };
+export type Edit = z.infer<typeof action> | Move | { kind: "clear" };
+export type Step = {
+  id: string;
+  label: string;
+  math?: string;
+  note?: string;
+  angle?: number;
+  sketch?: z.infer<typeof sketch>;
+  x: number;
+  y: number;
+};
+export type Drawing = {
+  title: string;
+  steps: Step[];
+  links: { from: string; to: string }[];
+};
+const blank: Drawing = { title: "Untitled sheet", steps: [], links: [] };
+export const podcast: Edit[] = [
+  { kind: "title", label: "Podcast launch" },
+  { kind: "add", id: "research", label: "Research the story" },
+  { kind: "add", id: "record", label: "Record the episode" },
+  { kind: "add", id: "edit", label: "Edit the audio" },
+  { kind: "add", id: "publish", label: "Publish 🚀" },
+  { kind: "connect", from: "research", to: "record" },
+  { kind: "connect", from: "record", to: "edit" },
+  { kind: "connect", from: "edit", to: "publish" },
+];
+
+export function typeset(source: string) {
+  if (
+    source.length > 256 ||
+    /\\(?:[egx]?def|let|futurelet|(?:re)?newcommand|providecommand|html|href|url|includegraphics|require|global|csname)/.test(
+      source,
+    )
+  )
+    throw Error("Unsupported equation");
+  return katex.renderToString(source, {
+    trust: false,
+    strict: "error",
+    maxSize: 6,
+    maxExpand: 100,
+    throwOnError: true,
+  });
+}
+function place(steps: Step[], index: number) {
+  // Alternate direction on each row so that sequential steps stay close.
+  for (let i = index; ; i++) {
+    const row = Math.floor(i / 3);
+    const x = (row % 2 ? 2 - (i % 3) : i % 3) * 292,
+      y = row * 178;
+    if (
+      !steps.some(
+        (step) => Math.abs(step.x - x) < 246 && Math.abs(step.y - y) < 138,
+      )
+    )
+      return { x, y };
+  }
+}
+function change(d: Drawing, op: Edit): Drawing {
+  const { steps, links } = d;
+  const find = (key: string) => {
+    const node = steps.find((s) => s.id === key);
+    if (!node) throw Error("Step unavailable");
+    return node;
+  };
+  switch (op.kind) {
+    case "sheet": {
+      if (steps.length + op.count > MAX_ROWS) throw Error("This sheet is full");
+      const title =
+        op.topic === "engine"
+          ? "Four-stroke engine · 720° cycle"
+          : "Integration · worked examples";
+      return {
+        ...d,
+        title: steps.length || d.title !== blank.title ? d.title : title,
+        steps: [...steps, ...sheetRows(op.topic, op.count, steps.length)],
+      };
+    }
+    case "clear":
+      return blank;
+    case "title":
+      return { ...d, title: op.label };
+    case "add":
+    case "edit": {
+      if (op.math) typeset(op.math);
+      const data = {
+        label: op.label,
+        math: op.math,
+        note: op.note,
+        sketch: op.sketch,
+      };
+      if (op.kind === "add") {
+        if (steps.length >= MAX_ROWS || steps.some((s) => s.id === op.id))
+          throw Error("Invalid step");
+        return {
+          ...d,
+          steps: [
+            ...steps,
+            { id: op.id, ...data, ...place(steps, steps.length) },
+          ],
+        };
+      }
+      const target = find(op.id);
+      return {
+        ...d,
+        steps: steps.map((s) =>
+          s === target ? { ...s, ...data, sketch: op.sketch ?? s.sketch } : s,
+        ),
+      };
+    }
+    case "move":
+    case "below": {
+      const target = find(op.id);
+      const anchor = op.kind === "below" ? find(op.anchor) : null;
+      if (anchor === target) throw Error("Choose another step");
+      const point =
+        op.kind === "move" ? op : { x: anchor!.x, y: anchor!.y + 178 };
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y))
+        throw Error("Invalid position");
+      return {
+        ...d,
+        steps: steps.map((s) =>
+          s === target ? { ...s, x: point.x, y: point.y } : s,
+        ),
+      };
+    }
+    case "remove": {
+      const target = find(op.id);
+      return {
+        ...d,
+        steps: steps.filter((s) => s !== target),
+        links: links.filter((l) => l.from !== op.id && l.to !== op.id),
+      };
+    }
+    case "connect":
+    case "disconnect": {
+      const { from, to } = op;
+      const existing = links.find((l) => l.from === from && l.to === to);
+      if (find(from) === find(to) || !!existing !== (op.kind === "disconnect"))
+        throw Error("Invalid connection");
+      if (existing) return { ...d, links: links.filter((l) => l !== existing) };
+      if (links.length >= 80) throw Error("Too many connections");
+      return { ...d, links: [...links, { from, to }] };
+    }
+    default:
+      throw Error("Undo or redo separately");
+  }
+}
+
+// This store lives under the signed-in shell. No layout or content is written to disk.
+export class Blueprint {
+  private past: Drawing[] = [];
+  private future: Drawing[] = [];
+  private listeners = new Set<() => void>();
+  private requestId = 0;
+  private state = {
+    scrollTo: null as null | { index: number },
+    drawing: blank,
+    revision: 0,
+    selected: null as string | null,
+    token: crypto.randomUUID() as string,
+    notice: "",
+    busy: false,
+  };
+  snapshot = () => this.state;
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => {
+      this.listeners.delete(fn);
+    };
+  };
+  get canUndo() {
+    return this.past.length > 0;
+  }
+  get canRedo() {
+    return this.future.length > 0;
+  }
+  private update(changes: Partial<typeof this.state>) {
+    this.state = { ...this.state, ...changes };
+    this.listeners.forEach((fn) => fn());
+  }
+  notice = (notice: string) => this.update({ notice });
+  select = (selected: string | null) => {
+    if (this.state.selected !== selected)
+      this.update({ selected, token: crypto.randomUUID() });
+  };
+  invalidate = () => {
+    this.requestId++;
+    this.update({ token: crypto.randomUUID(), busy: false });
+  };
+  focus = (index: number) => {
+    const step = this.state.drawing.steps[index];
+    if (!step) return false;
+    this.update({
+      selected: step.id,
+      scrollTo: { index },
+      token: crypto.randomUUID(),
+    });
+    return true;
+  };
+  context = () => {
+    const { drawing, selected, token, revision } = this.state;
+    // Keep voice frames bounded even on a 2,048-line sheet. Include the target first.
+    const center = selected
+      ? drawing.steps.findIndex((s) => s.id === selected)
+      : drawing.steps.length - 1;
+    const rows = [];
+    for (let distance = 0; distance < 32; distance++) {
+      if (drawing.steps[center - distance]) rows.push(center - distance);
+      if (distance && drawing.steps[center + distance])
+        rows.push(center + distance);
+    }
+    const steps = [];
+    const bytes = (v: unknown) =>
+      new TextEncoder().encode(JSON.stringify(v)).length;
+    let left = 6400;
+    for (const i of rows) {
+      const s = drawing.steps[i];
+      const row = {
+        id: s.id,
+        label: s.label,
+        math: s.math,
+        note: s.note,
+        line: i + 1,
+      };
+      left -= bytes(row) + 1;
+      if (left < 0 || steps.length === 32) break;
+      steps.push(row);
+    }
+    steps.sort((a, b) => a.line - b.line);
+    const keys = new Set(steps.map((s) => s.id));
+    const links = [];
+    for (const link of drawing.links) {
+      if (!keys.has(link.from) || !keys.has(link.to)) continue;
+      left -= bytes(link) + 1;
+      if (left < 0) break;
+      links.push(link);
+    }
+    return {
+      token,
+      revision,
+      total: drawing.steps.length,
+      selected,
+      title: drawing.title,
+      steps,
+      links,
+    };
+  };
+  apply = (ops: Edit[], selected = this.state.selected) => {
+    const { drawing, revision } = this.state;
+    if (ops.length === 1 && ops[0].kind === "focus")
+      return this.focus(ops[0].line - 1);
+    let next: Drawing;
+    if (
+      ops.length === 1 &&
+      (ops[0].kind === "undo" || ops[0].kind === "redo")
+    ) {
+      const back = ops[0].kind === "undo";
+      const previous = (back ? this.past : this.future).pop();
+      if (!previous) return false;
+      (back ? this.future : this.past).push(drawing);
+      next = previous;
+    } else {
+      try {
+        next = ops.reduce(
+          (d, op) =>
+            change(
+              d,
+              op.kind === "move" || op.kind === "clear" ? op : action.parse(op),
+            ),
+          drawing,
+        );
+      } catch {
+        if (
+          drawing.steps.length +
+            ops.reduce(
+              (n, o) =>
+                n + (o.kind === "sheet" ? o.count : o.kind === "add" ? 1 : 0),
+              0,
+            ) >
+          MAX_ROWS
+        ) {
+          this.notice(
+            "A sheet holds 2,048 entries. Start a new sheet or request fewer lines.",
+          );
+          return false;
+        }
+        this.notice(
+          "Couldn’t apply this edit. Check the steps, connections and notation.",
+        );
+        return false;
+      }
+      if (next === drawing) return false;
+      this.past = [...this.past.slice(-49), drawing];
+      this.future = [];
+    }
+    this.update({
+      scrollTo:
+        next.steps.length > drawing.steps.length
+          ? { index: drawing.steps.length }
+          : null,
+      drawing: next,
+      revision: revision + 1,
+      token: crypto.randomUUID(),
+      notice: "",
+      selected: next.steps.some((s) => s.id === selected) ? selected : null,
+    });
+    return true;
+  };
+  // Select and acknowledge a spoken step in one update. Never acknowledge a stale
+  // token, failed equation or an operation that could replace existing work.
+  receiveLesson(
+    data: unknown,
+    reply: string,
+  ): "accepted" | "stale" | "invalid" {
+    const parsed = responseSchema.safeParse(data);
+    if (!parsed.success || parsed.data.operations.length > 1) return "invalid";
+    if (parsed.data.token !== this.state.token) return "stale";
+    const [step] = parsed.data.operations;
+    if (
+      step &&
+      (step.kind !== "add" ||
+        step.note !== reply ||
+        !this.apply([step], step.id))
+    )
+      return "invalid";
+    this.notice(step ? "" : reply);
+    return "accepted";
+  }
+  receive = (data: unknown, reply: string) => {
+    const parsed = responseSchema.safeParse(data);
+    if (!parsed.success || typeof reply !== "string") {
+      this.notice(
+        "Blueprint edits are unavailable. Check your Vox version or try again.",
+      );
+      return false;
+    }
+    if (parsed.data.token !== this.state.token) return false;
+    const { operations } = parsed.data;
+    if (operations.length && !this.apply(operations)) return false;
+    this.notice(reply);
+    return true;
+  };
+  async ask(
+    message: string,
+    request: (
+      message: string,
+      context: ReturnType<Blueprint["context"]>,
+    ) => Promise<{ reply: string; blueprint?: unknown }>,
+  ) {
+    if (this.state.busy) return;
+    const requestId = ++this.requestId;
+    const context = this.context();
+    this.update({ busy: true, notice: "" });
+    try {
+      const answer = await request(message, context);
+      if (this.requestId !== requestId) return;
+      if (this.state.token === context.token)
+        this.receive(answer.blueprint, answer.reply);
+      else if (this.state.busy)
+        this.notice(
+          "The drawing changed while Vox was working. Ask again with the current selection.",
+        );
+    } catch {
+      if (this.state.token === context.token)
+        this.notice("Couldn’t reach Vox. Your draft is unchanged.");
+    } finally {
+      if (requestId === this.requestId) this.update({ busy: false });
+    }
+  }
+}

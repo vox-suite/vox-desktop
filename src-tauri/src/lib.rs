@@ -199,6 +199,7 @@ pub fn run() {
             bridge_voice::list_microphones,
             bridge_voice::select_microphone,
             bridge_voice::send_desktop_text,
+            bridge_voice::set_blueprint_context,
             app_control::set_app_context,
             app_control::complete_app_command,
             session::end_call,
