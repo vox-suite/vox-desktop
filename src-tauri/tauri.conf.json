@@ -65,6 +65,7 @@
       "icons/icon.ico"
     ],
     "macOS": {
+      "minimumSystemVersion": "11.0",
       "entitlements": "Entitlements.plist",
       "files": {
         "PlugIns/Kram.appex": "../target/kram/Kram.appex"
