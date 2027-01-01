@@ -81,7 +81,8 @@ function timeline(
       el.matches(".frac-line") ? "―" : el.matches("svg") ? "√" : el.textContent,
     )
     .join("")
-    .replaceAll("|", "∣");
+    .replaceAll("|", "∣")
+    .replaceAll("⟹", "⇒");
   const text = cues.map(([letters]) => letters).join("");
   if (text !== glyphs) return;
   let n = 0;

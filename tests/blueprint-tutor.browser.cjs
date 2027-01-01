@@ -169,6 +169,39 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await tick(1540, true, "fraction");
       await expect(pen).toHaveAttribute("data-written", "3");
       expect((await current()).total).toBe(3);
+      await send({
+        reply: "x so y",
+        tutor: "running",
+        lesson: { exercise: 2, total: 8 },
+        words: [
+          [0, 300],
+          [300, 600],
+          [600, 900],
+        ],
+        cues: [
+          ["x", 0, 1],
+          ["⇒", 1, 2],
+          ["y", 2, 3],
+        ],
+        blueprint: {
+          token: third.token,
+          operations: [
+            {
+              kind: "add",
+              id: "implication",
+              math: "x \\implies y",
+              label: "Therefore",
+              note: "x so y",
+            },
+          ],
+        },
+      });
+      await expect(page.locator('.bp-line[aria-current="true"] h2')).toHaveText(
+        "Therefore",
+      );
+      await expect(pen).toHaveAttribute("data-sync", "words");
+      await tick(630, true, "implication");
+      await expect(pen).toHaveAttribute("data-written", "2");
       await page.setViewportSize({ width: 530, height: 700 });
       await expect(button("End tutor")).toBeInViewport();
       await button("End tutor").click();
