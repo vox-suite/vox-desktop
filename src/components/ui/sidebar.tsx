@@ -1,3 +1,4 @@
+import { PanelVisibility } from "./panel-visibility"
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
@@ -70,7 +71,17 @@ function SidebarProvider({
   const [openMobile, setOpenMobile] = React.useState(false)
 
   const [_open, _setOpen] = React.useState(defaultOpen)
-  const open = openProp ?? _open
+  const [panels, register] = React.useReducer((count: number, delta: number) => count + delta, 0)
+  const [compact, setCompact] = React.useState(() => window.innerWidth < 980)
+  React.useLayoutEffect(() => {
+    const query = window.matchMedia("(width < 980px)")
+    const update = () => setCompact(query.matches)
+    update()
+    query.addEventListener("change", update)
+    return () => query.removeEventListener("change", update)
+  }, [])
+  // The temporary layout must never write the user's sidebar preference.
+  const open = !(compact && panels > 0) && (openProp ?? _open)
   const setOpen = React.useCallback(
     (value: boolean | ((value: boolean) => boolean)) => {
       const openState = typeof value === "function" ? value(open) : value
@@ -136,7 +147,7 @@ function SidebarProvider({
         )}
         {...props}
       >
-        {children}
+        <PanelVisibility.Provider value={register}>{children}</PanelVisibility.Provider>
       </div>
     </SidebarContext.Provider>
   )

@@ -2,22 +2,21 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useState, useSyncExternalStore } from "react";
+import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Check,
   ArrowUp,
   MessageCircle,
-  Mic,
   MicOff,
-  Minus,
-  PhoneOff,
+  SlidersHorizontal,
 } from "lucide-react";
 import { desktopActions } from "@/features/desktop-control/action-state";
 import { VoxStatusLogo } from "@/components/vox-status-logo";
+import { EndVoiceButton, VoiceIcon } from "./voice-icons";
 import { ConversationTape } from "@/components/conversation-tape";
 import {
   Conversation,
@@ -26,11 +25,7 @@ import {
   ConversationScrollButton,
 } from "@/components/elevenlabs/conversation";
 import { Message, MessageContent } from "@/components/elevenlabs/message";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { CanvasPanel, CanvasWorkbench } from "@/components/ui/canvas-panel";
 import { SidebarMenu, SidebarMenuItem } from "@/components/ui/sidebar";
 
 export type SidebarVoiceProps = {
@@ -40,6 +35,8 @@ export type SidebarVoiceProps = {
   callState: string;
   error: string;
   onToggleCall: () => void;
+  chatOpen: boolean;
+  toggleChat: () => void;
 };
 
 type ChatMessage = { id: number; text: string; state: "sent" | "failed" };
@@ -53,6 +50,8 @@ export function SidebarVoiceControls({
   callState,
   error,
   onToggleCall,
+  chatOpen,
+  toggleChat,
 }: SidebarVoiceProps) {
   const actions = useSyncExternalStore(
     desktopActions.subscribe,
@@ -67,13 +66,9 @@ export function SidebarVoiceControls({
   );
   const [loadingMicrophones, setLoadingMicrophones] = useState(false);
   const [switchingMicrophone, setSwitchingMicrophone] = useState(false);
-  const [open, setOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [wasActive, setWasActive] = useState(isActive);
-  const [message, setMessage] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messageError, setMessageError] = useState("");
-  const [sending, setSending] = useState(false);
   const [changingMute, setChangingMute] = useState(false);
   if (wasActive !== isActive) {
     setWasActive(isActive);
@@ -90,6 +85,26 @@ export function SidebarVoiceControls({
           ? "Microphone muted"
           : "Listening"
       : "Talk to Vox";
+  const micAction = isActive
+    ? muted ? "Unmute microphone" : "Mute microphone"
+    : title;
+  async function toggleMicrophone() {
+    if (!isActive) {
+      setMessageError("");
+      onToggleCall();
+      return;
+    }
+    setChangingMute(true);
+    try {
+      await invoke("set_call_muted", { muted: !muted });
+      setMuted(!muted);
+      setMessageError("");
+    } catch (cause) {
+      setMessageError(String(cause));
+    } finally {
+      setChangingMute(false);
+    }
+  }
   const detail =
     failure ||
     (pending
@@ -97,51 +112,50 @@ export function SidebarVoiceControls({
       : isActive
         ? "Live session"
         : "Your voice, anywhere in Vox");
-  const chatLogoState = failure
-    ? "error"
-    : connecting
-      ? "connecting"
-      : isActive
-        ? "active"
-        : "idle";
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <>
       <SidebarMenu>
         <SidebarMenuItem>
           <div className="vox-glass-control overflow-hidden rounded-xl border border-border bg-surface-raised p-2 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
             <div className="flex items-center gap-2 group-data-[collapsible=icon]:flex-col">
               <button
                 type="button"
-                aria-label={isActive ? "Voice session active" : "Talk to Vox"}
-                title={title}
-                disabled={isActive || connecting}
-                onClick={() => {
-                  setMessageError("");
-                  onToggleCall();
-                }}
-                className="flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left disabled:cursor-default focus-visible:outline-2 focus-visible:outline-ring group-data-[collapsible=icon]:flex-none"
+                aria-label={micAction}
+                title={micAction}
+                disabled={connecting || changingMute}
+                onClick={toggleMicrophone}
+                className={`flex min-w-0 items-center gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${isActive ? "shrink-0" : "flex-1 group-data-[collapsible=icon]:flex-none"}`}
               >
-                <span aria-hidden className="grid size-7 shrink-0 place-items-center">
-                  {muted ? <MicOff size={16} /> : <Mic size={16} />}
+                <span aria-hidden className="voice-mic" data-muted={muted}>
+                  {muted ? <MicOff size={19} /> : <VoiceIcon kind="mic" />}
                 </span>
-                <span
-                  role="status"
-                  className="min-w-0 truncate text-xs font-medium group-data-[collapsible=icon]:sr-only"
-                >
-                  {title}
-                  <span className="sr-only">. {detail}</span>
-                </span>
+                {!isActive && (
+                  <span className="truncate text-xs font-medium group-data-[collapsible=icon]:sr-only">
+                    {title}
+                  </span>
+                )}
               </button>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  aria-label="Open Vox chat"
-                  title="Open Vox chat"
-                  className={iconButton}
-                >
-                  <MessageCircle size={16} />
-                </button>
-              </PopoverTrigger>
+              <span
+                role="status"
+                className={isActive
+                  ? "min-w-0 flex-1 truncate text-xs font-medium group-data-[collapsible=icon]:sr-only"
+                  : "sr-only"}
+              >
+                {title}
+                <span className="sr-only">. {detail}</span>
+              </span>
+              <button
+                type="button"
+                id="vox-chat-trigger"
+                aria-label={chatOpen ? "Close Vox chat" : "Open Vox chat"}
+                title={chatOpen ? "Close Vox chat" : "Open Vox chat"}
+                aria-expanded={chatOpen}
+                aria-controls={chatOpen ? "vox-chat" : undefined}
+                onClick={toggleChat}
+                className="voice-chat"
+              >
+                <VoiceIcon kind="chat" />
+              </button>
             </div>
             {(isActive || connecting) && (
               <div className="mt-2 flex items-center gap-2 group-data-[collapsible=icon]:flex-col">
@@ -165,10 +179,10 @@ export function SidebarVoiceControls({
                     <button
                       type="button"
                       aria-label="Microphone settings"
-                      title="Microphone settings"
+                      title="Choose microphone"
                       className={iconButton}
                     >
-                      {muted ? <MicOff size={14} /> : <Mic size={14} />}
+                      <SlidersHorizontal size={15} aria-hidden />
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent
@@ -176,25 +190,7 @@ export function SidebarVoiceControls({
                     align="start"
                     className="w-64"
                   >
-                    <DropdownMenuItem
-                      disabled={!isActive || changingMute}
-                      onSelect={async () => {
-                        setChangingMute(true);
-                        try {
-                          await invoke("set_call_muted", { muted: !muted });
-                          setMuted(!muted);
-                          setMessageError("");
-                        } catch (cause) {
-                          setMessageError(String(cause));
-                        } finally {
-                          setChangingMute(false);
-                        }
-                      }}
-                    >
-                      {muted ? <MicOff /> : <Mic />}
-                      {muted ? "Unmute microphone" : "Mute microphone"}
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
+                    <DropdownMenuLabel>Microphone input</DropdownMenuLabel>
                     {[null, ...new Set(microphones)].map((name) => (
                       <DropdownMenuItem
                         key={name ?? "default"}
@@ -234,15 +230,10 @@ export function SidebarVoiceControls({
                     voxSpeaking={speaking}
                   />
                 </div>
-                <button
-                  type="button"
-                  aria-label="End session"
-                  title="End session"
+                <EndVoiceButton
+                  label={connecting ? "Cancel connection" : "End session"}
                   onClick={onToggleCall}
-                  className={`${iconButton} bg-danger/10 text-danger hover:bg-danger/20 hover:text-danger`}
-                >
-                  <PhoneOff size={14} />
-                </button>
+                />
               </div>
             )}
             {failure && (
@@ -256,112 +247,151 @@ export function SidebarVoiceControls({
           </div>
         </SidebarMenuItem>
       </SidebarMenu>
-      <PopoverContent
-        side="right"
-        align="end"
-        sideOffset={16}
-        collisionPadding={16}
-        aria-label="Vox chat"
-        className="w-[360px] max-w-[calc(100vw-32px)] gap-0 overflow-hidden rounded-2xl border border-line bg-panel/90 p-0 text-foreground shadow-float ring-0 backdrop-blur-[30px]"
-      >
-        <div className="flex items-center gap-2 border-b border-ink/10 px-4 py-3">
-          <VoxStatusLogo size={24} state={chatLogoState} />
-          <div className="flex-1">
-            <h2 className="text-sm font-medium">Chat with Vox</h2>
-          </div>
-          <button
-            type="button"
-            aria-label="Minimize chat"
-            onClick={() => setOpen(false)}
-            className={iconButton}
-          >
-            <Minus size={16} />
-          </button>
-        </div>
-        <Conversation
-          aria-label="Messages sent to Vox"
-          className="h-64 max-h-[45vh] flex-none"
-        >
-          <ConversationContent className="min-h-full">
-            {messages.length === 0 ? (
-              <ConversationEmptyState
-                title="What would you like to do?"
-                description="Type to Vox while keeping your workspace in view."
-                icon={
-                  <span className="flex size-12 items-center justify-center rounded-full border-2 border-dashed border-ink/20">
-                    <MessageCircle size={20} />
-                  </span>
-                }
-              />
-            ) : (
-              messages.map((item) => (
-                <Message key={item.id} from="user" className="py-2">
-                  <MessageContent
-                    variant="flat"
-                    className="whitespace-pre-wrap break-words text-xs leading-relaxed"
-                  >
-                    <p>{item.text}</p>
-                    <span
-                      className={`text-[10px] ${item.state === "failed" ? "text-danger" : "text-muted-foreground"}`}
-                    >
-                      {item.state === "failed" ? "Not sent" : "Sent to Vox"}
-                    </span>
-                  </MessageContent>
-                </Message>
-              ))
-            )}
-          </ConversationContent>
-          <ConversationScrollButton aria-label="Scroll to latest message" />
-        </Conversation>
-        <div className="border-t border-ink/10 p-3">
-          {failure && (
-            <p role="alert" className="mb-2 text-xs text-danger">
-              {failure}
-            </p>
-          )}
-          <form
-            className="flex items-center gap-2 rounded-xl border border-ink/10 bg-ink/[0.04] px-3 focus-within:border-ring"
-            onSubmit={async (event) => {
-              event.preventDefault();
-              if (!message.trim() || sending || !isActive) return;
-              const text = message.trim();
-              const id = Date.now();
-              setSending(true);
-              try {
-                await invoke("send_desktop_text", { text });
-                setMessages((items) => [...items, { id, text, state: "sent" }]);
-                setMessage("");
-                setMessageError("");
-              } catch (cause) {
-                setMessages((items) => [
-                  ...items,
-                  { id, text, state: "failed" },
-                ]);
-                setMessageError(String(cause));
-              } finally {
-                setSending(false);
-              }
+    </>
+  );
+}
+
+export function ChatWorkbench({
+  children,
+  chatOpen,
+  toggleChat,
+  error,
+  isActive,
+  callState,
+}: Pick<
+  SidebarVoiceProps,
+  "chatOpen" | "toggleChat" | "error" | "isActive" | "callState"
+> & { children: ReactNode }) {
+  const [message, setMessage] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messageError, setMessageError] = useState("");
+  const [sending, setSending] = useState(false);
+  const failure = messageError || error;
+  const connecting = callState === "connecting";
+  const chatLogoState = failure
+    ? "error"
+    : connecting
+      ? "connecting"
+      : isActive
+        ? "active"
+        : "idle";
+  return (
+    <CanvasWorkbench
+      dock
+      id="vox-chat"
+      widthKey="vox.chat.width"
+      resizeLabel="Resize Vox chat"
+      panel={
+        chatOpen && (
+          <CanvasPanel
+            id="vox-chat"
+            title="Chat with Vox"
+            closeLabel="Close chat"
+            focusOnOpen={!isActive}
+            icon={<VoxStatusLogo size={24} state={chatLogoState} />}
+            onClose={() => {
+              toggleChat();
+              document.getElementById("vox-chat-trigger")?.focus();
             }}
+            footer={
+              <>
+                {failure && (
+                  <p role="alert" className="mb-2 text-xs text-danger">
+                    {failure}
+                  </p>
+                )}
+                <form
+                  className="flex items-center gap-2 rounded-xl border border-ink/10 bg-ink/[0.04] px-3 focus-within:border-ring"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    if (!message.trim() || sending || !isActive) return;
+                    const text = message.trim();
+                    const id = Date.now();
+                    setSending(true);
+                    try {
+                      await invoke("send_desktop_text", { text });
+                      setMessages((items) => [
+                        ...items,
+                        { id, text, state: "sent" },
+                      ]);
+                      setMessage("");
+                      setMessageError("");
+                    } catch (cause) {
+                      setMessages((items) => [
+                        ...items,
+                        { id, text, state: "failed" },
+                      ]);
+                      setMessageError(String(cause));
+                    } finally {
+                      setSending(false);
+                    }
+                  }}
+                >
+                  <input
+                    aria-label="Message Vox"
+                    autoFocus={isActive}
+                    value={message}
+                    onChange={(event) => setMessage(event.target.value)}
+                    disabled={!isActive || sending}
+                    placeholder={
+                      isActive
+                        ? "Message Vox…"
+                        : "Start a voice session to chat"
+                    }
+                    className="h-10 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground disabled:opacity-50"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Send message"
+                    disabled={!isActive || sending || !message.trim()}
+                    className={iconButton}
+                  >
+                    <ArrowUp size={17} />
+                  </button>
+                </form>
+              </>
+            }
           >
-            <input
-              aria-label="Message Vox"
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              disabled={!isActive || sending}
-              placeholder="Message Vox…"
-              className="h-10 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              aria-label="Send message"
-              disabled={!isActive || sending || !message.trim()}
-              className={iconButton}
+            <Conversation
+              aria-label="Messages sent to Vox"
+              className="min-h-0 flex-1"
             >
-              <ArrowUp size={17} />
-            </button>
-          </form>
-        </div>
-      </PopoverContent>
-    </Popover>
+              <ConversationContent className="min-h-full">
+                {messages.length === 0 ? (
+                  <ConversationEmptyState
+                    title="What would you like to do?"
+                    description="Type to Vox while keeping your workspace in view."
+                    icon={
+                      <span className="flex size-12 items-center justify-center rounded-full border-2 border-dashed border-ink/20">
+                        <MessageCircle size={20} />
+                      </span>
+                    }
+                  />
+                ) : (
+                  messages.map((item) => (
+                    <Message key={item.id} from="user" className="py-2">
+                      <MessageContent
+                        variant="flat"
+                        className="whitespace-pre-wrap break-words text-xs leading-relaxed"
+                      >
+                        <p>{item.text}</p>
+                        <span
+                          className={`text-[10px] ${item.state === "failed" ? "text-danger" : "text-muted-foreground"}`}
+                        >
+                          {item.state === "failed" ? "Not sent" : "Sent to Vox"}
+                        </span>
+                      </MessageContent>
+                    </Message>
+                  ))
+                )}
+              </ConversationContent>
+              <ConversationScrollButton aria-label="Scroll to latest message" />
+            </Conversation>
+          </CanvasPanel>
+        )
+      }
+    >
+      {children}
+    </CanvasWorkbench>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState, useContext } from "react";
-import { AudioLines, Sun, Moon, Sunset, Sunrise, PhoneOff } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AudioLines, Sun, Moon, Sunset, Sunrise } from "lucide-react";
+import { EndVoiceButton } from "./voice-icons";
 import { HomeSurface } from "./home-surface";
 import type { Surface } from "@/features/home/surface";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
@@ -90,14 +90,7 @@ export function AgentPane({
                 : "Voice session active"
               : "Connecting…")}
           {isActive && (
-            <Button
-              size="icon-sm"
-              variant="destructive"
-              aria-label="End voice session"
-              onClick={onToggleCall}
-            >
-              <PhoneOff />
-            </Button>
+            <EndVoiceButton label="End voice session" onClick={onToggleCall} />
           )}
         </div>
       )}

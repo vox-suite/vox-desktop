@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { PageBody, PageHeader } from "./page-container";
 import { Button } from "./button";
 import { PanelResizeHandle } from "./panel-resize-handle";
+import { useVisiblePanel } from "./panel-visibility";
 import "./canvas-panel.css";
 
 const minInspectorWidth = 288;
@@ -22,6 +23,8 @@ export function CanvasWorkbench({
   id,
   resizeLabel,
   widthKey,
+  active = true,
+  dock = false,
   defaultWidth = defaultInspectorWidth,
 }: {
   children: ReactNode;
@@ -29,8 +32,11 @@ export function CanvasWorkbench({
   id: string;
   resizeLabel: string;
   widthKey: string;
+  active?: boolean;
+  dock?: boolean;
   defaultWidth?: number;
 }) {
+  useVisiblePanel(active && Boolean(panel));
   const workbench = useRef<HTMLDivElement>(null);
   const [widthLimit, setWidthLimit] = useState(maxInspectorWidth);
   const [preferredWidth, setPreferredWidth] = useState(() => {
@@ -73,7 +79,7 @@ export function CanvasWorkbench({
     <PageBody
       scroll={false}
       ref={workbench}
-      className="canvas-workbench"
+      className={dock ? "canvas-workbench canvas-dock" : "canvas-workbench"}
       data-inspecting={Boolean(panel)}
       style={{ "--canvas-panel-width": `${inspectorWidth}px` } as CSSProperties}
     >
@@ -106,6 +112,7 @@ export function CanvasPanel({
   onClose,
   children,
   focusOnOpen,
+  closeLabel = "Close details",
   alignHeaderIcon = "center",
 }: {
   id: string;
@@ -117,6 +124,7 @@ export function CanvasPanel({
   onClose: () => void;
   children: ReactNode;
   focusOnOpen?: boolean;
+  closeLabel?: string;
   alignHeaderIcon?: "start" | "center";
 }) {
   return (
@@ -160,7 +168,7 @@ export function CanvasPanel({
             size="icon-sm"
             variant="ghost"
             autoFocus={focusOnOpen}
-            aria-label="Close details"
+            aria-label={closeLabel}
             onClick={onClose}
           >
             <X />

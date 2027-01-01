@@ -1,0 +1,34 @@
+.voice-mic,
+.voice-chat {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: var(--vox-reading);
+}
+.voice-mic,
+.voice-chat[aria-expanded="true"],
+.voice-chat:hover {
+  color: var(--vox-action);
+}
+.voice-mic[data-muted="true"] {
+  color: var(--vox-danger);
+}
+.voice-hangup.vox-glass-icon {
+  color: var(--vox-danger);
+  background-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+button.voice-hangup:hover {
+  background-color: color-mix(in srgb, currentColor 22%, transparent);
+}
+.voice-chat:focus-visible,
+button.voice-hangup:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  button.voice-hangup.vox-glass-icon {
+    background: var(--vox-surface);
+  }
+}

@@ -101,7 +101,7 @@ const Tracks = memo(function Tracks({
                 }}
                 onClick={() => seek(i)}
               >
-                {group === 1 ? i + 1 : label}
+                <span>{group === 1 ? i + 1 : label}</span>
               </button>
             );
           })}

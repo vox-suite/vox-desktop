@@ -50,3 +50,47 @@
     display: none;
   }
 }
+
+.canvas-dock {
+  min-inline-size: 0;
+  container: dock / inline-size;
+}
+
+.canvas-dock > main {
+  width: auto;
+}
+
+.canvas-dock[data-inspecting="true"] {
+  grid-template-areas: "canvas resize inspector";
+  grid-template-columns: minmax(0, 1fr) 6px min(var(--canvas-panel-width), 55%);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0;
+  overflow: hidden;
+}
+
+.canvas-dock > .canvas-panel-resize {
+  display: flex;
+  z-index: 11;
+}
+
+.canvas-dock > .canvas-inspector {
+  margin: var(--vox-content-gutter);
+  margin-inline-start: 0;
+}
+
+.canvas-dock > .canvas-inspector > .canvas-panel-content {
+  display: flex;
+  padding: 0;
+}
+
+@container dock (width < 770px) {
+  .canvas-workbench[data-inspecting="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "canvas" "inspector";
+    grid-template-rows: minmax(320px, 48vh) auto;
+    overflow: auto;
+  }
+  .canvas-workbench > .canvas-panel-resize {
+    display: none;
+  }
+}

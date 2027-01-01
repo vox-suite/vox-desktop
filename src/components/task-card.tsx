@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Effort } from "./task-workload";
-import { groups, origins, type Task, type Status } from "./task-model";
+import { groups, origins, taskIssue, type Task, type Status } from "./task-model";
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
@@ -66,10 +66,7 @@ export function TaskCard({
     state !== "confirmed" &&
     state !== "done";
   const [Source, origin] = origins[task.origin] ?? origins.manual;
-  const issue =
-    task.origin === "devrev" && !meeting
-      ? task.title.match(/^(ISS-\d+)\s*·\s*(.+)$/)
-      : null;
+  const issue = taskIssue(task);
 
   const prefix = overdue
     ? "Overdue · "

@@ -24,7 +24,7 @@ Use [SearchField](src/components/ui/search-field.tsx) for local search and filte
 
 Dark uses cool charcoal with a darker navigation rail. Light uses neutral gray chrome and white working surfaces. Blue is the default. All accents share the same neutral backgrounds, panels, borders and body text. Apply color to the orb, controls, focus, selected rows and map details. The accent is independent of Auto, Light and Dark. Keep the accent picker in Settings → General → Appearance. Theme previews use the same preference as the sidebar and reflect the selected accent without extra video playback. Keep recording consent and cloud audio processing visible beside the automatic recording switch. The sidebar theme control only changes the display mode. The initial preference is read in `public/theme-init.js` before first paint and subsequent changes go through `src/lib/theme.ts`.
 
-Use `--vox-action` for interactive color. Keep destructive actions, meeting annotations and provider identities independent of the accent. Use VoxLogo for the transparent header mark. Talk to Vox uses a static microphone icon that remains visible when the sidebar is collapsed. Respect window focus, visibility and reduced motion. Validate each accent in both modes, including preference restoration.
+Use `--vox-action` for interactive color. Keep destructive actions, meeting annotations and provider identities independent of the accent. Use VoxLogo for the transparent header mark. Talk to Vox uses one glass microphone that stays visible in the collapsed sidebar. During a call it toggles mute. Sliders select the input, a speech bubble opens chat and a red handset ends the session. Respect window focus, visibility and reduced motion. Validate each accent in both modes, including preference restoration.
 
 | Role | Usage |
 | --- | --- |
@@ -44,6 +44,7 @@ Use the provider's identity for its mark. Use semantic colors for connection sta
 - The sidebar starts at 224 px and respects saved widths. Maintain the resize handle, collapsed tooltips, keyboard toggle, accessible labels and window drag regions. The version belongs in the account menu.
 - Use a 4 px spacing scale. Default inputs and buttons are 32 px high. Use compact controls for dense toolbars. Use dividers or space between related rows. Reserve cards for independent items, such as a task with its own actions.
 - Use Space Grotesk for headings, Inter for controls and reading, JetBrains Mono for code and identifiers. Use `vox-page-title` (20 px), `vox-section-title` (15 px), 14 px controls and 12 px metadata. Keep long recaps near 68 characters per line. Use tabular figures for dates and durations.
+- Use CanvasWorkbench for docked right panels. Below 980 px, an active panel temporarily collapses navigation. Closing the last panel restores the previous preference. Mark hidden workbenches inactive.
 - Size layouts against the space left after the sidebar and inspectors. Allow controls to wrap. Give inner grid and flex children a zero minimum size where needed. Long names may wrap or truncate with an accessible full label. Preserve the destination layout during loading.
 
 ## Workspace behavior

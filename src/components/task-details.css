@@ -1,0 +1,211 @@
+#task-details {
+  container: task-details / inline-size;
+}
+#task-details > header {
+  padding-block: 18px;
+  background:
+    radial-gradient(ellipse 80% 150% at 0 0, var(--vox-selected), transparent),
+    var(--vox-glass-reflection);
+}
+#task-details-title {
+  font-size: 1.08rem;
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+#task-details-title + p {
+  margin-top: 6px;
+  font-size: var(--vox-meta-size);
+}
+.task-status-symbol {
+  color: var(--vox-action);
+  background: var(--vox-glass-reflection), var(--vox-selected);
+  box-shadow: var(--vox-glass-rim);
+  border-radius: var(--radius-lg);
+}
+.task-status-symbol > svg {
+  width: 21px;
+  height: 21px;
+}
+.task-inspector-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.task-schedule {
+  display: flex;
+  padding-block: 14px;
+  border-radius: var(--radius-xl);
+  background: var(--vox-glass-reflection), var(--vox-surface-raised);
+  box-shadow: var(--vox-glass-rim);
+}
+.task-schedule > div {
+  min-width: 0;
+  flex: 1 1 54%;
+  padding-inline: 14px;
+}
+.task-schedule > div + div {
+  flex-basis: 46%;
+  border-inline-start: 1px solid var(--border);
+}
+.task-schedule dt,
+.task-provenance,
+.task-provenance span,
+.task-estimate-sources {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted-foreground);
+  font-size: var(--vox-meta-size);
+}
+.task-schedule dt svg,
+.task-provenance svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.task-schedule dt svg {
+  color: var(--vox-action);
+}
+.task-schedule dd {
+  margin-top: 4px;
+  font-size: var(--vox-meta-size);
+  color: var(--vox-reading);
+  font-variant-numeric: tabular-nums;
+}
+.task-schedule strong,
+#task-details .task-schedule .task-effort {
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  color: var(--foreground);
+  font: 600 1rem/1.25 var(--font-heading);
+  letter-spacing: -0.02em;
+}
+#task-details .task-schedule .task-effort {
+  padding-inline: 6px;
+  gap: 4px;
+  margin-left: -6px;
+  border-color: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+#task-details
+  .task-schedule
+  .task-effort:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--vox-selected);
+  border-color: var(--vox-action);
+}
+.task-schedule small {
+  display: block;
+  font-size: inherit;
+}
+.task-provenance {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.task-estimate-sources {
+  margin-top: 4px;
+  padding-left: 20px;
+}
+.task-checklist {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+}
+.task-checklist .task-step-meter {
+  width: 100%;
+  height: 5px;
+  gap: 4px;
+  margin: 12px 0 8px;
+}
+.task-checkpoint {
+  display: flex;
+  position: relative;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8px 6px;
+  margin-inline: -6px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  border-radius: var(--radius-md);
+}
+.task-checkpoint:has(input:enabled) {
+  cursor: pointer;
+}
+.task-checkpoint:has(input:enabled):hover {
+  background: var(--vox-glass-sheen);
+}
+.task-checkpoint:has(+ .task-checkpoint)::before {
+  content: "";
+  position: absolute;
+  width: 1px;
+  inset: 31px auto -6px 15px;
+  background: var(--vox-border-strong);
+}
+.task-checkpoint-mark {
+  display: grid;
+  flex: none;
+  margin-top: 2px;
+  place-items: center;
+}
+.task-checkpoint-mark input {
+  grid-area: 1 / 1;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: inherit;
+  border: 1.5px solid var(--muted-foreground);
+  border-radius: 50%;
+}
+.task-checkpoint-mark svg {
+  grid-area: 1 / 1;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  stroke-width: 3;
+  color: var(--primary-foreground);
+}
+.task-checkpoint-mark input:not(:checked) + svg {
+  visibility: hidden;
+}
+.task-checkpoint-mark input:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+.task-checkpoint:has(input:checked) > span:last-child {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+.task-add-step {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-add-step button {
+  color: var(--vox-action);
+  background: var(--vox-selected);
+}
+@container task-details (width < 310px) {
+  .task-schedule > div {
+    padding-inline: 8px;
+  }
+  .task-schedule {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .task-schedule > div + div {
+    min-width: 112px;
+  }
+}
+@media (forced-colors: active) {
+  .task-checkpoint-mark input {
+    appearance: auto;
+  }
+  .task-checkpoint-mark svg {
+    display: none;
+  }
+}

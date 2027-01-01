@@ -19,6 +19,7 @@ import {
   PageHeader,
   PageBody,
 } from "@/components/ui/page-container";
+import { ChatWorkbench } from "./shell/sidebar-voice-controls";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { AgentPane } from "@/components/shell/agent-pane";
 
@@ -160,6 +161,16 @@ export function HomeShell({
     );
   }
 
+  const [chatOpen, setChatOpen] = useState(false);
+  const chat = {
+    chatOpen,
+    toggleChat: () => setChatOpen((open) => !open),
+    isActive,
+    speaking: voxSpeaking,
+    callState,
+    error: callError,
+  };
+
   const shell = (
     <div className="flex h-full min-h-0 flex-col">
       {showWorkspaceFeatures && (
@@ -170,7 +181,9 @@ export function HomeShell({
       )}
       <SidebarProvider
         mobileMode={
-          activeTab === "meetings" || activeTab === "settings" ? "drawer" : "inline"
+          activeTab === "meetings" || activeTab === "settings"
+            ? "drawer"
+            : "inline"
         }
         style={
           showWorkspaceFeatures
@@ -189,66 +202,65 @@ export function HomeShell({
           avatarUrl={avatarUrl}
           onSignOut={onSignOut}
           voice={{
-            isActive,
-            speaking: voxSpeaking,
+            ...chat,
             micLevel,
-            callState,
-            error: callError,
             onToggleCall,
           }}
         />
 
-        <SidebarInset
-          data-tauri-drag-region
-          className={
-            activeTab === "connections" ||
-            activeTab === "blueprint" ||
-            activeTab === "timeline" ||
-            activeTab === "tasks"
-              ? "vox-canvas-inset"
-              : activeTab === "agent"
-                ? "vox-content-frame vox-map-inset pointer-events-none"
-                : "vox-content-frame"
-          }
-        >
-          {activeTab === "agent" && (
-            <Suspense fallback={null}>
-              <HomeMissionMap
-                callActive={isActive}
-                voxSpeaking={voxSpeaking}
-                foreground={foreground}
-              />
-            </Suspense>
-          )}
-
-          {body}
-          {openedConnections && (
-            <div hidden={!connectionsVisible} className="min-h-0 flex-1">
-              <Suspense
-                fallback={
-                  <PageContainer
-                    aria-busy="true"
-                    className="vox-canvas-panel items-center justify-center bg-surface"
-                  >
-                    <PageLoading
-                      accent="text"
-                      label={`Loading ${connectionsTitle}…`}
-                    />
-                  </PageContainer>
-                }
-              >
-                <SetupCanvas
-                  onOpenMeeting={openMeeting}
-                  key={connectionAccount}
-                  active={connectionsVisible}
-                  accountId={connectionAccount}
-                  coreAccounts={coreAccounts}
+        <ChatWorkbench key={connectionAccount} {...chat}>
+          <SidebarInset
+            data-tauri-drag-region
+            className={
+              activeTab === "connections" ||
+              activeTab === "blueprint" ||
+              activeTab === "timeline" ||
+              activeTab === "tasks"
+                ? "vox-canvas-inset"
+                : activeTab === "agent"
+                  ? "vox-content-frame vox-map-inset pointer-events-none"
+                  : "vox-content-frame"
+            }
+          >
+            {activeTab === "agent" && (
+              <Suspense fallback={null}>
+                <HomeMissionMap
+                  callActive={isActive}
+                  voxSpeaking={voxSpeaking}
+                  foreground={foreground}
                 />
               </Suspense>
-            </div>
-          )}
-          {showWorkspaceFeatures && <DesktopActionOverlay />}
-        </SidebarInset>
+            )}
+
+            {body}
+            {openedConnections && (
+              <div hidden={!connectionsVisible} className="min-h-0 flex-1">
+                <Suspense
+                  fallback={
+                    <PageContainer
+                      aria-busy="true"
+                      className="vox-canvas-panel items-center justify-center bg-surface"
+                    >
+                      <PageLoading
+                        accent="text"
+                        label={`Loading ${connectionsTitle}…`}
+                      />
+                    </PageContainer>
+                  }
+                >
+                  <SetupCanvas
+                    onOpenMeeting={openMeeting}
+                    key={connectionAccount}
+                    active={connectionsVisible}
+                    accountId={connectionAccount}
+                    coreAccounts={coreAccounts}
+                  />
+                </Suspense>
+              </div>
+            )}
+            {showWorkspaceFeatures && <DesktopActionOverlay />}
+          </SidebarInset>
+        </ChatWorkbench>
       </SidebarProvider>
     </div>
   );

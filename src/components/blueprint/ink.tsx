@@ -83,7 +83,7 @@ function timeline(
     .join("")
     .replaceAll("|", "∣")
     .replaceAll("⟹", "⇒");
-  // Commas are silent punctuation in the spoken token, but KaTeX draws
+  // Commas and semicolons are silent punctuation in the spoken token, but KaTeX draws
   // them separately. Reveal them at the end of the preceding spoken term.
   const symbols = Array.from(glyphs);
   let n = 0;
@@ -96,7 +96,11 @@ function timeline(
     if (symbols.slice(n, n + len).join("") !== letters) return;
     times.push({ start, end, n, len });
     n += len;
-    if (symbols[n] === "," && !letters.endsWith(",")) n++;
+    if (
+      (symbols[n] === "," || symbols[n] === ";") &&
+      !letters.endsWith(symbols[n])
+    )
+      n++;
   }
   if (n !== symbols.length) return;
   return (elapsed: number) => {

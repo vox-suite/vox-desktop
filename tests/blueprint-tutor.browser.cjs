@@ -202,38 +202,40 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await expect(pen).toHaveAttribute("data-sync", "words");
       await tick(630, true, "implication");
       await expect(pen).toHaveAttribute("data-written", "2");
-      const values = "x, y.";
-      await send({
-        reply: values,
-        tutor: "running",
-        lesson: { exercise: 2, total: 8 },
-        words: [
-          [0, 300],
-          [500, 700],
-        ],
-        cues: [
-          ["x", 0, 1],
-          ["y", 1, 2],
-        ],
-        blueprint: {
-          token: (await current()).token,
-          operations: [
-            {
-              kind: "add",
-              id: "comma",
-              math: "x,y",
-              label: "Pair",
-              note: values,
-            },
+      for (const separator of [",", ";"]) {
+        const values = "x" + separator + " y.";
+        await send({
+          reply: values,
+          tutor: "running",
+          lesson: { exercise: 2, total: 8 },
+          words: [
+            [0, 300],
+            [500, 700],
           ],
-        },
-      });
-      await expect(page.locator('.bp-line[aria-current="true"] h2')).toHaveText(
-        "Pair",
-      );
-      await expect(pen).toHaveAttribute("data-sync", "words");
-      await tick(380, true, "comma");
-      await expect(pen).toHaveAttribute("data-written", "2");
+          cues: [
+            ["x", 0, 1],
+            ["y", 1, 2],
+          ],
+          blueprint: {
+            token: (await current()).token,
+            operations: [
+              {
+                kind: "add",
+                id: "pair" + separator.charCodeAt(0),
+                math: "x" + separator + "y",
+                label: "Pair" + separator,
+                note: values,
+              },
+            ],
+          },
+        });
+        await expect(
+          page.locator('.bp-line[aria-current="true"] h2'),
+        ).toHaveText("Pair" + separator);
+        await expect(pen).toHaveAttribute("data-sync", "words");
+        await tick(380, true, "pair" + separator.charCodeAt(0));
+        await expect(pen).toHaveAttribute("data-written", "2");
+      }
       for (const theme of ["dark", "light"])
         for (const accent of ["blue", "orange", "red"]) {
           const colors = await page.evaluate(

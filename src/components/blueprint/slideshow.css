@@ -185,3 +185,31 @@
     gap: 6px;
   }
 }
+
+.bp-track button {
+  container: clip / inline-size;
+}
+
+@container clip (width < 22px) {
+  .bp-track button span {
+    display: none;
+  }
+}
+
+@container (max-width: 360px) {
+  .bp-controls label {
+    flex-wrap: nowrap;
+    font-size: 10px;
+    gap: 2px;
+  }
+
+  .bp-controls input {
+    width: 50px;
+    padding: 0 3px;
+  }
+
+  .bp-controls > div:last-child {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}

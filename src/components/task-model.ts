@@ -38,6 +38,12 @@ export type Task = {
   meeting_id: string | null;
 };
 
+export function taskIssue(task: Task) {
+  return task.origin === "devrev" && !task.meeting_id
+    ? task.title.match(/^(ISS-\d+)\s*·\s*(.+)$/)
+    : null;
+}
+
 export const groups = {
   suggested: {
     action: { label: "Confirm", next: "confirmed" },

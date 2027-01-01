@@ -25,6 +25,7 @@ if (!import.meta.env.DEV)
 // Isolate all native, network, and cache calls from personal account data.
 const internals = {
   invoke: async (cmd: string) =>
+    cmd === "list_microphones" ? ["Built-in microphone", "USB microphone"] :
     cmd === "plugin:app|version" ? "1.2.3-rc.4" :
     new URLSearchParams(location.search).get("screen") === "verification" &&
     cmd === "get_auth_state"
@@ -731,6 +732,7 @@ desktopStore.patch({
 });
 export default function Capture() {
   const context = useDesktopContext();
+  const [inCall, setInCall] = useState(page === "voice");
   const [selectedSpan, setSelectedSpan] = useState<
     import("@/features/spans/types").Span | null
   >(page === "detail" ? purchaseSpan : null);
@@ -753,12 +755,12 @@ export default function Capture() {
         userName="Alex Morgan"
         avatarUrl={null}
         onSignOut={() => {}}
-        isActive={false}
-        voxSpeaking={false}
+        isActive={inCall}
+        voxSpeaking={inCall}
         micLevel={0}
-        callState="idle"
+        callState={inCall ? "active" : "idle"}
         callError=""
-        onToggleCall={() => {}}
+        onToggleCall={() => setInCall((active) => !active)}
         collections={[]}
       />
       {page === "month" && <OriginalMonth onSelectSpan={setSelectedSpan} />}

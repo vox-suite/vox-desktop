@@ -81,6 +81,10 @@ export function Diagram({ edit }: { edit: (step: Step) => void }) {
     null,
   );
   const [edgeId, setEdge] = useState<string | null>(null);
+  // Flow needs its measured dimensions back on every controlled node update.
+  const [sizes, setSizes] = useState<
+    Record<string, { width: number; height: number }>
+  >({});
   const { steps, links } = drawing;
   const step = steps.find((s) => s.id === selected);
   const nodes = useMemo(
@@ -88,13 +92,14 @@ export function Diagram({ edit }: { edit: (step: Step) => void }) {
       steps.map((s, index): Block => ({
         id: s.id,
         type: "block",
+        measured: sizes[s.id],
         data: { ...s, index },
         ariaLabel: "Step " + (index + 1) + ", " + s.label,
         selected: s.id === selected,
         position:
           drag?.id === s.id ? { x: drag.x, y: drag.y } : { x: s.x, y: s.y },
       })),
-    [steps, drag, selected],
+    [steps, drag, selected, sizes],
   );
   const edges = links.map(({ from, to }) => ({
     id: from + ":" + to,
@@ -174,6 +179,16 @@ export function Diagram({ edit }: { edit: (step: Step) => void }) {
           store.apply([{ kind: "move", id: n.id, ...n.position }], n.id);
         }}
         onNodesChange={(changes) => {
+          const dimensions = changes.filter((c) => c.type === "dimensions");
+          if (dimensions.length) {
+            setSizes((previous) => {
+              const next = { ...previous };
+              for (const c of dimensions) {
+                if (c.dimensions) next[c.id] = c.dimensions;
+              }
+              return next;
+            });
+          }
           for (const c of changes) {
             if (c.type === "select" && c.selected) {
               store.select(c.id);

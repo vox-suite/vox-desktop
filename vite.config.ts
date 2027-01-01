@@ -18,7 +18,23 @@ export default defineConfig(({ mode }) => {
     "";
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        name: "zod-comment-annotations",
+        apply: "build",
+        // Zod 4.6.7 quotes the PURE directive in two explanatory comments.
+        // Strip the marker only from prose, preserving actual optimizer hints.
+        transform(code, id) {
+          if (!/\/zod\/v4\/core\/(regexes|util)\.js$/.test(id)) return;
+          return code.replace(
+            /^(\s*(?:\/\/|\*)[^\n]*)\x60@__PURE__\x60/gm,
+            "$1PURE",
+          );
+        },
+      },
+    ],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),

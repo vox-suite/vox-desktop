@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Task } from "./task-model";
@@ -24,6 +24,7 @@ export function TaskChecklist({
   const steps = task.subtasks ?? [];
   const checked = (step: (typeof steps)[number]) =>
     pending?.id === step.id ? pending.done : step.done;
+  const completed = steps.filter(checked).length;
   const editable = task.state === "suggested" || task.state === "confirmed";
   if (!editable && !steps.length) return null;
   async function save(change: ChecklistChange) {
@@ -37,43 +38,41 @@ export function TaskChecklist({
     }
   }
   return (
-    <section className="grid gap-3 border-t pt-5" aria-label="Subtasks">
+    <section className="task-checklist" aria-label="Subtasks">
       <div className="flex items-center justify-between">
         <h3 className="vox-section-title">Subtasks</h3>
         {steps.length > 0 && (
-          <span
-            className="text-xs tabular-nums text-muted-foreground"
-            aria-live="polite"
-          >
-            {steps.filter(checked).length} of {steps.length} done
+          <span className="text-xs tabular-nums text-action" aria-live="polite">
+            {completed} of {steps.length} done
           </span>
         )}
       </div>
+      {steps.length > 0 && (
+        <div className="task-step-meter" data-continuous="false" aria-hidden>
+          {steps.map((step) => (
+            <i key={step.id} data-done={checked(step)} />
+          ))}
+        </div>
+      )}
       {steps.map((step) => (
-        <label key={step.id} className="flex items-start gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="mt-1 size-4 shrink-0 accent-primary"
-            disabled={busy || !editable}
-            checked={checked(step)}
-            onChange={(e) =>
-              void save({ subtask: { id: step.id, done: e.target.checked } })
-            }
-          />
-          <span
-            className={
-              checked(step)
-                ? "break-words min-w-0 text-muted-foreground line-through"
-                : "break-words min-w-0"
-            }
-          >
-            {step.title}
+        <label key={step.id} className="task-checkpoint">
+          <span className="task-checkpoint-mark">
+            <input
+              type="checkbox"
+              disabled={busy || !editable}
+              checked={checked(step)}
+              onChange={(e) =>
+                void save({ subtask: { id: step.id, done: e.target.checked } })
+              }
+            />
+            <Check aria-hidden />
           </span>
+          <span className="min-w-0 wrap-anywhere">{step.title}</span>
         </label>
       ))}
       {editable && steps.length < 24 && (
         <form
-          className="flex items-center gap-1"
+          className="task-add-step"
           onSubmit={(e) => {
             e.preventDefault();
             if (!busy && draft.trim()) void save({ add_subtask: draft.trim() });
@@ -90,6 +89,7 @@ export function TaskChecklist({
           <Button
             type="submit"
             variant="ghost"
+            size="icon-sm"
             aria-label="Add subtask"
             disabled={busy || !draft.trim()}
           >

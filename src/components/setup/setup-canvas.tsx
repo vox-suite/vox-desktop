@@ -470,6 +470,7 @@ function SetupWorkbench({
         </p>
       )}
       <CanvasWorkbench
+        active={active}
         id="connection-inspector"
         widthKey={inspectorWidthKey}
         defaultWidth={400}

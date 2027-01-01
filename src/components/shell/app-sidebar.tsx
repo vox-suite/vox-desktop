@@ -349,7 +349,13 @@ export function AppSidebar({
       <SidebarFooter className="gap-2 p-3 group-data-[collapsible=icon]:p-2">
         {showWorkspaceFeatures && (
           <>
-            <SidebarVoiceControls {...voice} />
+            <SidebarVoiceControls
+              {...voice}
+              toggleChat={() => {
+                if (isMobile) setOpenMobile(false);
+                voice.toggleChat();
+              }}
+            />
             <SidebarSeparator className="mx-0 my-1" />
           </>
         )}
