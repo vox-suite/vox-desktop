@@ -9,9 +9,9 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       page.setDefaultTimeout(5200);
       page.on("pageerror", (e) => errors.push(e.message));
       const btn = (name) => page.getByRole("button", { name, exact: true });
-      const load = async (mode) => {
+      const load = async () => {
         await page.goto(url + "/tests/blueprint-tutor.html");
-        await btn(mode).click();
+        await btn("New blueprint").click();
         await page.waitForFunction(() => window.contexts.at(-1)?.scene_v1);
       };
       const row = {
@@ -49,7 +49,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       const erase = [{ kind: "erase", part: "pointer" }];
       const pane = page.locator(".bp-show"),
         driver = page.locator('[data-part="Input"]');
-      await load("Voice edits");
+      await load();
       await send([row]);
       await expect(driver).toBeVisible();
       await pane.evaluate((el) => (el.scrollTop = 375));
@@ -97,8 +97,8 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await btn("Wipe ink").click();
       await expect(marks).toHaveCount(0);
       await same();
-      await btn("Finish drawing").click();
-      await load("Live tutor");
+
+      await load();
       await send([row], "running");
       await expect(driver).toBeVisible();
       await page.evaluate(() =>
@@ -121,7 +121,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await page.mouse.move(px + 44, py + 20, { steps: 6 });
       await page.mouse.up();
       await expect.poll(async () => (await context()).user_ink?.length).toBe(1);
-      await btn("Finish drawing").click();
+
       await send(add, "paused");
       await expect(marks).toHaveCount(3);
       await send(erase, "paused");

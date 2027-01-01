@@ -1,3 +1,4 @@
+import { boardTitle } from "./title";
 import { invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
 import { Blueprint } from "./document";
@@ -102,12 +103,7 @@ export function trackLocal(sheet: Blueprint, io: DeviceIO) {
         const { id, voiceKey, mark, view } = sheet;
         if (full) {
           full = false;
-          const title =
-            drawing.title === "Untitled sheet"
-              ? drawing.steps[0]?.label ||
-                messages[0]?.text.slice(0, 100) ||
-                "Untitled sheet"
-              : drawing.title;
+          const title = boardTitle(drawing, messages);
           const header = { title, cloud: null, updated: Date.now() };
           const data = {
             version: 1,

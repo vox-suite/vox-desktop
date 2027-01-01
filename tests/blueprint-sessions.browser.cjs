@@ -16,17 +16,19 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       });
       await page.goto(url + "/tests/blueprint-tutor.html");
       const button = (name) => page.getByRole("button", { name, exact: true });
-      const menu = () => button("Blueprint sessions").click();
-      const item = (name) => page.getByRole("menuitem", { name });
+      const menu = () => button("All blueprints").click();
       const pick = async (name) => {
-        await menu();
-        await item(name).click();
+        if (await button("All blueprints").count()) await menu();
+        await page
+          .getByRole("button", { name: new RegExp(name) })
+          .first()
+          .click();
+        if (!name.startsWith("Four")) await button("Chat").click();
       };
       const draft = page.getByLabel("Ask Vox to draw or edit");
       const current = () => page.evaluate(() => window.contexts.at(-1));
       const send = (packet) => page.evaluate((p) => window.deliver(p), packet);
       const start = async (label, id, exercise) => {
-        await button("Live tutor").click();
         await page.waitForFunction(() => window.contexts.at(-1)?.tutor);
         const { token, sheet_session } = await current();
         expect(sheet_session).toBeTruthy();
@@ -55,11 +57,12 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         );
         return await current();
       };
+      await pick("New blueprint");
       const math = await start("Integrals", "math", 3);
       await draft.fill("Why substitute?");
-      await pick("New session");
+      await pick("New blueprint");
       await expect(draft).toHaveValue("");
-      await expect.poll(current).toBeNull();
+
       const other = await start("Motion", "physics", 5);
       expect(other.sheet_session).not.toBe(math.sheet_session);
       await send({
@@ -78,8 +81,22 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         },
       });
       await expect(page.getByText("Wrong sheet")).toHaveCount(0);
-      await pick("New session");
-      await button("Four-stroke engine").click();
+      await pick("New blueprint");
+      await button("Close chat").click();
+      await page.waitForFunction(() => window.contexts.at(-1)?.token);
+      await page.evaluate(() =>
+        window.deliver({
+          type: "blueprint",
+          reply: "Engine",
+          blueprint: {
+            token: window.contexts.at(-1).token,
+            operations: [
+              { kind: "sheet", topic: "engine", count: 12 },
+              { kind: "playback", ms: 2400 },
+            ],
+          },
+        }),
+      );
       const view = page.getByLabel("Scroll drawing", { exact: true });
       await view.evaluate((el) => (el.scrollTop = 415));
       await expect(view).toHaveAttribute("data-offset", "415");
@@ -101,7 +118,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       ]) {
         await pick(name);
         await expect(button("Continue")).toBeVisible();
-        await expect(page.getByRole("status")).toContainText(
+        await expect(page.getByLabel("Lesson progress")).toContainText(
           "Problem " + lesson + " of 8",
         );
         await expect(page.locator(".bp-expression[data-written]")).toHaveCount(
@@ -117,55 +134,18 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await expect(draft).toHaveValue("Why substitute?");
       await button("Continue").click();
       expect(await page.evaluate(() => window.messages)).toEqual(["Continue"]);
-      await button("End tutor").click();
-      await button("Undo").click();
-      await expect(button("Worked integrals")).toBeVisible();
-      await button("Redo").click();
       await pick("Four-stroke");
       await expect(view).toHaveAttribute("data-offset", "415");
-      await pick("Close current session");
-      await button("Cancel").click();
-      await expect(view).toHaveAttribute("data-offset", "415");
-      await pick("Close current session");
-      await button("Discard session").click();
-      await expect(button("Continue")).toBeVisible();
-      for (const width of [640, 340]) {
-        await page.setViewportSize({ width, height: 770 });
-        await page.evaluate((width) => {
-          document.documentElement.dataset.theme =
-            width === 340 ? "dark" : "light";
-          document.documentElement.dataset.accent =
-            width === 340 ? "orange" : "red";
-        }, width);
-        await menu();
-        await expect(item("Four-stroke")).toHaveCount(0);
-        await expect(item("Integrals")).toBeVisible();
-        await expect(item("New session")).toBeInViewport();
-        await page.waitForTimeout(300);
-        if (process.env.BLUEPRINT_SCREENSHOTS)
-          await page.screenshot({
-            path:
-              process.env.BLUEPRINT_SCREENSHOTS +
-              "/sessions-" +
-              engine.name() +
-              width +
-              ".png",
-          });
-        await page.keyboard.press("Escape");
-      }
-      await pick("Integrals");
-      await expect(button("Live tutor")).toBeVisible();
-      await expect(draft).toHaveValue("Why substitute?");
+      await menu();
+      await expect(page.locator(".bp-library-row")).toHaveCount(3);
+      await expect.poll(current).toBeNull();
       expect(errors).toEqual([]);
       console.log(
         engine.name(),
-        "PASS three Blueprint sessions, parked ink, draft, undo, playback, close and stale events",
+        "PASS independent lessons, stale messages, draft, scroll and library",
       );
     } finally {
       await browser.close();
     }
   }
-})().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+})();

@@ -1,12 +1,10 @@
 Vox Desktop for Apple Silicon
 
-- Blueprint draws custom vector diagrams and moving parts. Scrolling controls the motion.
-- In a call, choose Voice edits and ask Vox to label, point at or erase one annotation. Draw with the pen while Vox speaks, including in Live tutor. Vox can clear its annotations while keeping your strokes. The Wipe ink button clears both and keeps the drawing in place.
+- Blueprint opens on your library. Select a previous board or create a new one and write directly on the grid. Titles come from the work.
+- During a call, ask Vox to teach, draw or animate on the same board. When Sharing ink is on, Vox receives a crop of your pen strokes after a pause and can check handwritten math aloud. Select Sharing ink to stop sharing.
+- Open Chat for a resizable conversation beside the canvas. Your draft stays with the board when you close chat.
+- Your drawings, conversation, position and paused lesson are saved on this Mac.
 
-- Choose Blueprint → Sessions → New session to work on another subject. Each session keeps its sheet, conversation and position on this Mac across restarts.
-- Switching sessions pauses Live Tutor. In a new call, choose Resume tutor and then Continue to pick up a saved step.
-
-- Blueprint chat opens on the right with your conversation and draft. Close it for a full-width drawing and use Ask Vox to reopen it. Drag its divider to resize. Below 980 px, opening a panel temporarily collapses navigation.
 - Scroll through a Blueprint to move a drawing forward or backward. Vox adjusts the scroll distance for each step. Hover over the marks on the right to preview a step, click to jump or drag to browse.
 
 - Gregorio is available under Agent Identity as a deep, warm American English voice.

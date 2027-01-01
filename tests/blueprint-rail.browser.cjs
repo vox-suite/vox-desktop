@@ -13,7 +13,21 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       page.setDefaultTimeout(5000);
       await page.goto(url + "/tests/blueprint-tutor.html");
       const button = (name) => page.getByRole("button", { name, exact: true });
-      await button("Four-stroke engine").click();
+      await button("New blueprint").click();
+      await page.waitForFunction(() => window.contexts.at(-1)?.token);
+      await page.evaluate(() =>
+        window.deliver({
+          type: "blueprint",
+          reply: "Engine",
+          blueprint: {
+            token: window.contexts.at(-1).token,
+            operations: [
+              { kind: "sheet", topic: "engine", count: 12 },
+              { kind: "playback", ms: 2400 },
+            ],
+          },
+        }),
+      );
       const pane = page.getByLabel("Scroll drawing", { exact: true });
       const rail = pane.getByRole("navigation", { name: "Drawing steps" });
       const marks = rail.getByRole("button");
@@ -23,6 +37,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await expect(pane.getByText(/Scroll to explore|Scroll back/)).toHaveCount(
         0,
       );
+      await expect(pane).toHaveAttribute("data-offset", "0");
       await pane.hover();
       await page.mouse.wheel(0, 380);
       await expect(current).toHaveAccessibleName(/^Step 2,/);
@@ -60,7 +75,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         ratio: 1,
       });
       await page.reload();
-      await button("Voice edits").click();
+      await button("New blueprint").click();
       await page.waitForFunction(() => window.contexts.at(-1)?.token);
       await page.evaluate(() =>
         window.deliver({

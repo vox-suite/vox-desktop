@@ -16,9 +16,14 @@ const stroke = z.tuple([
     .max(256),
 ]);
 const mark = z.strictObject({ part: name, shape: z.union([shape, stroke]) });
+function withinLimit(list: z.infer<typeof mark>[]) {
+  const strokes = list.filter((m) => m.shape[0] === "stroke").length;
+  return strokes <= 128 && list.length - strokes <= (strokes ? 31 : 32);
+}
 export const annotations = z
   .array(mark)
-  .max(32)
+  .max(160)
+  .refine(withinLimit)
   .refine((a) => new Set(a.map((m) => m.part)).size === a.length);
 export type Mark = z.infer<typeof mark>;
 // Freehand strokes are local-only. Legacy marks already have this same
@@ -79,7 +84,8 @@ export function annotate(
       next.set(op.part, mark.parse({ part: op.part, shape: op.shape }));
     else if (op.kind !== "erase" || !next.delete(op.part))
       throw Error("Unknown annotation");
-    if (next.size > 32) throw Error("Annotation limit reached");
+    if (!withinLimit([...next.values()]))
+      throw Error("Annotation limit reached");
   }
   const marks = [...next.values()];
   return { ...d, steps: d.steps.map((s) => (s === row ? { ...s, marks } : s)) };

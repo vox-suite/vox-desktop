@@ -1,19 +1,25 @@
 import { responseSchema } from "@/features/blueprint/document";
 import { isInk } from "@/features/blueprint/board";
 import { frozenInk, bookmarkSchema } from "@/features/blueprint/bookmark";
-import { useEffect, useState, useRef } from "react";
+import {
+  PenReview,
+  type Receipt,
+  type Check,
+} from "@/features/blueprint/handwriting";
+import { useEffect, useState, useRef, useMemo } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { AudioLines, GraduationCap, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDrawing } from "@/features/blueprint/session";
 import type { Blueprint } from "@/features/blueprint/document";
 
-type Mode = "off" | "edit" | "tutor";
+type Mode = "off" | "tutor";
 type Status = "ready" | "running" | "paused" | "done";
 import type { Ink, Timing } from "./ink";
 type Progress = { exercise: number; total: number };
 type Packet =
+  | Receipt
   | Ink
   | {
       type: "blueprint_transcript";
@@ -37,6 +43,7 @@ type Context = ReturnType<Blueprint["context"]> & {
   tutor: boolean;
   sheet_session?: string;
   keep_lesson?: boolean;
+  watch?: Check;
   restore?: { ticket: string; elapsed: number };
 };
 export interface VoiceTransport {
@@ -70,6 +77,7 @@ export function useBlueprintVoice(
 ) {
   const { document: store, sessions, revision, selected } = useDrawing();
   const call = sessions?.call;
+  const watch = useMemo(() => new PenReview(store), [store]);
   const [saved] = useState(() => {
     const entry = checkpoints.get(store);
     return activeCall &&
@@ -80,14 +88,20 @@ export function useBlueprintVoice(
       ? entry
       : undefined;
   });
-  const [ink, setInk] = useState<Ink | undefined>(saved?.ink);
-  const [lesson, setLesson] = useState<Progress | undefined>(saved?.lesson);
+  const [ink, setInk] = useState<Ink | undefined>(
+    saved?.ink ?? frozenInk(store.mark),
+  );
+  const [lesson, setLesson] = useState<Progress | undefined>(
+    saved?.lesson ?? store.mark?.lesson,
+  );
   function resetWriting() {
     setInk(undefined);
     setLesson(undefined);
   }
-  const [requested, choose] = useState<Mode>(saved ? "tutor" : "off");
-  const [status, setStatus] = useState<Status>(saved ? "paused" : "ready");
+  const [requested, choose] = useState<Mode>(activeCall ? "tutor" : "off");
+  const [status, setStatus] = useState<Status>(
+    saved || (store.mark && activeCall) ? "paused" : "ready",
+  );
   const [ready, setReady] = useState(false);
   const localQueue = useRef(Promise.resolve());
   const queue = sessions?.queue ?? localQueue;
@@ -111,21 +125,6 @@ export function useBlueprintVoice(
       });
     } else checkpoints.delete(store);
   }, [store, call, tutor, revision, selected, ink, lesson, status]);
-  function change(next: Mode) {
-    store.setTool(null);
-    if (tutor) store.endTutor();
-    if (!tutor && next === "tutor" && store.mark) {
-      setInk(frozenInk(store.mark));
-      setLesson(store.mark.lesson);
-      setStatus("paused");
-    } else {
-      resetWriting();
-      setStatus("ready");
-    }
-    setReady(false);
-    store.notice("");
-    choose(next === mode ? "off" : next);
-  }
   useEffect(() => {
     if (mode === "off") return;
     let active = true;
@@ -139,7 +138,30 @@ export function useBlueprintVoice(
       store.notice(String(error));
       choose("off");
     }
+    function sendCheck(check?: Check) {
+      const { token, revision } = store.snapshot();
+      const send = queue.current.then(async () => {
+        const now = store.snapshot();
+        if (
+          !active ||
+          now.token !== token ||
+          now.revision !== revision ||
+          (check && (now.writing || watch.snapshot() !== "checking"))
+        )
+          return;
+        await transport.send({
+          ...store.context(),
+          ...(watch.snapshot() === "off" && { user_ink: undefined }),
+          tutor,
+          ...(call && { sheet_session: store.voiceKey, keep_lesson: true }),
+          ...(check && { watch: check }),
+        });
+      });
+      queue.current = send.catch(() => {});
+      return send;
+    }
     function sync() {
+      watch.sync(sendCheck);
       const { token, revision } = store.snapshot();
       if (!active || (sent === token && sentRevision === revision)) return;
       if (sent && sent !== token && tutor && !applying) {
@@ -148,6 +170,7 @@ export function useBlueprintVoice(
       }
       const context = {
         ...store.context(),
+        ...(watch.snapshot() === "off" && { user_ink: undefined }),
         tutor,
         ...(call && { sheet_session: store.voiceKey, keep_lesson: true }),
         ...(!sent &&
@@ -168,6 +191,10 @@ export function useBlueprintVoice(
     }
     void transport
       .listen((packet) => {
+        if (packet.type === "blueprint_review") {
+          if (active) watch.receive(packet);
+          return;
+        }
         if (packet.type === "blueprint_transcript") {
           if (
             active &&
@@ -202,15 +229,10 @@ export function useBlueprintVoice(
           }
           return;
         }
-        if (
-          !active ||
-          typeof packet.reply !== "string" ||
-          !!packet.tutor !== tutor
-        )
-          return;
+        if (!active || typeof packet.reply !== "string") return;
         applying = true;
         try {
-          if (!tutor) {
+          if (!packet.tutor) {
             store.receive(packet.blueprint, packet.reply);
             return;
           }
@@ -284,11 +306,13 @@ export function useBlueprintVoice(
         }
         remove = off;
         unsubscribe = store.subscribe(sync);
+        watch.begin();
         sync();
       })
       .catch(failed);
     return () => {
       active = false;
+      watch.close();
       unsubscribe?.();
       remove?.();
       queue.current = queue.current
@@ -296,13 +320,13 @@ export function useBlueprintVoice(
         .catch(() => {});
       store.invalidate();
     };
-  }, [mode, tutor, store, transport, queue, call]);
+  }, [mode, tutor, store, transport, queue, call, watch]);
   // A new call must always opt in again.
   const [lastCall, remember] = useState(activeCall);
   if (lastCall !== activeCall) {
     remember(activeCall);
-    choose("off");
-    setStatus("ready");
+    choose(activeCall ? "tutor" : "off");
+    setStatus(activeCall && store.mark ? "paused" : "ready");
     resetWriting();
     setReady(false);
   }
@@ -320,27 +344,6 @@ export function useBlueprintVoice(
   }
   const controls = activeCall && (
     <>
-      {!tutor && (
-        <Button
-          size="sm"
-          variant={mode === "edit" ? "default" : "outline"}
-          aria-pressed={mode === "edit"}
-          onClick={() => change("edit")}
-        >
-          <AudioLines />
-          Voice edits
-        </Button>
-      )}
-      <Button
-        size="sm"
-        variant={tutor ? "default" : "outline"}
-        aria-pressed={tutor}
-        onClick={() => change("tutor")}
-        title="Teach one step at a time during this call"
-      >
-        <GraduationCap />
-        {tutor ? "End tutor" : store.mark ? "Resume tutor" : "Live tutor"}
-      </Button>
       {tutor &&
         ready &&
         (status === "running" || (status === "done" && ink)) && (
@@ -359,6 +362,7 @@ export function useBlueprintVoice(
   );
   return {
     controls,
+    watch,
     tutor,
     ready,
     say,

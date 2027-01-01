@@ -12,7 +12,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       p.setDefaultTimeout(5000);
       const button = (name) => p.getByRole("button", { name, exact: true });
       await p.goto(url + "/tests/blueprint-tutor.html");
-      await button("Voice edits").click();
+      await button("New blueprint").click();
       await p.waitForFunction(() => window.contexts.at(-1)?.scene_v1);
       const op = {
         kind: "add",
@@ -52,10 +52,10 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       expect(middle[0]).toBe("rotate(180)");
       expect(await view(8000)).not.toEqual(start);
       expect(await view(4000)).toEqual(middle);
-      await button("Sheet view").click();
+
       await expect(svg).toBeVisible();
       await p.emulateMedia({ reducedMotion: "reduce" });
-      await button("Scroll view").click();
+
       expect(await view(3000)).toEqual(start);
       for (const theme of ["light", "dark"]) {
         for (const accent of ["red", "blue", "orange"]) {
@@ -75,7 +75,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         }
       }
       await p.reload();
-      await button("Live tutor").click();
+      await button("New blueprint").click();
       await p.waitForFunction(() => window.contexts.at(-1)?.tutor);
       await p.emulateMedia({ reducedMotion: "no-preference" });
       await p.evaluate(
@@ -112,7 +112,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       // Eight wheels must leave enough space for all three lines of
       // each nameplate, even when the gear train is very wide.
       await p.reload();
-      await button("Voice edits").click();
+      await button("New blueprint").click();
       await p.waitForFunction(() => window.contexts.at(-1)?.scene_v1);
       await p.evaluate(
         (op) =>

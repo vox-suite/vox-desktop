@@ -1,8 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import {
   deviceIO,
-  localList,
-  reopen,
   trackLocal,
   type DeviceIO,
 } from "@/features/blueprint/recovery";
@@ -40,42 +38,14 @@ export function BlueprintWorkspace({
     () => storage ?? (account && isTauri() ? deviceIO(account) : undefined),
     [account, storage],
   );
-  const [initial] = useState(document);
-  useEffect(() => {
-    if (!device || initial !== document || items.length !== 1) return;
-    let canceled = false;
-    const token = initial.snapshot().token;
-    const untouched = () =>
-      !canceled &&
-      initial.snapshot().token === token &&
-      !initial.snapshot().busy &&
-      !initial.view.draft &&
-      initial.snapshot().local === "idle" &&
-      !initial.snapshot().messages.length;
-    void (async () => {
-      const [last] = await localList(device);
-      if (!last || !untouched()) return;
-      const saved = await reopen(device, last.id);
-      if (untouched()) {
-        setItems([saved]);
-        activate(saved);
-      }
-    })().catch(() => {
-      if (untouched())
-        initial.notice(
-          "Couldn’t reopen your last session. Choose another in Sessions.",
-        );
-    });
-    return () => {
-      canceled = true;
-    };
-  }, [initial, document, device, items]);
   // Serialize detach/attach across different page instances on the same socket.
   const queue = useRef(Promise.resolve());
   const [call, setCall] = useState({ activeCall });
   if (call.activeCall !== activeCall) setCall({ activeCall });
   function create() {
-    open(new Blueprint());
+    const next = new Blueprint();
+    next.setTool("pen");
+    open(next);
   }
   function open(next: Blueprint) {
     const existing = items.find((doc) => doc.id === next.id);

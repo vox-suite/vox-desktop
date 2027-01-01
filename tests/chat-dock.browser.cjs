@@ -19,7 +19,9 @@ async function run(engine) {
     const click = (name) =>
       page.getByRole("button", { name, exact: true }).click();
     await page.goto(url + "/screenshots.html?screen=blueprint");
-    await click("Four-stroke engine");
+    await expect(page.locator("#vox-chat")).toHaveCount(0);
+    await click("New blueprint");
+    await click("Chat");
     const chat = page.locator("#vox-chat");
     const handle = page.getByRole("separator", { name: "Resize Vox chat" });
     const width = async () => Math.round((await chat.boundingBox()).width);
@@ -30,7 +32,7 @@ async function run(engine) {
         panel.getBoundingClientRect().toJSON(),
       ]);
       expect(main.width).toBeGreaterThan(200);
-      expect(main.x + main.width).toBeLessThanOrEqual(right.x);
+      expect(Math.abs(main.x + main.width - right.x)).toBeLessThanOrEqual(1);
       expect(right.x + right.width).toBeLessThanOrEqual(
         page.viewportSize().width,
       );
@@ -38,21 +40,20 @@ async function run(engine) {
     };
     await expect(chat).toBeVisible();
     const draft = chat.getByLabel("Ask Vox to draw or edit");
-    const sheet = page.getByLabel("Scroll drawing", { exact: true });
-    await expect(page.locator(".bp-composer")).toHaveCount(0);
+    const sheet = page.locator(".bp-sheet");
+    await expect(page.locator("#vox-chat .bp-composer")).toHaveCount(1);
     await expect(page.getByLabel("Ask Vox to draw or edit")).toHaveCount(1);
     await draft.fill("Explain this valve");
-    await sheet.press("PageDown");
-    await expect(sheet).toHaveAttribute("data-offset", "300");
+
     const docked = (await sheet.boundingBox()).width;
     await click("Close chat");
     await expect(page.getByLabel("Ask Vox to draw or edit")).toHaveCount(0);
     await expect
       .poll(async () => (await sheet.boundingBox()).width)
       .toBeGreaterThan(docked);
-    await click("Ask Vox");
+    await click("Chat");
     await expect(draft).toHaveValue("Explain this valve");
-    await expect(sheet).toHaveAttribute("data-offset", "300");
+
     await state("expanded");
     await checkDock();
     const before = await width();

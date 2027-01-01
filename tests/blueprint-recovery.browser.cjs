@@ -38,15 +38,20 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       let page = await launch();
       const button = (name) => page.getByRole("button", { name, exact: true });
       const menu = async (name) => {
-        await button("Blueprint sessions").click();
-        await page.getByRole("menuitem", { name }).click();
+        if (await button("All blueprints").count())
+          await button("All blueprints").click();
+        await page
+          .getByRole("button", { name: new RegExp(name) })
+          .first()
+          .click();
       };
       const current = () => page.evaluate(() => window.contexts.at(-1));
       const send = (packet) =>
         page.evaluate((packet) => window.deliver(packet), packet);
       const pen = () => page.locator(".bp-expression[data-written]");
       const input = () => page.getByLabel("Ask Vox to draw or edit");
-      await button("Live tutor").click();
+      await button("New blueprint").click();
+      await button("Chat").click();
       await page.waitForFunction(() => window.contexts.at(-1)?.tutor);
       const { token, sheet_session } = await current();
       await send({
@@ -98,8 +103,21 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await expect.poll(() => [...positions.values()][0]?.elapsed).toBe(3460);
       const first = [...docs.keys()][0];
       expect(docs.get(first).data.mark.ticket.length).toBe(ticket.length);
-      await menu("New session");
-      await button("Four-stroke engine").click();
+      await menu("New blueprint");
+      await page.waitForFunction(() => window.contexts.at(-1)?.token);
+      await page.evaluate(() =>
+        window.deliver({
+          type: "blueprint",
+          reply: "Engine",
+          blueprint: {
+            token: window.contexts.at(-1).token,
+            operations: [
+              { kind: "sheet", topic: "engine", count: 12 },
+              { kind: "playback", ms: 2400 },
+            ],
+          },
+        }),
+      );
       const view = () => page.getByLabel("Scroll drawing", { exact: true });
       await view().evaluate((el) => {
         el.scrollTop = 534;
@@ -111,9 +129,11 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         .toBeTruthy();
       await page.close();
       page = await launch();
+      await menu("Four-stroke");
       await expect(view()).toHaveAttribute("data-offset", "534");
       await expect(view().locator("h2")).toContainText("Piston rings");
       await menu("Power rule");
+      await button("Chat").click();
       await expect(input()).toHaveValue("What about a negative exponent?");
       await expect(
         page.getByText("Can you teach me integration?", { exact: false }),
@@ -122,10 +142,10 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         page.getByText("The exponent increases by one.", { exact: false }),
       ).toBeVisible();
       await expect(pen()).toHaveAttribute("data-written", written);
-      expect(await current()).toBeUndefined();
-      await button("Resume tutor").click();
       await expect(button("Continue")).toBeVisible();
-      await expect(page.getByRole("status")).toContainText("Problem 3 of 8");
+      await expect(page.getByLabel("Lesson progress")).toContainText(
+        "Problem 3 of 8",
+      );
       const ctx = await current();
       expect(ctx.restore.elapsed).toBe(3460);
       expect(ctx.restore.ticket === ticket).toBeTruthy();
@@ -160,20 +180,20 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         sheet_session,
         text: "Why?",
       });
-      await expect(page.getByRole("alert")).toContainText("couldn’t save");
+      await expect(page.getByRole("alert")).toContainText(/couldn’t save/i);
       fail = false;
       await button("Retry").click();
       await expect(page.getByRole("alert")).toHaveCount(0);
-      await button("End tutor").click();
-      await expect.poll(() => !!docs.get(first).data.mark).toBe(false);
+      await button("All blueprints").click();
       await page.close();
       page = await launch();
-      await expect(button("Live tutor")).toBeVisible();
+      await menu("Power rule");
+      await button("Chat").click();
       await expect(page.getByText("Why?", { exact: false })).toBeVisible();
       expect(errors).toEqual([]);
       console.log(
         engine.name(),
-        "PASS cold start, multiple sheets, transcript, exact pen, resume, disk retry and explicit end",
+        "PASS cold start, multiple sheets, transcript, exact pen, resume, disk retry and return to library",
       );
     } finally {
       await browser.close();

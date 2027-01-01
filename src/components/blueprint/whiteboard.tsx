@@ -6,86 +6,68 @@ import {
   type ReactNode,
   type PointerEvent,
 } from "react";
-import { Eraser, PenLine, X, BrushCleaning } from "lucide-react";
+import { Eraser, PenLine, BrushCleaning } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDrawing } from "@/features/blueprint/session";
 import type { Step } from "@/features/blueprint/document";
 import { author } from "@/features/blueprint/board";
+import { CheckMath } from "./pen-check";
+import type { PenReview } from "@/features/blueprint/handwriting";
 import { Geometry } from "./vector-scene";
 import { layout } from "@/features/blueprint/scene";
 import "./whiteboard.css";
 
 type Point = [number, number];
 
-export function BoardTools({ tutor }: { tutor: boolean }) {
-  const { drawing, document: store, selected, tool } = useDrawing();
+export function BoardTools({ watch }: { watch?: PenReview }) {
+  const { drawing, selected, document: store, tool } = useDrawing();
   const row =
     drawing.steps.find((s) => s.id === selected) ?? drawing.steps.at(-1);
-  function start() {
-    if (!row) {
-      const id = crypto.randomUUID();
-      if (
-        !store.apply(
-          [
-            { kind: "add", id, label: "Whiteboard" },
-            { kind: "playback", line: 1 },
-          ],
-          id,
-        )
-      )
-        return;
-    } else if (row.id !== selected) store.select(row.id);
-    store.setTool("pen");
+  function select(mode: "pen" | "erase") {
+    if (row && row.id !== selected) store.select(row.id);
+    store.setTool(mode);
   }
-  if (tutor && (!row || row.id !== selected)) return null;
   return (
     <div
       className="flex items-center gap-1"
       role="group"
-      aria-label="Whiteboard tools"
+      aria-label="Drawing tools"
     >
+      {watch && <CheckMath watch={watch} />}
       <Button
         size="icon-sm"
         variant={tool === "pen" ? "secondary" : "ghost"}
         aria-label="Pen"
-        title="Draw on whiteboard"
+        title="Pen"
         aria-pressed={tool === "pen"}
-        onClick={start}
+        onClick={() => select("pen")}
       >
         <PenLine />
       </Button>
-      {tool && (
-        <>
-          <Button
-            size="icon-sm"
-            variant={tool === "erase" ? "secondary" : "ghost"}
-            aria-label="Erase annotation"
-            title="Click one mark to erase"
-            aria-pressed={tool === "erase"}
-            onClick={() => store.setTool("erase")}
-          >
-            <Eraser />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Wipe ink"
-            title="Wipe ink on this step"
-            disabled={!row?.marks?.length}
-            onClick={() => store.pen({ kind: "wipe" })}
-          >
-            <BrushCleaning />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="Finish drawing"
-            title="Finish drawing"
-            onClick={() => store.setTool(null)}
-          >
-            <X />
-          </Button>
-        </>
+      <Button
+        size="icon-sm"
+        variant={tool === "erase" ? "secondary" : "ghost"}
+        disabled={!row?.marks?.length}
+        aria-label="Erase annotation"
+        title="Erase a stroke"
+        aria-pressed={tool === "erase"}
+        onClick={() => select("erase")}
+      >
+        <Eraser />
+      </Button>
+      {!!row?.marks?.length && (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Wipe ink"
+          title="Clear all ink"
+          onClick={() => {
+            store.pen({ kind: "wipe" });
+            store.setTool("pen");
+          }}
+        >
+          <BrushCleaning />
+        </Button>
       )}
     </div>
   );
@@ -95,13 +77,15 @@ export function Whiteboard({
   step,
   children,
   stage = false,
+  blank = false,
 }: {
   step: Step;
   children?: ReactNode;
   stage?: boolean;
+  blank?: boolean;
 }) {
   const { document: store, tool, selected } = useDrawing();
-  const mode = selected === step.id ? tool : null;
+  const mode = blank ? "pen" : selected === step.id ? tool : null;
   const marker = "pen" + useId().replaceAll(":", "");
   const pending = useRef<{ id: number; base: Step; points: Point[] } | null>(
     null,
@@ -125,6 +109,7 @@ export function Whiteboard({
     return [Math.round(pt.x * 10) / 10, Math.round(pt.y * 10) / 10];
   }
   function reset() {
+    if (pending.current) store.setWriting(false);
     pending.current = null;
     preview("");
   }
@@ -135,10 +120,14 @@ export function Whiteboard({
       const part = (e.target as Element)
         .closest("[data-part-name]")
         ?.getAttribute("data-part-name");
-      if (part) store.pen({ kind: "erase", part });
+      if (part) {
+        store.pen({ kind: "erase", part });
+        if (step.marks?.length === 1) store.setTool("pen");
+      }
       return;
     }
     e.currentTarget.setPointerCapture(e.pointerId);
+    store.setWriting(true);
     pending.current = {
       id: e.pointerId,
       base: step,
@@ -162,6 +151,19 @@ export function Whiteboard({
     // Accept a concurrent annotation while the pointer is down. Never
     // transplant a stroke to another step or coordinate system.
     const base = drag.base;
+    if (blank && !store.snapshot().drawing.steps.length) {
+      const id = crypto.randomUUID();
+      if (store.apply([{ kind: "add", id, label: "Whiteboard" }], id)) {
+        store.setTool("pen");
+        store.pen({
+          kind: "mark",
+          part: "stroke_" + crypto.randomUUID().slice(0, 8),
+          shape: ["stroke", drag.points],
+        });
+      }
+      reset();
+      return;
+    }
     if (
       mode === "pen" &&
       store.snapshot().selected === base.id &&

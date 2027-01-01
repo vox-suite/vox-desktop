@@ -262,7 +262,7 @@ pub async fn run_session_loop(
                     },
                     Some(Ok(Message::Text(raw)))=>{
                         let mut frame:Value=serde_json::from_str(&raw).map_err(|_|"Invalid voice message")?;
-                        if matches!(frame["type"].as_str(),Some("blueprint_transcript"|"blueprint_restore_failed")) && raw.len()<=16384 {
+                        if matches!(frame["type"].as_str(),Some("blueprint_transcript"|"blueprint_restore_failed"|"blueprint_review")) && raw.len()<=16384 {
                             if app.state::<BridgeVoiceState>().generation.load(Ordering::SeqCst)==session_generation {
                                 let _=app.emit_to("main","vox-blueprint",frame);
                             }

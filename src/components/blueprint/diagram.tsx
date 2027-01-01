@@ -10,7 +10,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { Plus, Minus, Scan, Trash2, Pencil, Unlink } from "lucide-react";
+import { Plus, Minus, Scan } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { type Step, typeset } from "@/features/blueprint/document";
 import { useDrawing } from "@/features/blueprint/session";
@@ -75,18 +75,13 @@ function ViewControls({ count }: { count: number }) {
     </Panel>
   );
 }
-export function Diagram({ edit }: { edit: (step: Step) => void }) {
+export function Diagram() {
   const { document: store, drawing, selected } = useDrawing();
-  const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(
-    null,
-  );
-  const [edgeId, setEdge] = useState<string | null>(null);
   // Flow needs its measured dimensions back on every controlled node update.
   const [sizes, setSizes] = useState<
     Record<string, { width: number; height: number }>
   >({});
   const { steps, links } = drawing;
-  const step = steps.find((s) => s.id === selected);
   const nodes = useMemo(
     () =>
       steps.map((s, index): Block => ({
@@ -96,17 +91,16 @@ export function Diagram({ edit }: { edit: (step: Step) => void }) {
         data: { ...s, index },
         ariaLabel: "Step " + (index + 1) + ", " + s.label,
         selected: s.id === selected,
-        position:
-          drag?.id === s.id ? { x: drag.x, y: drag.y } : { x: s.x, y: s.y },
+        position: { x: s.x, y: s.y },
       })),
-    [steps, drag, selected, sizes],
+    [steps, selected, sizes],
   );
   const edges = links.map(({ from, to }) => ({
     id: from + ":" + to,
     source: from,
     target: to,
     type: "smoothstep",
-    selected: !step && edgeId === from + ":" + to,
+    selectable: false,
     markerEnd: {
       type: MarkerType.ArrowClosed,
       width: 17,
@@ -114,32 +108,11 @@ export function Diagram({ edit }: { edit: (step: Step) => void }) {
       color: "var(--bp-line)",
     },
   }));
-  const edge = edges.find((e) => e.selected);
-  function remove() {
-    if (step) store.apply([{ kind: "remove", id: step.id }]);
-    else if (edge) {
-      store.apply([{ kind: "disconnect", from: edge.source, to: edge.target }]);
-      setEdge(null);
-    }
-  }
   return (
     <div
       className="absolute inset-0"
       onKeyDown={(e) => {
-        if ((e.target as Element).closest("input,button,select")) return;
-        if (e.key === "Delete" || e.key === "Backspace") {
-          e.preventDefault();
-          remove();
-        }
-        if (e.key === "Escape" && (step || edge)) {
-          e.preventDefault();
-          store.select(null);
-          setEdge(null);
-        }
-        if (e.key === "Enter" && step) {
-          e.preventDefault();
-          edit(step);
-        }
+        if (e.key === "Escape") store.select(null);
       }}
     >
       <ReactFlow<Block>
@@ -148,36 +121,15 @@ export function Diagram({ edit }: { edit: (step: Step) => void }) {
         nodeTypes={nodeTypes}
         minZoom={0.08}
         maxZoom={2.5}
+        nodesDraggable={false}
+        nodesConnectable={false}
+        edgesReconnectable={false}
         multiSelectionKeyCode={null}
         deleteKeyCode={null}
         fitView
         fitViewOptions={{ maxZoom: 1.15, padding: 0.22 }}
-        onNodeClick={(_, n) => {
-          setEdge(null);
-          store.select(n.id);
-        }}
-        onNodeDoubleClick={(_, n) => edit(n.data)}
-        onPaneClick={() => {
-          setEdge(null);
-          store.select(null);
-        }}
-        onEdgeClick={(_, e) => {
-          store.select(null);
-          setEdge(e.id);
-        }}
-        onConnect={({ source, target }) =>
-          store.apply([{ kind: "connect", from: source, to: target }])
-        }
-        onNodeDragStart={(_, n) => {
-          store.invalidate();
-          store.select(n.id);
-          setEdge(null);
-        }}
-        onNodeDrag={(_, n) => setDrag({ id: n.id, ...n.position })}
-        onNodeDragStop={(_, n) => {
-          setDrag(null);
-          store.apply([{ kind: "move", id: n.id, ...n.position }], n.id);
-        }}
+        onNodeClick={(_, n) => store.select(n.id)}
+        onPaneClick={() => store.select(null)}
         onNodesChange={(changes) => {
           const dimensions = changes.filter((c) => c.type === "dimensions");
           if (dimensions.length) {
@@ -189,82 +141,11 @@ export function Diagram({ edit }: { edit: (step: Step) => void }) {
               return next;
             });
           }
-          for (const c of changes) {
-            if (c.type === "select" && c.selected) {
-              store.select(c.id);
-              setEdge(null);
-            }
-            if (
-              c.type === "position" &&
-              c.position &&
-              c.dragging === false &&
-              !drag
-            )
-              store.apply([{ kind: "move", id: c.id, ...c.position }]);
-          }
-        }}
-        onEdgesChange={(changes) => {
           for (const c of changes)
-            if (c.type === "select" && c.selected) {
-              store.select(null);
-              setEdge(c.id);
-            }
+            if (c.type === "select" && c.selected) store.select(c.id);
         }}
       >
         <ViewControls count={steps.length} />
-        {step && (
-          <Panel className="bp-tools" position="top-center">
-            <Button variant="ghost" size="sm" onClick={() => edit(step)}>
-              <Pencil />
-              Edit step
-            </Button>
-            {steps.length > 1 && (
-              <select
-                className="bp-connect"
-                aria-label="Connect to"
-                value=""
-                onChange={(e) =>
-                  store.apply([
-                    { kind: "connect", from: step.id, to: e.target.value },
-                  ])
-                }
-              >
-                <option disabled value="">
-                  Connect to…
-                </option>
-                {steps
-                  .filter((s) => s.id !== step.id)
-                  .map((s) => (
-                    <option
-                      key={s.id}
-                      value={s.id}
-                      disabled={links.some(
-                        (l) => l.from === step.id && l.to === s.id,
-                      )}
-                    >
-                      {s.label}
-                    </option>
-                  ))}
-              </select>
-            )}
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Remove step"
-              onClick={remove}
-            >
-              <Trash2 />
-            </Button>
-          </Panel>
-        )}
-        {edge && (
-          <Panel className="bp-tools" position="top-center">
-            <Button variant="ghost" size="sm" onClick={remove}>
-              <Unlink />
-              Disconnect
-            </Button>
-          </Panel>
-        )}
       </ReactFlow>
     </div>
   );

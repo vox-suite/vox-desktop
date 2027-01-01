@@ -1,7 +1,8 @@
+import { Textarea } from "@/components/ui/textarea";
 import { useState, useRef, useEffect } from "react";
-import { ArrowUp, Maximize2 } from "lucide-react";
+import { ArrowUp, Maximize2, Layers3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+
 import { useDrawing, requestPlan } from "@/features/blueprint/session";
 
 import type { useBlueprintVoice } from "./voice";
@@ -29,67 +30,16 @@ export function BlueprintPrompt({
   const last = messages.at(-1);
   const shownInThread = !inline && last?.from === "vox" && last.text === notice;
   const step = drawing.steps.find((s) => s.id === selected);
-  const suggestions = step
-    ? [
-        "Explain this step",
-        "How does this fit into the whole drawing?",
-        "Ask me a question about this step",
-      ]
-    : [
-        "Walk me through an integral",
-        "Draw a four-stroke engine",
-        "Map out a plan",
-      ];
   return (
     <div className={inline ? "grid min-w-0 grid-cols-1 gap-2" : "bp-chat"}>
       {!inline && (
         <div className="bp-thread" ref={thread} aria-live="polite">
-          {messages.length === 0 ? (
-            <div className="bp-suggestions">
-              <h3>Ask Vox</h3>
-              {suggestions.map((text) => (
-                <button
-                  key={text}
-                  onClick={() => {
-                    setValue(text);
-                    thread.current?.parentElement
-                      ?.querySelector("input")
-                      ?.focus();
-                  }}
-                >
-                  {text}
-                </button>
-              ))}
+          {messages.map((message, i) => (
+            <div className="bp-message" data-from={message.from} key={i}>
+              <small>{message.from === "user" ? "You" : "Vox"}</small>
+              <span>{message.text}</span>
             </div>
-          ) : (
-            messages.map((message, i) => (
-              <div className="bp-message" data-from={message.from} key={i}>
-                <small>{message.from === "user" ? "You" : "Vox"}</small>
-                <span>{message.text}</span>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-      {tutor && (
-        <div className="text-xs text-muted-foreground" role="status">
-          {tutor.lesson && (
-            <>
-              Problem {tutor.lesson.exercise} of {tutor.lesson.total} ·{" "}
-            </>
-          )}
-          {!tutor.ready
-            ? "Connecting tutor…"
-            : tutor.status === "paused"
-              ? "Paused · Ask another question or say “continue”"
-              : tutor.status === "running"
-                ? "Live tutor · Interrupt to ask about this step"
-                : "Live tutor · Speak or type a question"}
-        </div>
-      )}
-      {!tutor && step && (
-        <div className="truncate text-xs text-muted-foreground">
-          Selected · {step.label}
+          ))}
         </div>
       )}
       <div
@@ -99,7 +49,7 @@ export function BlueprintPrompt({
         {busy ? "Vox is drawing…" : shownInThread ? null : notice}
       </div>
       <form
-        className="flex gap-2"
+        className="bp-composer"
         onSubmit={(e) => {
           e.preventDefault();
           if (!value.trim() || busy) return;
@@ -111,28 +61,45 @@ export function BlueprintPrompt({
           setValue("");
         }}
       >
-        <Input
+        <Textarea
+          className="rounded-none border-0 bg-transparent! p-0 shadow-none focus-visible:ring-0"
+          rows={2}
           aria-label="Ask Vox to draw or edit"
-          className="h-10 flex-1"
           value={value}
           maxLength={1000}
-          placeholder={
-            tutor
-              ? "Ask Vox to teach or explain a step…"
-              : drawing.steps.length
-                ? "Ask Vox to revise this sheet…"
-                : "Ask Vox to draw or write…"
-          }
+          placeholder="Ask Vox…"
           onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              !e.shiftKey &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              e.currentTarget.form?.requestSubmit();
+            }
+          }}
         />
-        <Button
-          size="icon-lg"
-          className="size-10"
-          aria-label="Send to Vox"
-          disabled={busy || !value.trim() || (!!tutor && !tutor.ready)}
-        >
-          <ArrowUp />
-        </Button>
+        <div className="flex items-center justify-between gap-2">
+          <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <Layers3 size={14} />
+            <span className="truncate">
+              {tutor
+                ? "Voice connected"
+                : step?.label === "Whiteboard"
+                  ? "Blueprint"
+                  : (step?.label ?? "Blueprint")}
+            </span>
+          </span>
+          <Button
+            size="icon-lg"
+            className="size-8 rounded-full"
+            aria-label="Send to Vox"
+            disabled={busy || !value.trim() || (!!tutor && !tutor.ready)}
+          >
+            <ArrowUp />
+          </Button>
+        </div>
       </form>
     </div>
   );

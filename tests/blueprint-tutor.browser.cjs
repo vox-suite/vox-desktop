@@ -12,7 +12,8 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await page.goto(url + "/tests/blueprint-tutor.html");
       const button = (name) => page.getByRole("button", { name, exact: true });
       const current = () => page.evaluate(() => window.contexts.at(-1));
-      await button("Live tutor").click();
+      await button("New blueprint").click();
+      await button("Chat").click();
       await page.waitForFunction(() => window.contexts.at(-1)?.tutor);
       const { token } = await current();
       await page
@@ -66,7 +67,9 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await expect
         .poll(async () => Number(await pen.getAttribute("data-written")))
         .toBeGreaterThan(first);
-      await expect(page.getByRole("status")).toContainText("Problem 1 of 8");
+      await expect(page.getByLabel("Lesson progress")).toContainText(
+        "Problem 1 of 8",
+      );
       await page.evaluate(() =>
         window.deliver({ type: "ink", id: "x", done: true }),
       );
@@ -272,8 +275,8 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
           expect(colors.rail).toBe(colors.accent);
         }
       await page.setViewportSize({ width: 530, height: 700 });
-      await expect(button("End tutor")).toBeInViewport();
-      await button("End tutor").click();
+      await expect(button("All blueprints")).toBeInViewport();
+      await button("All blueprints").click();
       await expect.poll(current).toBeNull();
       expect(errors).toEqual([]);
       console.log(

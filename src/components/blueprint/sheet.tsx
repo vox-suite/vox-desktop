@@ -2,7 +2,7 @@ import { Whiteboard } from "./whiteboard";
 import { VectorScene } from "./vector-scene";
 import { memo, useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Pencil, Trash2 } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { typeset, type Step } from "@/features/blueprint/document";
@@ -22,6 +22,18 @@ export const Writing = memo(function Writing({
   return (
     <>
       <h2>{step.label}</h2>
+      {step.math && ink ? (
+        <InkEquation ink={ink} math={step.math} />
+      ) : (
+        step.math && (
+          <div
+            className="bp-expression"
+            dangerouslySetInnerHTML={{ __html: typeset(step.math) }}
+          />
+        )
+      )}
+      {step.note && <SpokenNote note={step.note} ink={ink} />}
+
       {step.scene ||
       step.angle != null ||
       !!step.sketch?.length ||
@@ -60,27 +72,10 @@ export const Writing = memo(function Writing({
           ) : null}
         </Whiteboard>
       ) : null}
-      {step.math && ink ? (
-        <InkEquation ink={ink} math={step.math} />
-      ) : (
-        step.math && (
-          <div
-            className="bp-expression"
-            dangerouslySetInnerHTML={{ __html: typeset(step.math) }}
-          />
-        )
-      )}
-      {step.note && <SpokenNote note={step.note} ink={ink} />}
     </>
   );
 });
-export function Sheet({
-  edit,
-  ink,
-}: {
-  ink?: Ink;
-  edit: (step: Step) => void;
-}) {
+export function Sheet({ ink }: { ink?: Ink; edit?: (step: Step) => void }) {
   const { drawing, selected, tool, document: store, scrollTo } = useDrawing();
   const { steps } = drawing;
   const wrap = useRef<HTMLDivElement>(null);
@@ -107,63 +102,43 @@ export function Sheet({
         align: "start",
       });
   }, [scrollTo, virtual, store]);
-  const target = steps.find((s) => s.id === selected);
+
   return (
     <div className="bp-writing absolute inset-0 flex flex-col">
-      <div className="bp-sheet-tools">
-        <form
-          className="flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (store.focus(Number(line) - 1)) go("");
-          }}
-        >
-          <label className="flex items-center gap-2">
-            Line
-            <Input
-              aria-label="Go to line"
-              type="number"
-              min="1"
-              max={steps.length}
-              required
-              value={line}
-              onChange={(e) => go(e.target.value)}
-              className="h-7 w-20 text-foreground"
-            />
-          </label>
-          <span>of {steps.length.toLocaleString()}</span>
-          <Button
-            type="submit"
-            size="xs"
-            variant="outline"
-            className="text-foreground"
+      {steps.length > 12 && (
+        <div className="bp-sheet-tools">
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (store.focus(Number(line) - 1)) go("");
+            }}
           >
-            Go
-          </Button>
-        </form>
-        {target && (
-          <div className="flex gap-2">
+            <label className="flex items-center gap-2">
+              Line
+              <Input
+                aria-label="Go to line"
+                type="number"
+                min="1"
+                max={steps.length}
+                required
+                value={line}
+                onChange={(e) => go(e.target.value)}
+                className="h-7 w-20 text-foreground"
+              />
+            </label>
+            <span>of {steps.length.toLocaleString()}</span>
             <Button
+              type="submit"
+              size="xs"
               variant="outline"
               className="text-foreground"
-              size="sm"
-              onClick={() => edit(target)}
             >
-              <Pencil />
-              Edit line
+              Go
             </Button>
-            <Button
-              variant="outline"
-              className="text-foreground"
-              size="icon-sm"
-              aria-label="Remove line"
-              onClick={() => store.apply([{ kind: "remove", id: target.id }])}
-            >
-              <Trash2 />
-            </Button>
-          </div>
-        )}
-      </div>
+          </form>
+        </div>
+      )}
       <div
         ref={wrap}
         onScroll={(e) => {
@@ -189,7 +164,6 @@ export function Sheet({
                 aria-current={selected === s.id}
                 style={{ transform: "translateY(" + item.start + "px)" }}
                 onClick={() => store.select(s.id)}
-                onDoubleClick={() => edit(s)}
               >
                 <button
                   className="bp-number"

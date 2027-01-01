@@ -79,3 +79,50 @@
   animation: none;
   stroke-dasharray: none;
 }
+
+.bp-pen-feedback {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  padding: 8px 18px;
+  min-height: 64px;
+  background: var(--vox-surface);
+  color: var(--vox-text);
+  border-bottom: 1px solid var(--vox-border);
+  font-family: var(--font-sans);
+}
+.bp-pen-feedback > span:first-child {
+  flex: none;
+  color: var(--vox-action);
+}
+.bp-pen-feedback[data-state="mistake"] > span:first-child,
+.bp-pen-feedback[data-state="failed"] > span:first-child {
+  color: var(--vox-warning);
+}
+.bp-pen-feedback[data-state="correct"] > span:first-child {
+  color: var(--vox-success);
+}
+.bp-pen-feedback > div {
+  max-width: 50%;
+  padding: 3px 0;
+  flex-shrink: 0;
+}
+.bp-pen-feedback > span:last-of-type {
+  max-height: 58px;
+  overflow: auto;
+}
+@container (width < 600px) {
+  .bp-pen-feedback {
+    gap: 4px 12px;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+  }
+  .bp-pen-feedback > span:last-of-type {
+    flex-basis: 100%;
+  }
+}
+/* The stage title already names the current board. */
+.bp-stage-art:has(> .bp-board) > h2 {
+  display: none;
+}

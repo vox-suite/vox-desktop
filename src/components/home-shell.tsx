@@ -85,11 +85,12 @@ export function HomeShell({
   const activeTab = isShellTabAvailable(requestedTab, showWorkspaceFeatures)
     ? requestedTab
     : "agent";
-  const [blueprintChatOpen, setBlueprintChatOpen] = useState(true);
+  const [blueprintChatOpen, setBlueprintChatOpen] = useState(false);
   const [blueprintHost, setBlueprintHost] = useState<HTMLDivElement | null>(
     null,
   );
   const inBlueprint = activeTab === "blueprint";
+  if (!inBlueprint && blueprintChatOpen) setBlueprintChatOpen(false);
   const connectionsVisible = activeTab === "connections";
   const connectionAccount = accountId ?? accountLabel;
   const [openedConnections, setOpenedConnections] =
@@ -137,6 +138,7 @@ export function HomeShell({
           activeCall={isActive}
           chatHost={blueprintHost}
           openChat={() => setBlueprintChatOpen(true)}
+          closeChat={() => setBlueprintChatOpen(false)}
         />
       </Suspense>
     );

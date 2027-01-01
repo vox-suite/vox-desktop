@@ -317,8 +317,30 @@ export class Blueprint {
   private future: Drawing[] = [];
   private listeners = new Set<() => void>();
   private requestId = 0;
-  setTool = (tool: "pen" | "erase" | null) => this.update({ tool });
+  nameFromInk(latex: string) {
+    const { drawing } = this.state;
+    if (
+      drawing.title !== blank.title ||
+      drawing.steps[0]?.label !== "Whiteboard"
+    )
+      return;
+    const name = latex
+      .split("=")[0]
+      .replace(/\\int\b/g, "∫ ")
+      .replace(/\\([a-zA-Z]+)/g, "$1")
+      .replace(/[{}$]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 80);
+    if (name) this.update({ drawing: { ...drawing, title: name } }, true);
+  }
+  setTool = (tool: "pen" | "erase" | null) =>
+    this.update({ tool, writing: false });
+  setWriting = (writing: boolean) => {
+    if (writing !== this.state.writing) this.update({ writing });
+  };
   private state = {
+    writing: false,
     tool: null as "pen" | "erase" | null,
     local: "idle" as "idle" | "failed" | "saved",
     messages: [] as SavedBlueprint["messages"],
@@ -448,7 +470,7 @@ export class Blueprint {
     const board = selected
       ? marks.filter((m) => author(m) === "vox").map((m) => m.part)
       : undefined;
-    const user_ink = penBounds(marks);
+    const user_ink = penBounds(marks).slice((board?.length ?? 0) - 32);
     let left = 6400 - bytes(recent) - bytes(board ?? []) - bytes(user_ink);
 
     for (const i of rows) {
@@ -554,7 +576,7 @@ export class Blueprint {
         }
         this.notice(
           inkOnly
-            ? "Couldn’t update this annotation. Select a drawing and keep up to 32 marks per step."
+            ? "Couldn’t update this annotation. Select a drawing and keep up to 128 pen strokes and 32 annotations per step."
             : "Couldn’t apply this edit. Check the steps, connections and notation.",
         );
         return false;
