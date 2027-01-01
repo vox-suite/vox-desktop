@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-export type Widgets = { spending: boolean; meetings: boolean };
+export type Widgets = { spending: boolean; meetings: boolean; kram: boolean };
 export type Totals = {
   as_of: string;
   spending_minor: number | null;
@@ -31,12 +31,13 @@ export function useWidgets(account: string) {
   );
   const spending = saved?.[0] !== "0";
   const meetings = saved?.[1] !== "0";
+  const kram = saved?.[2] !== "0";
   function save(next: Widgets) {
     localStorage.setItem(
       key,
-      [next.spending, next.meetings].map(Number).join(""),
+      [next.spending, next.meetings, next.kram].map(Number).join(""),
     );
     window.dispatchEvent(new Event(changed));
   }
-  return { spending, meetings, save };
+  return { spending, meetings, kram, save };
 }

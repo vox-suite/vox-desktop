@@ -11,6 +11,7 @@ import {
 } from "@xyflow/react";
 import {
   Activity,
+  Stamp,
   BrainCircuit,
   ContactRound,
   PanelsTopLeft,
@@ -83,6 +84,7 @@ import {
 import { subscribeCanvasEdge, type CanvasActivity } from "./canvas-activity";
 
 const icons: Record<string, string | LucideIcon> = {
+  kram: Stamp,
   home: PanelsTopLeft,
   agent: AudioLines,
   agent_identity: ContactRound,
@@ -101,6 +103,7 @@ const icons: Record<string, string | LucideIcon> = {
 };
 
 const functionIcons: Record<string, LucideIcon> = {
+  stamp: Stamp,
   "panels-top-left": PanelsTopLeft,
   "audio-waveform": AudioWaveform,
   "calendar-check": CalendarCheck,

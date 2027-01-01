@@ -140,3 +140,9 @@ The **Summary** tab shows the meeting recap, responses supported by transcript e
 ### Speech tools
 
 Open **Meetings → Speech tools** to save a consenting speaker’s voice on this Mac or benchmark Whisper Base and Gemini on a chosen sample. The two workflows have separate consent controls. See [voice matching, removal and benchmark metrics](docs/meeting-adapters.md#saved-voices-on-macos).
+
+### Kram
+
+Use Kram on Home or select the Kram node in Connections. The Mac widget opens a prefilled editor and waits for Record. Add it from the macOS widget gallery after installing Vox on macOS 14 or later. Home visibility is in Settings → Home. The [capture guide](docs/plans/2027-01-01-kram.md) describes the controls and queued saves.
+
+The Tauri bundle hook compiles and signs the SwiftUI extension and embeds it in Contents/PlugIns. Install a macOS SDK that includes WidgetKit. Configure the Kram public key on Core before distributing either client.

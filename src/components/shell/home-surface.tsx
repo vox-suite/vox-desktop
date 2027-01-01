@@ -28,7 +28,7 @@ export function HomeSurface({
   navigate: (page: ShellTab) => void;
   timezone: string;
 }) {
-  if (workspace && surface === null) return null;
+  if (workspace && !surface?.spending && !surface?.meetings) return null;
   const totals = surface?.spendingTotals;
   const meeting = surface?.meetingTotals;
   const unlinked =

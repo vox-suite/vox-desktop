@@ -1,5 +1,5 @@
 import { PermissionSetup } from "./permission-setup";
-import { Wallet, CalendarClock, LogOut, Phone } from "lucide-react";
+import { Stamp, Wallet, CalendarClock, LogOut, Phone } from "lucide-react";
 import { useWidgets } from "@/features/home/surface";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "radix-ui";
@@ -153,7 +153,7 @@ export function UserSettingsPage({
 }
 
 function WidgetSettings({ accountId }: { accountId: string }) {
-  const { spending, meetings, save } = useWidgets(accountId);
+  const { spending, meetings, kram, save } = useWidgets(accountId);
   return (
     <section aria-labelledby="widget-title">
       <h2 id="widget-title" className="vox-section-title">
@@ -166,6 +166,13 @@ function WidgetSettings({ accountId }: { accountId: string }) {
       <div className="settings-widgets">
         {(
           [
+            [
+              "kram",
+              Stamp,
+              "Kram",
+              "Record a set, a book or a personal action.",
+              kram,
+            ],
             [
               "spending",
               Wallet,
@@ -190,7 +197,7 @@ function WidgetSettings({ accountId }: { accountId: string }) {
                 aria-label={name}
                 checked={checked}
                 onCheckedChange={(value) =>
-                  save({ spending, meetings, [key]: value })
+                  save({ spending, meetings, kram, [key]: value })
                 }
               >
                 <Switch.Thumb />

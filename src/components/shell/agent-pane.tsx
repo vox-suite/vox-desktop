@@ -1,6 +1,7 @@
 import { useEffect, useState, useContext } from "react";
 import { AudioLines, Sun, Moon, Sunset, Sunrise, PhoneOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { KramButton } from "../kram";
 import { HomeSurface } from "./home-surface";
 import type { Surface } from "@/features/home/surface";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
@@ -103,6 +104,7 @@ export function AgentPane({
           )}
         </div>
       )}
+      {workspace && surface?.kram && <KramButton home />}
       <HomeSurface
         workspace={workspace}
         surface={surface}

@@ -457,6 +457,10 @@ const mock: Platform = {
     request: async (req) => {
       const { path, body } = req;
       const b = (body ?? {}) as Record<string, unknown>;
+      if (path === "/v1/connector-accounts/kram" && req.method === "POST") {
+        window.dispatchEvent(new CustomEvent("fixture-kram", { detail: b }));
+        return { ok: true } as never;
+      }
       if (path === "/v1/connector-accounts/home/widgets") {
         window.dispatchEvent(new CustomEvent("widget-request", { detail: b }));
         if (b.spending && location.search.includes("hold-spending")) {

@@ -1,3 +1,4 @@
+import { KramCapture } from "./kram";
 import { useHome } from "@/features/home/use-home";
 import { MeetingRecordingUpdates } from "@/components/meetings/recording-controls";
 import { meetingLibrary } from "@/features/meetings/api";
@@ -154,6 +155,9 @@ export function HomeShell({
     <div className="flex h-full min-h-0 flex-col">
       {showWorkspaceFeatures && (
         <MeetingRecordingUpdates accountId={connectionAccount} />
+      )}
+      {showWorkspaceFeatures && (
+        <KramCapture key={connectionAccount} account={connectionAccount} />
       )}
       <SidebarProvider
         mobileMode={activeTab === "meetings" ? "drawer" : "inline"}

@@ -92,6 +92,7 @@ import "./setup.css";
 import { ModuleLibrary, dragType } from "./module-library";
 import { LinkDetails } from "./link-details";
 import { AgentPrompt } from "./agent-prompt";
+import { KramButton } from "../kram";
 import { ModuleDetails, ModuleInputs } from "./module-details";
 
 const nodeTypes = { setup: SetupModuleNode };
@@ -533,6 +534,24 @@ function SetupWorkbench({
               {selectedNode?.id === "agent_identity" && (
                 <AgentIdentityEditor key={accountId} />
               )}
+              {selectedNode?.id === "kram" &&
+                selectedNode.data.module.slots.some(
+                  (slot) => slot.id === "capture",
+                ) && (
+                  <div className="grid justify-items-start gap-3 p-4">
+                    <p className="text-sm text-muted-foreground">
+                      Record a private action. Entries stay out of Timeline and
+                      chat.
+                    </p>
+                    {selectedNode.data.module.available ? (
+                      <KramButton />
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Storage needs a Kram public key on Vox Core.
+                      </p>
+                    )}
+                  </div>
+                )}
               {selectedNode?.id === "meetings" && (
                 <>
                   {meetingTimeline && (
@@ -553,7 +572,7 @@ function SetupWorkbench({
                 />
               )}
               {selectedNode &&
-                !["agent_identity", "meetings", "fold"].includes(
+                !["agent_identity", "meetings", "fold", "kram"].includes(
                   selectedNode.id,
                 ) && (
                   <ModuleDetails

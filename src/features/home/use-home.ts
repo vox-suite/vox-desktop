@@ -23,7 +23,7 @@ function isVisible() {
 // Finance and Meetings have independent response times and live events. Keep
 // only the current view in memory. Do not persist private totals on disk.
 function useWidget(
-  kind: keyof Widgets,
+  kind: Exclude<keyof Widgets, "kram">,
   account: string,
   timezone: string,
   visible: boolean,
@@ -138,7 +138,7 @@ export function useHome(
   foreground: boolean,
 ): Surface | null {
   const { timezone } = useDesktopContext();
-  const { spending, meetings } = useWidgets(account);
+  const { spending, meetings, kram } = useWidgets(account);
   const visible = useSyncExternalStore(subscribeVisibility, isVisible);
   const active = enabled && selected && visible;
   const spendingTotals = useWidget(
@@ -155,6 +155,6 @@ export function useHome(
     active && meetings,
     foreground,
   );
-  if (!enabled || (!spending && !meetings)) return null;
-  return { spending, meetings, spendingTotals, meetingTotals };
+  if (!enabled || (!spending && !meetings && !kram)) return null;
+  return { spending, meetings, kram, spendingTotals, meetingTotals };
 }

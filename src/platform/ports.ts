@@ -31,6 +31,13 @@ export interface CachePort {
 }
 
 export interface Platform {
+  kram?: {
+    onOpen(handler: (name: string) => void): () => void;
+    save(
+      owner: string,
+      body: Record<string, unknown>,
+    ): Promise<"Recorded" | "Queued">;
+  };
   permissions?: import("./permissions").PermissionPort;
   window?: {
     subscribeFocus(handler: (focused: boolean) => void): Promise<() => void>;

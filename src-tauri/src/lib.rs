@@ -6,6 +6,7 @@ mod codec;
 mod config;
 mod credential_cache;
 mod deep_link;
+mod kram;
 mod device_cache;
 mod device_link;
 mod live_link;
@@ -35,7 +36,7 @@ mod types;
 mod wiz;
 
 use auth::AuthManager;
-use deep_link::{filter_vox_urls, handle_oauth_callback_urls};
+use deep_link::{filter_vox_urls, handle_vox_urls};
 use session::SessionManager;
 use system_stats::SystemStatsState;
 use tauri::{AppHandle, Manager};
@@ -82,7 +83,7 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let urls = filter_vox_urls(argv.iter().filter_map(|arg| url::Url::parse(arg).ok()));
             if !urls.is_empty() {
-                handle_oauth_callback_urls(app, &urls);
+                handle_vox_urls(app, &urls);
             }
         }));
     }
@@ -93,6 +94,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(auth)
+        .manage(kram::Capture::default())
         .manage(live_link::CanvasConnection::default())
         .manage(SessionManager::new())
         .manage(vox_meeting_recorder::ownership::AudioOwnership::default())
@@ -133,17 +135,18 @@ pub fn run() {
             if let Ok(Some(urls)) = app.deep_link().get_current() {
                 let vox_urls = filter_vox_urls(urls);
                 if !vox_urls.is_empty() {
-                    handle_oauth_callback_urls(&handle, &vox_urls);
+                    handle_vox_urls(&handle, &vox_urls);
                 }
             }
 
             app.deep_link().on_open_url(move |event| {
-                handle_oauth_callback_urls(&handle, &event.urls());
+                handle_vox_urls(&handle, &event.urls());
             });
 
             if !app.state::<AuthManager>().config().supabase_auth {
                 tauri::async_runtime::spawn(device_link::run_supervisor(app.handle().clone()));
             }
+            tauri::async_runtime::spawn(kram::supervise(app.handle().clone()));
             tauri::async_runtime::spawn(live_link::run_supervisor(app.handle().clone()));
             tauri::async_runtime::spawn(meeting_sync::supervise(app.handle().clone()));
             tauri::async_runtime::spawn(meeting_analysis::supervise(app.handle().clone()));
@@ -151,6 +154,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            kram::record_kram,
+            kram::take_kram_capture,
             notify_connector_sync_failure,
             meetings::meeting_export_text,
             meeting_recording::meeting_recording_start,
@@ -247,8 +252,7 @@ pub fn run() {
                 let vox_urls =
                     filter_vox_urls(urls.iter().filter_map(|u| url::Url::parse(u.as_ref()).ok()));
                 if !vox_urls.is_empty() {
-                    eprintln!("RunEvent::Opened vox urls: {vox_urls:?}");
-                    handle_oauth_callback_urls(app, &vox_urls);
+                    handle_vox_urls(app, &vox_urls);
                 }
             }
 
@@ -266,9 +270,10 @@ pub fn run() {
                 }
                 if let Ok(Some(urls)) = app.deep_link().get_current() {
                     let vox_urls = filter_vox_urls(urls);
-                    if !vox_urls.is_empty() {
-                        eprintln!("Reopen get_current vox urls: {vox_urls:?}");
-                        handle_oauth_callback_urls(app, &vox_urls);
+                    // Dock reopens can replay the last URL. Never reopen a stale draft.
+                    let callbacks: Vec<_> = vox_urls.into_iter().filter(|url| url.host_str() != Some("kram")).collect();
+                    if !callbacks.is_empty() {
+                        handle_vox_urls(app, &callbacks);
                     }
                 }
             }

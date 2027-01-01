@@ -8,6 +8,23 @@ import type { RecapReady } from "@/features/meetings/types";
 import { isAllowedExternalUrl } from "./external-url-policy";
 
 export const tauriPlatform: Platform = {
+  kram: {
+    save: (owner, body) => invoke("record_kram", { owner, body }),
+    onOpen(handler) {
+      let active = true;
+      async function consume() {
+        if (!active) return;
+        const mode = await invoke<string | null>("take_kram_capture");
+        if (active && mode) handler(mode);
+      }
+      const subscription = listen("kram-open", consume);
+      void subscription.then(consume);
+      return () => {
+        active = false;
+        void subscription.then((stop) => stop());
+      };
+    },
+  },
   permissions:
     isTauri() && navigator.platform.startsWith("Mac")
       ? {
