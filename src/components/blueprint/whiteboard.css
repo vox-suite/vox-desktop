@@ -1,0 +1,76 @@
+.bp-board {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  isolation: isolate;
+}
+.bp-board[data-stage="true"] {
+  height: 100%;
+  max-width: 920px;
+  display: grid;
+  place-items: center;
+}
+.bp-board > .bp-engine {
+  margin: 0;
+}
+.bp-ink-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--vox-action);
+  font: 600 15px var(--font-sans);
+  pointer-events: none;
+}
+.bp-board:not(:has(.bp-engine)):not([data-stage="true"]) {
+  aspect-ratio: 600/320;
+}
+.bp-ink-layer[data-tool="pen"],
+.bp-ink-layer[data-tool="erase"] {
+  pointer-events: auto;
+  user-select: none;
+  touch-action: none;
+  cursor: crosshair;
+}
+.bp-ink-layer[data-tool="erase"] [data-part-name]:hover {
+  color: var(--vox-danger);
+  cursor: pointer;
+}
+.bp-ink-layer text {
+  font-size: 18px;
+  paint-order: stroke;
+  stroke: var(--bp-sheet);
+  stroke-width: 3px;
+}
+@container (width < 620px) {
+  .bp-line .bp-board {
+    min-width: 450px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bp-ink-layer
+    [data-part-name]
+    > :is(text, path, line, polygon, rect, circle, g:first-of-type) {
+    animation: bp-reveal-mark 480ms ease-out both;
+    transform-box: fill-box;
+  }
+  @keyframes bp-reveal-mark {
+    from {
+      clip-path: inset(-12px 100% -12px -12px);
+    }
+    to {
+      clip-path: inset(-12px);
+    }
+  }
+}
+.bp-line .bp-board {
+  max-width: 650px;
+  margin: 16px auto;
+}
+.bp-line .bp-board > .bp-engine {
+  margin: 0;
+}
+.bp-line .bp-ink-layer polyline {
+  animation: none;
+  stroke-dasharray: none;
+}

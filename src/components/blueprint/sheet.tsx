@@ -1,3 +1,5 @@
+import { Whiteboard } from "./whiteboard";
+import { VectorScene } from "./vector-scene";
 import { memo, useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Pencil, Trash2 } from "lucide-react";
@@ -11,29 +13,52 @@ import { EngineSection } from "./engine";
 export const Writing = memo(function Writing({
   step,
   ink,
+  boardActive = false,
 }: {
   step: Step;
+  boardActive?: boolean;
   ink?: Ink;
 }) {
   return (
     <>
       <h2>{step.label}</h2>
-      {step.angle != null && <EngineSection angle={step.angle} />}
-      {step.sketch?.length ? (
-        <svg
-          role="img"
-          aria-label={step.label}
-          className="bp-engine"
-          viewBox="0 0 600 240"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinejoin="round"
-        >
-          {step.sketch.map((line, i) => (
-            <polyline key={i} points={line.map((p) => p.join(",")).join(" ")} />
-          ))}
-        </svg>
+      {step.scene ||
+      step.angle != null ||
+      !!step.sketch?.length ||
+      boardActive ||
+      step.marks?.length ? (
+        <Whiteboard step={step}>
+          {step.scene && (
+            <VectorScene
+              scene={step.scene}
+              label={step.label}
+              progress={
+                ink ? ink.elapsed / (ink.duration || step.ms || 9000) : 1
+              }
+              reduced={matchMedia("(prefers-reduced-motion: reduce)").matches}
+            />
+          )}
+          {step.angle != null && <EngineSection angle={step.angle} />}
+          {step.sketch?.length ? (
+            <svg
+              role="img"
+              aria-label={step.label}
+              className="bp-engine"
+              viewBox="0 0 600 240"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            >
+              {step.sketch.map((line, i) => (
+                <polyline
+                  key={i}
+                  points={line.map((p) => p.join(",")).join(" ")}
+                />
+              ))}
+            </svg>
+          ) : null}
+        </Whiteboard>
       ) : null}
       {step.math && ink ? (
         <InkEquation ink={ink} math={step.math} />
@@ -56,7 +81,7 @@ export function Sheet({
   ink?: Ink;
   edit: (step: Step) => void;
 }) {
-  const { drawing, selected, document: store, scrollTo } = useDrawing();
+  const { drawing, selected, tool, document: store, scrollTo } = useDrawing();
   const { steps } = drawing;
   const wrap = useRef<HTMLDivElement>(null);
   const [line, go] = useState("");
@@ -67,7 +92,11 @@ export function Sheet({
     getScrollElement: () => wrap.current,
     getItemKey: (i) => steps[i].id,
     estimateSize: (i) =>
-      steps[i].angle != null ? 520 : steps[i].math ? 185 : 112,
+      steps[i].scene || steps[i].angle != null
+        ? 520
+        : steps[i].math
+          ? 185
+          : 112,
     overscan: 3,
   });
   useEffect(() => {
@@ -171,7 +200,11 @@ export function Sheet({
                   {String(item.index + 1).padStart(3, "0")}
                 </button>
                 <div className="min-w-0">
-                  <Writing step={s} ink={ink?.id === s.id ? ink : undefined} />
+                  <Writing
+                    boardActive={!!tool && s.id === selected}
+                    step={s}
+                    ink={ink?.id === s.id ? ink : undefined}
+                  />
                 </div>
               </article>
             );

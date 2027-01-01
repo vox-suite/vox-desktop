@@ -1,3 +1,5 @@
+import { annotate, annotations, tools, isInk, type Mark } from "./board.ts";
+import { sceneSchema, type Scene } from "./scene.ts";
 import type { Bookmark } from "./bookmark.ts";
 import { MAX_ROWS, sheetRows } from "./sheets.ts";
 import { z } from "zod";
@@ -19,6 +21,7 @@ const content = {
   math: z.string().max(256).optional(),
   note: z.string().max(520).optional(),
   sketch: sketch.optional(),
+  scene: sceneSchema.optional(),
 };
 const playback = z.strictObject({
   kind: z.literal("playback"),
@@ -30,6 +33,7 @@ const playback = z.strictObject({
 });
 type Playback = z.infer<typeof playback>;
 const action = z.discriminatedUnion("kind", [
+  ...tools,
   playback,
   z.strictObject({
     kind: z.literal("sheet"),
@@ -57,6 +61,7 @@ export const responseSchema = z.strictObject({
 type Move = { kind: "move"; id: string; x: number; y: number };
 export type Edit = z.infer<typeof action> | Move | { kind: "clear" };
 export type Step = {
+  marks?: Mark[];
   id: string;
   label: string;
   math?: string;
@@ -65,6 +70,7 @@ export type Step = {
   ms?: number;
   text_ms?: number;
   sketch?: z.infer<typeof sketch>;
+  scene?: Scene;
   x: number;
   y: number;
 };
@@ -82,6 +88,7 @@ const saved = z.object({
       .array(
         z.strictObject({
           ...content,
+          marks: annotations.optional(),
           x: z.number(),
           y: z.number(),
           angle: z.number().optional(),
@@ -143,6 +150,7 @@ function change(d: Drawing, op: Edit): Drawing {
     if (!node) throw Error("Step unavailable");
     return node;
   };
+  if (isInk(op)) throw Error("Ink cannot be mixed with structural edits");
   switch (op.kind) {
     case "playback": {
       if (!steps.length || (op.line && op.line > steps.length))
@@ -188,6 +196,7 @@ function change(d: Drawing, op: Edit): Drawing {
         math: op.math,
         note: op.note,
         sketch: op.sketch,
+        scene: op.scene,
       };
       if (op.kind === "add") {
         if (steps.length >= MAX_ROWS || steps.some((s) => s.id === op.id))
@@ -204,7 +213,14 @@ function change(d: Drawing, op: Edit): Drawing {
       return {
         ...d,
         steps: steps.map((s) =>
-          s === target ? { ...s, ...data, sketch: op.sketch ?? s.sketch } : s,
+          s === target
+            ? {
+                ...s,
+                ...data,
+                sketch: op.sketch ?? s.sketch,
+                scene: op.scene ?? s.scene,
+              }
+            : s,
         ),
       };
     }
@@ -293,7 +309,9 @@ export class Blueprint {
   private future: Drawing[] = [];
   private listeners = new Set<() => void>();
   private requestId = 0;
+  setTool = (tool: "pen" | "erase" | null) => this.update({ tool });
   private state = {
+    tool: null as "pen" | "erase" | null,
     local: "idle" as "idle" | "failed" | "saved",
     messages: [] as SavedBlueprint["messages"],
     scrollTo: null as null | { index: number },
@@ -318,9 +336,10 @@ export class Blueprint {
   get canRedo() {
     return this.future.length > 0;
   }
-  private update(changes: Partial<typeof this.state>) {
+  private update(changes: Partial<typeof this.state>, inkOnly = false) {
     if (
       this.mark &&
+      !inkOnly &&
       ((changes.drawing && changes.drawing !== this.state.drawing) ||
         ("selected" in changes && changes.selected !== this.state.selected))
     )
@@ -417,7 +436,10 @@ export class Blueprint {
       if (bytes(recent) + bytes(excerpt) > 1680) break;
       recent.unshift([from, excerpt]);
     }
-    let left = 6400 - bytes(recent);
+    const board = selected
+      ? (drawing.steps[center]?.marks ?? []).map((m) => m.part)
+      : undefined;
+    let left = 6400 - bytes(recent) - bytes(board ?? []);
 
     for (const i of rows) {
       const s = drawing.steps[i];
@@ -426,8 +448,12 @@ export class Blueprint {
         label: s.label,
         math: s.math,
         note: s.note,
+        ...(i === center && s.scene ? { scene: s.scene } : {}),
         line: i + 1,
       };
+      if (row.scene && bytes(row) + 1 > left) delete row.scene;
+      if (i === center && bytes(row) + 1 > left) row.note = undefined;
+      if (i === center && bytes(row) + 1 > left) row.math = undefined;
       left -= bytes(row) + 1;
       if (left < 0 || steps.length === 32) break;
       steps.push(row);
@@ -443,6 +469,8 @@ export class Blueprint {
     }
     const slide = drawing.steps[center];
     return {
+      scene_v1: true,
+      ...(board ? { board } : {}),
       ...(recent.length ? { recent } : {}),
       ...(this.state.presentation && slide
         ? {
@@ -467,6 +495,7 @@ export class Blueprint {
     const { drawing, revision } = this.state;
     if (ops.length === 1 && ops[0].kind === "focus")
       return this.focus(ops[0].line - 1);
+    const inkOnly = ops.length > 0 && ops.every(isInk);
     let next: Drawing;
     if (
       ops.length === 1 &&
@@ -479,14 +508,18 @@ export class Blueprint {
       next = previous;
     } else {
       try {
-        next = ops.reduce(
-          (d, op) =>
-            change(
-              d,
-              op.kind === "move" || op.kind === "clear" ? op : action.parse(op),
-            ),
-          drawing,
-        );
+        next = inkOnly
+          ? annotate(drawing, selected, ops)
+          : ops.reduce(
+              (d, op) =>
+                change(
+                  d,
+                  op.kind === "move" || op.kind === "clear"
+                    ? op
+                    : action.parse(op),
+                ),
+              drawing,
+            );
       } catch {
         if (
           drawing.steps.length +
@@ -503,7 +536,9 @@ export class Blueprint {
           return false;
         }
         this.notice(
-          "Couldn’t apply this edit. Check the steps, connections and notation.",
+          inkOnly
+            ? "Couldn’t update this annotation. Select a drawing and keep up to 32 marks per step."
+            : "Couldn’t apply this edit. Check the steps, connections and notation.",
         );
         return false;
       }
@@ -511,13 +546,23 @@ export class Blueprint {
       this.past = [...this.past.slice(-49), drawing];
       this.future = [];
     }
-    const timing = ops
+    let timing = ops
       .slice()
       .reverse()
       .find((op): op is Playback => op.kind === "playback");
     const engine = ops.some(
       (op) => op.kind === "sheet" && op.topic === "engine",
     );
+    const diagram = ops.find(
+      (op) => (op.kind === "add" || op.kind === "edit") && op.scene,
+    );
+    if (diagram && (diagram.kind === "add" || diagram.kind === "edit")) {
+      selected = diagram.id;
+      if (timing && !timing.line) {
+        const index = next.steps.findIndex((s) => s.id === selected);
+        if (index >= 0) timing = { ...timing, line: index + 1 };
+      }
+    }
     const presentation = !next.steps.length
       ? null
       : (timing ??
@@ -525,18 +570,21 @@ export class Blueprint {
           ? { kind: "playback" as const, line: drawing.steps.length + 1 }
           : this.state.presentation));
     if (timing?.line) selected = next.steps[timing.line - 1]?.id ?? selected;
-    this.update({
-      presentation,
-      scrollTo:
-        next.steps.length > drawing.steps.length
-          ? { index: drawing.steps.length }
-          : null,
-      drawing: next,
-      revision: revision + 1,
-      token: crypto.randomUUID(),
-      notice: "",
-      selected: next.steps.some((s) => s.id === selected) ? selected : null,
-    });
+    this.update(
+      {
+        presentation,
+        scrollTo:
+          next.steps.length > drawing.steps.length
+            ? { index: drawing.steps.length }
+            : null,
+        drawing: next,
+        revision: revision + 1,
+        token: crypto.randomUUID(),
+        notice: "",
+        selected: next.steps.some((s) => s.id === selected) ? selected : null,
+      },
+      inkOnly,
+    );
     return true;
   };
   // Select and acknowledge a spoken step in one update. Never acknowledge a stale
@@ -571,7 +619,33 @@ export class Blueprint {
     }
     if (parsed.data.token !== this.state.token) return false;
     const { operations } = parsed.data;
-    if (operations.length && !this.apply(operations)) return false;
+    // The speaker clock owns tutor scenes. Ordinary diagrams use the
+    // scroll view, including when the model omits a timing command.
+    if (
+      !operations.some((op) => op.kind === "playback") &&
+      operations.some(
+        (op) =>
+          (op.kind === "add" || op.kind === "edit") &&
+          op.scene?.some(
+            (c) =>
+              c[0] === "spin" ||
+              c[0] === "move" ||
+              (c[0] === "gear" && c[6] !== 0),
+          ),
+      )
+    ) {
+      operations.push({ kind: "playback" });
+    }
+    if (
+      operations.length &&
+      !this.apply(
+        operations,
+        operations.length === 1 && operations[0].kind === "add"
+          ? operations[0].id
+          : this.state.selected,
+      )
+    )
+      return false;
     this.record("vox", reply);
     this.notice(reply);
     return true;

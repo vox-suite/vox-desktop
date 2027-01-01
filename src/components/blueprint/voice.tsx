@@ -1,3 +1,5 @@
+import { responseSchema } from "@/features/blueprint/document";
+import { isInk } from "@/features/blueprint/board";
 import { frozenInk, bookmarkSchema } from "@/features/blueprint/bookmark";
 import { useEffect, useState, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
@@ -110,6 +112,7 @@ export function useBlueprintVoice(
     } else checkpoints.delete(store);
   }, [store, call, tutor, revision, selected, ink, lesson, status]);
   function change(next: Mode) {
+    store.setTool(null);
     if (tutor) store.endTutor();
     if (!tutor && next === "tutor" && store.mark) {
       setInk(frozenInk(store.mark));
@@ -206,6 +209,18 @@ export function useBlueprintVoice(
         try {
           if (!tutor) {
             store.receive(packet.blueprint, packet.reply);
+            return;
+          }
+          // A side answer arrives at speech onset. Keep the current line,
+          // its word cursor and the audio checkpoint for Continue.
+          const batch = responseSchema.safeParse(packet.blueprint);
+          if (
+            batch.success &&
+            batch.data.operations.length &&
+            batch.data.operations.every(isInk)
+          ) {
+            if (store.receive(packet.blueprint, packet.reply) && packet.tutor)
+              setStatus(packet.tutor);
             return;
           }
           const previous = store.snapshot().revision;

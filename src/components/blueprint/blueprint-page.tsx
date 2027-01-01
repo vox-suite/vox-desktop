@@ -1,3 +1,4 @@
+import { BoardTools } from "./whiteboard";
 import { createPortal } from "react-dom";
 import { useState, useEffect } from "react";
 import {
@@ -144,9 +145,13 @@ function ActiveBlueprint({
     store.remember({ graph });
   }, [store, graph]);
   const graphAllowed =
+    !store.snapshot().tool &&
+    !drawing.steps.some((s) => s.marks?.length) &&
     !voice.tutor &&
     drawing.steps.length <= 40 &&
-    !drawing.steps.some((s) => s.angle != null || s.sketch?.length || s.note);
+    !drawing.steps.some(
+      (s) => s.scene || s.angle != null || s.sketch?.length || s.note,
+    );
   const [editing, edit] = useState<Step | "new" | null>(null);
   const [title, rename] = useState<string | null>(null);
   useEffect(() => {
@@ -188,6 +193,7 @@ function ActiveBlueprint({
             </span>
           )}
           {voice.controls}
+          <BoardTools tutor={voice.tutor} />
           {openChat && !chatHost && (
             <Button size="sm" variant="glass" onClick={openChat}>
               <MessageCircleMore />

@@ -83,3 +83,5 @@ The shared vector source is `vox-shared/theme/actions.mjs`. Run it with Node fro
 Blueprint Scroll view uses native vertical scrolling. Keep the drawing fixed in the available pane. Move forward or back by scrolling, with keyboard navigation and reduced motion. Vox sets the scroll distance per step. Hide time, pace and playback controls. Use a compact rail of marks at the right edge, with a step label on hover or keyboard focus. Test it with `node tests/blueprint-rail.browser.cjs`. Test cold starts with `node tests/blueprint-recovery.browser.cjs`.
 
 Blueprint chat uses the shared resizable right panel. Keep the sheet full height. Put the session thread, prompt, and tutor status together in that panel. Closing it preserves the current draft.
+
+Whiteboard ink belongs to the selected step. Pen and eraser edits, including voice commands, change named marks independently of the scene, scroll position and paused tutor cursor. Only the active step's ink names travel with a request. Keep tools compact and use the selected accent for ink. Wipe clears annotations only. Run `node tests/blueprint-whiteboard.browser.cjs` for the voice and pointer paths.

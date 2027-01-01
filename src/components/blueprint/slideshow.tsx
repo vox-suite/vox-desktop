@@ -1,9 +1,10 @@
+import { Whiteboard } from "./whiteboard";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StepRail } from "./step-rail";
 import { useDrawing } from "@/features/blueprint/session";
 import { arrange, locate } from "@/features/blueprint/scroll";
 import { EngineSection } from "./engine";
-
+import { VectorScene } from "./vector-scene";
 import { Writing } from "./sheet";
 
 export function ScrollDrawing() {
@@ -93,10 +94,22 @@ export function ScrollDrawing() {
           <h2 title={step.label}>{step.label}</h2>
         </div>
         <div className="bp-stage-art">
-          {step.angle != null ? (
-            <EngineSection angle={angle ?? step.angle} />
+          {step.scene || step.angle != null ? (
+            <Whiteboard step={step} stage>
+              {step.scene ? (
+                <VectorScene
+                  scene={step.scene}
+                  label={step.label}
+                  progress={progress}
+                  reduced={reduced}
+                />
+              ) : (
+                <EngineSection angle={angle ?? step.angle!} />
+              )}
+            </Whiteboard>
           ) : (
             <Writing
+              boardActive
               step={{
                 ...step,
                 note: undefined,

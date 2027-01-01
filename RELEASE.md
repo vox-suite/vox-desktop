@@ -1,5 +1,8 @@
 Vox Desktop for Apple Silicon
 
+- Blueprint draws custom vector diagrams and moving parts. Scrolling controls the motion.
+- In a call, choose Voice edits and ask Vox to label, point at or erase one annotation. Use the pen for your own notes. Wipe ink keeps the drawing and its position.
+
 - Choose Blueprint → Sessions → New session to work on another subject. Each session keeps its sheet, conversation and position on this Mac across restarts.
 - Switching sessions pauses Live Tutor. In a new call, choose Resume tutor and then Continue to pick up a saved step.
 

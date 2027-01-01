@@ -6,7 +6,8 @@ export function arrange(steps: Step[]) {
   let end = 0;
   return steps.map((step, i) => {
     const start = end;
-    const units = step.ms ?? (step.angle == null ? 3200 : 2400);
+    const units =
+      step.ms ?? (step.scene ? 6000 : step.angle == null ? 3200 : 2400);
     const motion = Math.max(96, Math.round(units / 8));
     const caption = step.note
       ? step.text_ms == null
