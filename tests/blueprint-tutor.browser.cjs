@@ -100,6 +100,75 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
         "done",
       );
       await expect(page.locator(".katex")).toHaveCount(2);
+      const second = await current();
+      const timing = {
+        words: [
+          [0, 300],
+          [500, 850],
+          [930, 1240],
+          [1280, 1500],
+          [1600, 1800],
+          [1900, 2100],
+        ],
+        cues: [
+          ["x", 1, 2],
+          ["2", 2, 3],
+          ["―", 3, 4],
+          ["2", 4, 5],
+          ["C", 5, 6],
+        ],
+      };
+      const reply = "Simplify. x squared over two C.";
+      const send = (p) => page.evaluate((frame) => window.deliver(frame), p);
+      await send({
+        ...timing,
+        reply,
+        tutor: "running",
+        lesson: { exercise: 2, total: 8 },
+        blueprint: {
+          token: second.token,
+          operations: [
+            {
+              kind: "add",
+              id: "fraction",
+              math: "\\frac{x^2}{2}C",
+              label: "Factor",
+              note: reply,
+            },
+          ],
+        },
+      });
+      await expect(pen).toHaveAttribute("data-sync", "words");
+      await tick(480, true, "fraction");
+      await expect(pen).toHaveAttribute("data-written", "0");
+      await tick(1100, true, "fraction");
+      await expect(pen).toHaveAttribute("data-written", "1");
+      const frozen = await pen.innerHTML();
+      const third = await current();
+      await send({
+        type: "ink",
+        id: "fraction",
+        elapsed: 1100,
+        held: true,
+        interrupted: true,
+      });
+      await receive(third.token, "An answer.", [], "paused");
+      await expect(button("Continue")).toBeVisible();
+      expect(await pen.innerHTML()).toEqual(frozen);
+      await send({
+        ...timing,
+        reply,
+        tutor: "running",
+        lesson: { exercise: 2, total: 8 },
+        resume: "fraction",
+        offset: 1100,
+        blueprint: { token: third.token, operations: [] },
+      });
+      await expect(button("Pause")).toBeVisible();
+      expect(await pen.innerHTML()).toEqual(frozen);
+      await tick(1540, true, "fraction");
+      await expect(pen).toHaveAttribute("data-written", "3");
+      expect((await current()).total).toBe(3);
       await page.setViewportSize({ width: 530, height: 700 });
       await expect(button("End tutor")).toBeInViewport();
       await button("End tutor").click();

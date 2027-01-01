@@ -6,6 +6,10 @@ use std::time::{Duration, Instant};
 #[derive(Default)]
 pub(super) struct TutorAudio {
     active: bool,
+    synced: bool,
+    bookmark: Option<(String, u64)>,
+    skip_ms: u64,
+    skipped: usize,
     line: Option<String>,
     duration: u64,
     buffered: bool,
@@ -15,19 +19,39 @@ pub(super) struct TutorAudio {
 }
 
 impl TutorAudio {
-    pub fn begin(&mut self, frame: &Value) {
-        *self = Self::default();
+    pub fn begin(&mut self, frame: &mut Value) {
+        let bookmark = self.bookmark.take();
+        *self = Self {
+            bookmark,
+            ..Default::default()
+        };
+        self.synced = frame["synced"] == true;
         self.active = frame["tutor"].is_string();
         if self.active {
             self.line = frame["blueprint"]["operations"][0]["id"]
                 .as_str()
                 .map(str::to_owned);
+            if let Some(id) = frame["resume"].as_str() {
+                self.line = Some(id.into());
+                if let Some((row, ms)) = &self.bookmark {
+                    if row == id {
+                        self.skip_ms = *ms;
+                    }
+                }
+                frame["offset"] = json!(self.skip_ms);
+            } else if self.line.is_some() {
+                self.bookmark = None;
+            }
         }
     }
 
     // Require sustained energy in the echo-cancelled 20 ms microphone frames.
     // This is only a reversible hold. The recognizer owns the actual cancellation.
     pub fn observe(&mut self, bytes: &[u8], wide: bool, now: Instant) -> bool {
+        if self.held_since.is_some() && !self.held(now) {
+            self.held_since = None;
+            self.activity = 0;
+        }
         if !self.active || self.held_since.is_some() || self.duration == 0 {
             return false;
         }
@@ -53,10 +77,17 @@ impl TutorAudio {
             .is_some_and(|at| now.saturating_duration_since(at) < Duration::from_millis(1250))
     }
 
-    pub fn push(&mut self, samples: usize, rate: u32) {
+    // A resumed clip is byte-identical. Drop only the prefix already consumed
+    // by the player, even when the boundary falls inside a network packet.
+    pub fn push(&mut self, samples: usize, rate: u32) -> usize {
         if self.active {
             self.duration += samples as u64 * 1_000_000 / rate as u64;
         }
+        let skip = (self.skip_ms as usize * rate as usize / 1000)
+            .saturating_sub(self.skipped)
+            .min(samples);
+        self.skipped += skip;
+        skip
     }
     pub fn mark(&mut self) {
         self.buffered = true;
@@ -64,7 +95,7 @@ impl TutorAudio {
     pub fn progress(&mut self, queued_ms: u64, now: Instant) -> Option<Value> {
         let id = self.line.as_deref()?;
         let total = self.duration / 1000;
-        if total == 0 {
+        if total == 0 || total < self.skip_ms {
             return None;
         }
         let elapsed = total.saturating_sub(queued_ms);
@@ -81,11 +112,24 @@ impl TutorAudio {
         let event = json!({"type":"ink","id":id,"elapsed":elapsed,"duration":self.buffered.then_some(total),"held":held,"done":done});
         if done {
             self.line = None;
+            self.bookmark = None;
+            self.active = false;
         }
         Some(event)
     }
-    pub fn clear(&mut self) -> Option<Value> {
-        let old = std::mem::take(self);
+    pub fn clear(&mut self, queued_ms: u64) -> Option<Value> {
+        let mut old = std::mem::take(self);
+        self.bookmark = old.bookmark.take();
+        if old.synced {
+            let id = old.line?;
+            let elapsed = (old.duration / 1000)
+                .saturating_sub(queued_ms)
+                .max(old.skip_ms);
+            self.bookmark = Some((id.clone(), elapsed));
+            return Some(
+                json!({"type":"ink","id":id,"held":true,"interrupted":true,"elapsed":elapsed,"done":false}),
+            );
+        }
         old.line
             .map(|id| json!({"type":"ink","id":id,"done":true,"interrupted":true}))
     }
@@ -101,7 +145,7 @@ mod tests {
         let loud = [codec::encode(0.07); 160];
         let quiet = [255; 160];
         let frame = json!({"tutor":"running","blueprint":{"operations":[{"id":"one"}]}});
-        a.begin(&frame);
+        a.begin(&mut frame.clone());
         a.push(8000, 8000);
         assert!(!a.observe(&loud, false, t));
         for _ in 0..8 {
@@ -116,12 +160,39 @@ mod tests {
         assert_eq!(a.progress(630, t).unwrap()["elapsed"], 370);
         a.mark();
         assert_eq!(a.progress(630, t).unwrap()["duration"], 1000);
-        assert_eq!(a.clear().unwrap()["id"], "one");
+        assert_eq!(a.clear(630).unwrap()["id"], "one");
         assert!(!a.held(t));
-        a.begin(&json!({"tutor":null}));
+        a.begin(&mut json!({"tutor":null}));
         a.push(32000, 16000);
         for _ in 0..12 {
             assert!(!a.observe(&loud, false, t));
         }
+    }
+
+    #[test]
+    fn interrupted_audio_keeps_its_position_across_answers_and_repeated_pauses() {
+        let mut a = TutorAudio::default();
+        a.begin(
+            &mut json!({"synced":true,"tutor":"running","blueprint":{"operations":[{"id":"a"}]}}),
+        );
+        a.push(8000, 8000);
+        a.mark();
+        let paused = a.clear(377).unwrap();
+        assert_eq!(paused["elapsed"], 623);
+        assert_eq!(paused["done"], false);
+        a.begin(&mut json!({"tutor":"paused","blueprint":{"operations":[]}}));
+        a.push(8000, 8000);
+        assert!(a.clear(0).is_none());
+        let mut resume = json!({"tutor":"running","resume":"a","synced":true});
+        a.begin(&mut resume);
+        assert_eq!(resume["offset"], 623);
+        assert_eq!(a.push(4096, 8000), 4096);
+        assert_eq!(a.push(3904, 8000), 888);
+        assert_eq!(a.clear(201).unwrap()["elapsed"], 799);
+        a.begin(&mut resume);
+        assert_eq!(a.push(8000, 8000), 6392);
+        a.mark();
+        assert_eq!(a.progress(0, Instant::now()).unwrap()["done"], true);
+        assert!(a.bookmark.is_none());
     }
 }

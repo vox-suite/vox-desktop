@@ -8,17 +8,20 @@ import type { Blueprint } from "@/features/blueprint/document";
 
 type Mode = "off" | "edit" | "tutor";
 type Status = "ready" | "running" | "paused" | "done";
-import type { Ink } from "./ink";
+import type { Ink, Timing } from "./ink";
 type Progress = { exercise: number; total: number };
 type Packet =
   | Ink
-  | {
+  | (Timing & {
+      resume?: string;
+      offset?: number;
+      duration?: number;
       type?: "blueprint";
       lesson?: Progress;
       reply: string;
       blueprint: unknown;
       tutor?: Status | null;
-    };
+    });
 type Context = ReturnType<Blueprint["context"]> & { tutor: boolean };
 export interface VoiceTransport {
   listen: (receive: (payload: Packet) => void) => Promise<() => void>;
@@ -89,10 +92,13 @@ export function useBlueprintVoice(
         if (packet.type === "ink") {
           if (active && tutor && store.snapshot().selected === packet.id) {
             setInk((prev) =>
-              prev?.id !== packet.id ? prev : packet.done ? undefined : packet,
+              prev?.id !== packet.id
+                ? prev
+                : packet.done
+                  ? undefined
+                  : { ...prev, ...packet },
             );
-            if (packet.interrupted)
-              setStatus((prev) => (prev === "running" ? "paused" : prev));
+            if (packet.interrupted) setStatus("paused");
           }
           return;
         }
@@ -116,11 +122,22 @@ export function useBlueprintVoice(
             );
           } else if (accepted === "accepted" && packet.tutor) {
             const id = store.snapshot().selected;
-            setInk(
-              packet.lesson && previous !== store.snapshot().revision && id
-                ? { type: "ink", id, elapsed: 0 }
-                : undefined,
-            );
+            if (
+              packet.lesson &&
+              id &&
+              (previous !== store.snapshot().revision || packet.resume === id)
+            ) {
+              setInk({
+                type: "ink",
+                id,
+                elapsed: packet.offset ?? 0,
+                duration: packet.duration,
+                held: true,
+                words: packet.words,
+                cues: packet.cues,
+              });
+              if (packet.resume) store.notice("");
+            }
             setLesson(packet.lesson ?? undefined);
             setStatus(packet.tutor);
           }
@@ -192,12 +209,14 @@ export function useBlueprintVoice(
         <GraduationCap />
         {tutor ? "End tutor" : "Live tutor"}
       </Button>
-      {tutor && ready && status === "running" && (
-        <Button size="sm" variant="outline" onClick={() => say("Pause")}>
-          <Pause />
-          Pause
-        </Button>
-      )}
+      {tutor &&
+        ready &&
+        (status === "running" || (status === "done" && ink)) && (
+          <Button size="sm" variant="outline" onClick={() => say("Pause")}>
+            <Pause />
+            Pause
+          </Button>
+        )}
       {tutor && ready && status === "paused" && (
         <Button size="sm" variant="outline" onClick={() => say("Continue")}>
           <Play />

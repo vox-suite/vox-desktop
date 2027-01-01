@@ -1,7 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
 import { typeset } from "@/features/blueprint/document";
 
-export type Ink = {
+export type Timing = {
+  words?: [number, number][] | null;
+  cues?: [string, number, number][] | null;
+};
+export type Ink = Timing & {
   type: "ink";
   id: string;
   elapsed: number;
@@ -48,7 +52,57 @@ const paths: Record<string, string> = {
   ")": "M2 1 Q12 9 2 17",
   π: "M1 6 H11 M4 6 L2 15 M8 6 Q7 16 11 14",
 };
-function pen(root: HTMLDivElement) {
+// KaTeX places the denominator before the numerator in the HTML layer.
+// Traverse the boxes in spoken order without moving the layout or MathML.
+function collect(parent: Element, marks: (HTMLElement | SVGElement)[]) {
+  const children = Array.from(parent.children);
+  if (parent.matches(".mfrac > .vlist-t > .vlist-r > .vlist"))
+    children.reverse();
+  if (
+    parent.matches(".sqrt > .vlist-t > .vlist-r > .vlist") &&
+    children.at(-1)?.querySelector("svg")
+  )
+    children.reverse();
+  for (const child of children) {
+    if (
+      child.matches(".bp-symbol,.frac-line,.overline-line,.underline-line,svg")
+    )
+      marks.push(child as HTMLElement | SVGElement);
+    else collect(child, marks);
+  }
+}
+function timeline(
+  marks: (HTMLElement | SVGElement)[],
+  { words, cues }: Timing,
+) {
+  if (!words || !cues?.length) return;
+  const glyphs = marks
+    .map((el) =>
+      el.matches(".frac-line") ? "―" : el.matches("svg") ? "√" : el.textContent,
+    )
+    .join("")
+    .replaceAll("|", "∣");
+  const text = cues.map(([letters]) => letters).join("");
+  if (text !== glyphs) return;
+  let n = 0;
+  const times: { start: number; end: number; n: number; len: number }[] = [];
+  for (const [letters, from, to] of cues) {
+    const start = words[from]?.[0],
+      end = words[to - 1]?.[1];
+    if (start == null || end == null || start > end) return;
+    const len = Array.from(letters).length;
+    times.push({ start, end, n, len });
+    n += len;
+  }
+  return (elapsed: number) => {
+    for (const { start, end, n, len } of times) {
+      if (elapsed < start) return n;
+      if (elapsed < end) return n + (len * (elapsed - start)) / (end - start);
+    }
+    return n;
+  };
+}
+function pen(root: HTMLDivElement, timing: Timing) {
   const formula = root.querySelector<HTMLElement>(".katex-html");
   if (!formula) return;
   // Keep the MathML accessibility tree intact. Split only visible text runs.
@@ -70,11 +124,10 @@ function pen(root: HTMLDivElement) {
       }),
     );
   }
-  const marks = Array.from(
-    formula.querySelectorAll<HTMLElement | SVGElement>(
-      ".bp-symbol,.frac-line,.overline-line,.underline-line,svg",
-    ),
-  );
+  const marks: (HTMLElement | SVGElement)[] = [];
+  collect(formula, marks);
+  const track = timeline(marks, timing);
+  root.dataset.sync = track ? "words" : "duration";
   if (!marks.length || marks.length > 500) return;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 12 18");
@@ -84,8 +137,11 @@ function pen(root: HTMLDivElement) {
   path.setAttribute("pathLength", "1");
   svg.append(path);
   let last = -1;
-  return (fraction: number) => {
-    const units = Math.min(marks.length, Math.max(0, fraction * marks.length));
+  return (fraction: number, elapsed: number) => {
+    const units = Math.min(
+      marks.length,
+      Math.max(0, track ? track(elapsed) : fraction * marks.length),
+    );
     const index = Math.floor(units);
     if (index !== last) {
       svg.remove();
@@ -97,12 +153,14 @@ function pen(root: HTMLDivElement) {
         if (shape && active.classList.contains("bp-symbol")) {
           path.setAttribute("d", shape);
           active.append(svg);
-        } else active.style.visibility = "visible";
+        } else if (!track || units > index) active.style.visibility = "visible";
       }
       last = index;
       root.dataset.symbols = String(marks.length);
       root.dataset.written = String(index);
     }
+    if (track && marks[index] && !marks[index].contains(svg))
+      marks[index].style.visibility = units > index ? "visible" : "hidden";
     path.setAttribute("stroke-dashoffset", String(1 - (units - index)));
   };
 }
@@ -110,13 +168,14 @@ function pen(root: HTMLDivElement) {
 export function InkEquation({ math, ink }: { math: string; ink: Ink }) {
   const ref = useRef<HTMLDivElement>(null);
   const draw = useRef<ReturnType<typeof pen>>(undefined);
+  const { words, cues } = ink;
   useLayoutEffect(() => {
     const el = ref.current!;
     el.innerHTML = typeset(math);
     draw.current = matchMedia("(prefers-reduced-motion: reduce)").matches
       ? undefined
-      : pen(el);
-  }, [math, ink.id]);
+      : pen(el, { words, cues });
+  }, [math, ink.id, words, cues]);
   useLayoutEffect(() => {
     const render = draw.current;
     if (!render) return;
@@ -126,7 +185,10 @@ export function InkEquation({ math, ink }: { math: string; ink: Ink }) {
       const ahead = Math.min(95, performance.now() - t);
       const elapsed = ink.elapsed + (ink.held ? 0 : ahead);
       const duration = ink.duration || 9000;
-      render?.(ink.done ? 1 : Math.min(1, (elapsed + 55) / (duration * 0.89)));
+      render?.(
+        ink.done ? 1 : Math.min(1, (elapsed + 55) / (duration * 0.89)),
+        elapsed,
+      );
       if (!ink.held && !ink.done && ahead < 95)
         frame = requestAnimationFrame(update);
     }
@@ -134,4 +196,37 @@ export function InkEquation({ math, ink }: { math: string; ink: Ink }) {
     return () => cancelAnimationFrame(frame);
   }, [ink, math]);
   return <div className="bp-expression" ref={ref} />;
+}
+
+export function SpokenNote({ note, ink }: { note: string; ink?: Ink }) {
+  const tokens = note.split(/\s+/);
+  if (
+    !ink?.words ||
+    ink.words.length !== tokens.length ||
+    matchMedia("(prefers-reduced-motion: reduce)").matches
+  )
+    return <p>{note}</p>;
+  const words = ink.words;
+  return (
+    <p aria-label={note}>
+      {tokens.map((token, i) => {
+        const [start, end] = words[i];
+        return (
+          <span
+            aria-hidden="true"
+            key={i}
+            style={{
+              visibility: ink.elapsed >= start ? "visible" : "hidden",
+              textDecoration:
+                ink.elapsed >= start && ink.elapsed < end
+                  ? "underline"
+                  : undefined,
+            }}
+          >
+            {token}{" "}
+          </span>
+        );
+      })}
+    </p>
+  );
 }

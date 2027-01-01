@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { typeset, type Step } from "@/features/blueprint/document";
 import { useDrawing } from "@/features/blueprint/session";
-import { InkEquation, type Ink } from "./ink";
+import { SpokenNote, InkEquation, type Ink } from "./ink";
 import { EngineSection } from "./engine";
 
 const Writing = memo(function Writing({
@@ -45,7 +45,7 @@ const Writing = memo(function Writing({
           />
         )
       )}
-      {step.note && <p>{step.note}</p>}
+      {step.note && <SpokenNote note={step.note} ink={ink} />}
     </>
   );
 });

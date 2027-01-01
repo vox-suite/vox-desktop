@@ -160,7 +160,7 @@ pub async fn run_session_loop(
         let(socket,_)=tokio::time::timeout(Duration::from_secs(10),connect_async(url.as_str())).await.map_err(|_|"Voice connection timed out")?.map_err(|_|"Could not connect to Vox Bridge")?;
         let socket_connected_ms=session_started.elapsed().as_millis() as u64;
         let(mut sender,mut receiver)=socket.split();
-        send_frame(&mut sender,Message::Text(json!({"type":"start","ticket":bootstrap.ticket,"client_metrics":true,"blueprint_v1":true,"audio_formats":["pcm_s16le_16000","mulaw"]}).to_string().into())).await.map_err(|_|"Voice connection closed")?;
+        send_frame(&mut sender,Message::Text(json!({"type":"start","ticket":bootstrap.ticket,"client_metrics":true,"blueprint_v1":true,"tutor_sync":true,"audio_formats":["pcm_s16le_16000","mulaw"]}).to_string().into())).await.map_err(|_|"Voice connection closed")?;
         let first=tokio::time::timeout(Duration::from_secs(15),receiver.next()).await.map_err(|_|"Voice session timed out")?;
         let wideband=match first {Some(Ok(Message::Text(raw)))=>{let frame:Value=serde_json::from_str(&raw).map_err(|_|"Invalid voice handshake")?;if frame["type"]!="connected" || frame["input_mode"]!="stream"{return Err("Voice session rejected".into());}app.state::<BridgeVoiceState>().blueprint_enabled.store(frame["blueprint_v1"]==true, Ordering::SeqCst);match (frame["audio_format"].as_str(),frame["sample_rate"].as_u64()){(Some("pcm_s16le"),Some(16000))=>true,(Some("mulaw"),Some(8000))=>false,_=>return Err("Voice session rejected".into())}},_=>return Err("Voice session rejected".into())};
         let(frame_bytes,playback_rate)=if wideband{(640,16000)}else{(160,8000)};
@@ -223,22 +223,22 @@ pub async fn run_session_loop(
                         if bytes.len()>8192 || engine.queued_playback_ms()>if tutor_audio { 45_000.0 } else { 10_000.0 }{return Err("Voice playback stalled; reconnect".into());}
                         let first_received_ms = (!received_audio).then(|| session_started.elapsed().as_millis() as u64);
                         received_audio = true;
-                        let pcm:Vec<f32>=if wideband{codec::decode_s16le(&mut playback_carry,&bytes)}else{bytes.iter().map(|&b|codec::decode(b)).collect()};writing.push(pcm.len(),playback_rate);engine.enqueue_pcm(&pcm,playback_rate,engine.playback_epoch());
+                        let pcm:Vec<f32>=if wideband{codec::decode_s16le(&mut playback_carry,&bytes)}else{bytes.iter().map(|&b|codec::decode(b)).collect()};let skip=writing.push(pcm.len(),playback_rate);if skip<pcm.len(){engine.enqueue_pcm(&pcm[skip..],playback_rate,engine.playback_epoch());}
                         if let Some(elapsed_ms) = first_received_ms {
                             send_frame(&mut sender,Message::Text(json!({"type":"client_metric","stage":"first_audio_received","elapsed_ms":elapsed_ms,"generation":generation,"buffered_ms":engine.queued_playback_ms() as u64}).to_string().into())).await?;
                         }
                     },
                     Some(Ok(Message::Text(raw)))=>{
-                        let frame:Value=serde_json::from_str(&raw).map_err(|_|"Invalid voice message")?;
+                        let mut frame:Value=serde_json::from_str(&raw).map_err(|_|"Invalid voice message")?;
                         if frame["type"]=="blueprint" && raw.len()<=65536 &&
                             app.state::<BridgeVoiceState>().generation.load(Ordering::SeqCst)==session_generation {
                             tutor_audio=frame["tutor"].is_string();
-                            writing.begin(&frame);
+                            writing.begin(&mut frame);
                             let _=app.emit_to("main","vox-blueprint",frame);
                             continue;
                         }
                         if matches!(frame["type"].as_str(),Some("clear"|"audio_start")){
-                            if let Some(event)=writing.clear(){let _=app.emit_to("main","vox-blueprint",event);}
+                            if let Some(event)=writing.clear(engine.queued_playback_ms().ceil() as u64){let _=app.emit_to("main","vox-blueprint",event);}
                             if frame["type"]=="audio_start"{engine.hold_tutor_playback(false);}
                         }
                         match frame["type"].as_str(){Some("audio_start")=>{tutor_audio=false;let next=frame["generation"].as_u64().unwrap_or(generation);if next!=generation{engine.reset_playback_measurement();reported_playback=false;}generation=next;received_audio=false;},Some("clear")=>{engine.clear_playback();playback_carry=None;marks.clear();generation=frame["generation"].as_u64().unwrap_or(generation);received_audio=false;reported_playback=false;},Some("mark")=>{if let Some(name)=frame["name"].as_str(){writing.mark();marks.push_back(name.into());}},Some("error")=>return Err("Voice session failed".into()),_=>{}}

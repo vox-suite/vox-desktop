@@ -30,7 +30,7 @@ async fn open(client: &reqwest::Client, token: &str) -> Result<(Socket, bool)> {
     ensure!(info.media_path.as_deref() == Some("/twilio/media?transport=desktop"));
     let (mut socket, _) =
         connect_async("wss://api.callvox.in/twilio/media?transport=desktop").await?;
-    send(&mut socket,json!({"type":"start","ticket":info.ticket,"blueprint_v1":true,"audio_formats":["pcm_s16le_16000","mulaw"]})).await?;
+    send(&mut socket,json!({"type":"start","ticket":info.ticket,"blueprint_v1":true,"tutor_sync":true,"audio_formats":["pcm_s16le_16000","mulaw"]})).await?;
     let msg = timeout(Duration::from_secs(18), socket.next())
         .await?
         .context("no handshake")??;
@@ -292,3 +292,6 @@ async fn narrate_reviewed_math() -> Result<()> {
     socket.close(None).await?;
     Ok(())
 }
+
+#[path = "tutor_test.rs"]
+mod tutor_test;
