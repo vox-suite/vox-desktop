@@ -155,6 +155,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             kram::record_kram,
+            kram::refresh_actions,
             kram::take_kram_capture,
             notify_connector_sync_failure,
             meetings::meeting_export_text,

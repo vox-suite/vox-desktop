@@ -32,6 +32,7 @@ export interface CachePort {
 
 export interface Platform {
   kram?: {
+    refresh?(): Promise<void>;
     onOpen(handler: (name: string) => void): () => void;
     save(
       owner: string,

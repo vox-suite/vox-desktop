@@ -1,3 +1,5 @@
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import { Actions } from "./kram";
 import { PermissionSetup } from "./permission-setup";
 import { Stamp, Wallet, CalendarClock, LogOut, Phone } from "lucide-react";
 import { useWidgets } from "@/features/home/surface";
@@ -71,16 +73,21 @@ export function UserSettingsPage({
   return (
     <Tabs defaultValue="general" asChild>
       <PageContainer aria-label="Settings" className="gap-0">
-        <PageHeader>
-          <h1 className="vox-page-title">Settings</h1>
-          {showHomeWidgets && (
-            <TabsList aria-label="Settings sections" className="no-drag">
-              <TabsTrigger value="general">General</TabsTrigger>
-              <TabsTrigger value="home">Home</TabsTrigger>
-            </TabsList>
-          )}
+        <PageHeader className="flex-wrap gap-2">
+          <div className="flex items-center gap-2">
+            <SidebarTrigger className="md:hidden" />
+            <h1 className="vox-page-title">Settings</h1>
+          </div>
+          <TabsList aria-label="Settings sections" className="no-drag">
+            <TabsTrigger value="general">General</TabsTrigger>
+            {showHomeWidgets && <TabsTrigger value="home">Home</TabsTrigger>}
+            <TabsTrigger value="actions">Actions</TabsTrigger>
+          </TabsList>
         </PageHeader>
         <PageBody className="settings-body no-drag">
+          <TabsContent value="actions" className="settings-content">
+            <Actions settings account={accountId} />
+          </TabsContent>
           <TabsContent value="general" className="settings-content">
             <section aria-labelledby="settings-appearance">
               <h2 id="settings-appearance" className="vox-section-title">
@@ -166,13 +173,7 @@ function WidgetSettings({ accountId }: { accountId: string }) {
       <div className="settings-widgets">
         {(
           [
-            [
-              "kram",
-              Stamp,
-              "Kram",
-              "Record a set, a book or a personal action.",
-              kram,
-            ],
+            ["kram", Stamp, "Actions", "Record an action you’ve set up.", kram],
             [
               "spending",
               Wallet,

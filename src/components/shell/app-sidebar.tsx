@@ -1,18 +1,13 @@
+import { ActionGlyph } from "../action-glyph";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { VoxLogo } from "@/components/vox-logo";
 import { meetingLibrary, meetingRecording } from "@/features/meetings/api";
 import {
-  House,
-  DraftingCompass,
   Download,
-  NotebookPen,
   ChevronsUpDown,
-  GanttChart,
-  ListChecks,
   LogOut,
   Monitor,
   Moon,
-  Network,
   Sun,
   Settings,
   Maximize2,
@@ -90,25 +85,25 @@ const NAV_ITEMS = [
   {
     id: "agent",
     label: "Home",
-    icon: House,
+    icon: "home",
   },
   {
     id: "connections",
     label: connectionsTitle,
-    icon: Network,
+    icon: "nodes",
   },
   {
     id: "timeline",
     label: "Timeline",
-    icon: GanttChart,
+    icon: "timeline",
   },
   {
     id: "meetings",
     label: "Meetings",
-    icon: NotebookPen,
+    icon: "meetings",
   },
-  { id: "blueprint", label: "Blueprint", icon: DraftingCompass },
-  { id: "tasks", label: "Tasks", icon: ListChecks },
+  { id: "blueprint", label: "Blueprint", icon: "blueprint" },
+  { id: "tasks", label: "Tasks", icon: "tasks" },
 ] as const satisfies readonly {
   id: ShellTab;
   label: string;
@@ -316,7 +311,7 @@ export function AppSidebar({
                     }}
                     className="vox-sidebar-tab relative h-9 gap-3 rounded-lg px-3 text-sm text-muted-foreground"
                   >
-                    <item.icon />
+                    <ActionGlyph name={item.icon} />
                     <span className="truncate group-data-[collapsible=icon]:sr-only">
                       {item.label}
                     </span>
@@ -370,7 +365,7 @@ export function AppSidebar({
                 if (isMobile) setOpenMobile(false);
               }}
             >
-              <Settings />
+              <ActionGlyph name="settings" />
               <span>Settings</span>
             </SidebarMenuButton>
             {showWorkspaceFeatures && appUpdate.downloaded && (

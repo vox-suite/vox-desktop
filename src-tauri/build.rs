@@ -18,6 +18,50 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=Info.plist");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=kram-widget/Refresh.swift");
+        let out = std::env::var("OUT_DIR").unwrap();
+        let arch = if std::env::var("CARGO_CFG_TARGET_ARCH").unwrap() == "aarch64" {
+            "arm64"
+        } else {
+            "x86_64"
+        };
+        assert!(std::process::Command::new("xcrun")
+            .args([
+                "--sdk",
+                "macosx",
+                "swiftc",
+                "-target",
+                &format!("{arch}-apple-macos11.0"),
+                "-parse-as-library",
+                "-emit-library",
+                "-static",
+                "kram-widget/Refresh.swift",
+                "-o",
+                &format!("{out}/libactions.a")
+            ])
+            .status()
+            .unwrap()
+            .success());
+        let sdk = std::process::Command::new("xcrun")
+            .args(["--sdk", "macosx", "--show-sdk-path"])
+            .output()
+            .unwrap();
+        let swift = std::process::Command::new("xcrun")
+            .args(["--find", "swiftc"])
+            .output()
+            .unwrap();
+        let swift = std::path::Path::new(std::str::from_utf8(&swift.stdout).unwrap().trim());
+        println!(
+            "cargo:rustc-link-search=native={}/lib/swift/macosx",
+            swift.parent().unwrap().parent().unwrap().display()
+        );
+        println!("cargo:rustc-link-search=native={out}");
+        println!(
+            "cargo:rustc-link-search=native={}/usr/lib/swift",
+            String::from_utf8(sdk.stdout).unwrap().trim()
+        );
+        println!("cargo:rustc-link-lib=static=actions");
+        println!("cargo:rustc-link-lib=framework=WidgetKit");
         println!("cargo:rerun-if-changed=src/permissions.m");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
         println!("cargo:rerun-if-changed=src/meeting_detection/slack.m");

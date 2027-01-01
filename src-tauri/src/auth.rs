@@ -552,6 +552,7 @@ impl AuthManager {
             );
         }
         let _ = clear_session();
+        crate::kram::clear_widget();
         let _ = clear_pending_oauth();
         Ok(self.state())
     }

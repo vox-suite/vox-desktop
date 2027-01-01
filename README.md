@@ -141,8 +141,10 @@ The **Summary** tab shows the meeting recap, responses supported by transcript e
 
 Open **Meetings → Speech tools** to save a consenting speaker’s voice on this Mac or benchmark Whisper Base and Gemini on a chosen sample. The two workflows have separate consent controls. See [voice matching, removal and benchmark metrics](docs/meeting-adapters.md#saved-voices-on-macos).
 
-### Kram
+### Actions
 
-Use Kram on Home or select the Kram node in Connections. The Mac widget opens a prefilled editor and waits for Record. Add it from the macOS widget gallery after installing Vox on macOS 14 or later. Home visibility is in Settings → Home. The [capture guide](docs/plans/2027-01-01-kram.md) describes the controls and queued saves.
+Choose **Settings → Actions → New action**. Slide the icon strip, enter a name, optionally add a reason, then rotate the wheel to Mark, Count, Measure, Time or Choose. Actions sync through your Core account. Hiding an action removes it from the controls and preserves its encrypted entries.
 
-The Tauri bundle hook compiles and signs the SwiftUI extension and embeds it in Contents/PlugIns. Install a macOS SDK that includes WidgetKit. Configure the Kram public key on Core before distributing either client.
+On macOS 14 and later, add Actions from the widget gallery. Select a row and record directly in the widget. If confirmation fails, **Retry** sends the same operation. The widget reads a limited, 24-hour capability refreshed hourly by a signed-in Vox session. Open Vox to renew it after a longer absence. Sign-out removes the local capability. Settings → Home controls the in-app shortcut.
+
+The bundle hook needs full Xcode, WidgetKit and App Intents metadata tools. Use a Core deployment with the Actions routes and a configured public key. Keep the original widget bundle identifier and kind so existing placements carry over.

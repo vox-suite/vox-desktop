@@ -70,3 +70,9 @@ Distinguish Vox time estimates from manual estimates with a text label and expos
 The shared glass reflection places a soft highlight at the upper left and an accent reflection at the lower right. Use the transparent Vox orb in Chrome. Package the original reflective tile in the macOS icon catalog. Run `scripts/build-mac-icon.sh` after editing `src-tauri/icons/Vox.icon` and commit the generated catalog. Keep the ICNS fallback for older Macs.
 
 Show the glass download icon beside Settings only after Vox has downloaded and verified an update. Match the Settings button height. Clicking it installs and restarts after the recorder checks. Keep recording preferences out of Settings. Show recording status and Stop in Meetings only during active capture.
+
+### Actions
+
+Settings → Actions starts empty. The horizontal icon strip snaps into a central ring. Rotate the segmented type wheel beneath a fixed pointer with drag, wheel, arrow keys or a tap. Keep labels and glyphs aligned to their sector, with the active sector in the selected Vox accent. At narrow widths, Settings uses the navigation drawer so the radial control keeps its space. The widget shows only the selected icon, name and latest confirmed day. Keep editing and recording inside the widget. Do not add suggested actions, historical values, streaks, scores or progress indicators.
+
+The shared vector source is `vox-shared/theme/actions.mjs`. Run it with Node from a workspace containing all three repositories to regenerate the React, SwiftUI and Android paths. Test all five controls, six theme and accent combinations, drag, wheel and compact layout with `node tests/kram.browser.cjs` against the screenshot fixtures.

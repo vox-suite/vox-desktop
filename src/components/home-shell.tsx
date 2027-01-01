@@ -169,7 +169,9 @@ export function HomeShell({
         <KramCapture key={connectionAccount} account={connectionAccount} />
       )}
       <SidebarProvider
-        mobileMode={activeTab === "meetings" ? "drawer" : "inline"}
+        mobileMode={
+          activeTab === "meetings" || activeTab === "settings" ? "drawer" : "inline"
+        }
         style={
           showWorkspaceFeatures
             ? undefined

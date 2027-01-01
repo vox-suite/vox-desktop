@@ -457,7 +457,21 @@ const mock: Platform = {
     request: async (req) => {
       const { path, body } = req;
       const b = (body ?? {}) as Record<string, unknown>;
-      if (path === "/v1/connector-accounts/kram" && req.method === "POST") {
+      if (path.startsWith("/v1/connector-accounts/kram/")) {
+        const key = "fixture.actions";
+        const actions = JSON.parse(sessionStorage.getItem(key) ?? "[]") as {
+          id: string;
+          last_at?: unknown;
+        }[];
+        if (path.endsWith("/actions")) {
+          if (b.add) actions.push(b.add as { id: string });
+          const visible = actions.filter((item) => item.id !== b.hide);
+          sessionStorage.setItem(key, JSON.stringify(visible));
+          return { actions: visible } as never;
+        }
+        const item = actions.find((a) => a.id === b.action_id);
+        if (item) item.last_at = b.occurred_at;
+        sessionStorage.setItem(key, JSON.stringify(actions));
         window.dispatchEvent(new CustomEvent("fixture-kram", { detail: b }));
         return { ok: true } as never;
       }

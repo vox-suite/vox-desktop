@@ -97,7 +97,11 @@ async fn send(auth: &AuthManager, owner: &str, body: Value, file: &Path) -> Resu
         auth,
         &token,
         reqwest::Method::POST,
-        "/v1/connector-accounts/kram",
+        if body.get("action_id").is_some() {
+            "/v1/connector-accounts/kram/finish"
+        } else {
+            "/v1/connector-accounts/kram"
+        },
         &[],
         Some(body),
         Duration::from_secs(6),
@@ -106,6 +110,7 @@ async fn send(auth: &AuthManager, owner: &str, body: Value, file: &Path) -> Resu
     match response {
         Ok(v) if v["ok"] == true => {
             let _ = fs::remove_file(file);
+            reload();
             Ok(true)
         }
         Err(msg)
@@ -154,8 +159,29 @@ pub async fn record_kram(
 
 pub async fn supervise(app: AppHandle) {
     let auth = app.state::<AuthManager>();
+    #[cfg(target_os = "macos")]
+    let mut last = None;
+    let mut interval = tokio::time::interval(Duration::from_secs(30));
     loop {
-        tokio::time::sleep(Duration::from_secs(30)).await;
+        interval.tick().await;
+        #[cfg(target_os = "macos")]
+        {
+            let current = auth.current_session().map(|s| s.user_id);
+            if last
+                .as_ref()
+                .is_none_or(|(id, at): &(Option<String>, std::time::Instant)| {
+                    *id != current || at.elapsed() > Duration::from_secs(3600)
+                })
+            {
+                let ready = if current.is_none() {
+                    clear_widget();
+                    true
+                } else {
+                    provision_widget(&auth, None).await.is_ok()
+                };
+                last = ready.then(|| (current, std::time::Instant::now()));
+            }
+        }
         let Some(owner) = auth.current_session().map(|s| s.user_id) else {
             continue;
         };
@@ -196,4 +222,94 @@ mod tests {
         assert!(unprotect(&key, "other", &mut bytes.clone()).is_none());
         assert_eq!(unprotect(&key, "owner", &mut bytes), Some(data));
     }
+}
+
+fn reload() {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        extern "C" {
+            fn vox_refresh_actions();
+        }
+        vox_refresh_actions()
+    }
+}
+#[cfg(target_os = "macos")]
+fn widget_file() -> Option<PathBuf> {
+    Some(
+        PathBuf::from(std::env::var_os("HOME")?)
+            .join("Library/Application Support/com.voxagent.desktop/ActionWidget/session.json"),
+    )
+}
+pub fn clear_widget() {
+    #[cfg(target_os = "macos")]
+    if let Some(file) = widget_file() {
+        let _guard = WRITE.lock().ok();
+        let _ = fs::remove_file(file);
+        reload();
+    }
+}
+#[tauri::command]
+pub async fn refresh_actions(auth: State<'_, AuthManager>, accent: String) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    provision_widget(&auth, Some(accent)).await?;
+    Ok(())
+}
+
+// Only a short-lived, Actions-only capability crosses the extension boundary.
+// Neither the sign-in token nor the refresh token is shared with WidgetKit.
+#[cfg(target_os = "macos")]
+async fn provision_widget(auth: &AuthManager, accent: Option<String>) -> Result<(), String> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let path = widget_file().ok_or(UNAVAILABLE)?;
+    let owner = auth.current_session().ok_or(UNAVAILABLE)?.user_id;
+    let previous: Option<Value> = fs::read(&path)
+        .ok()
+        .and_then(|v| serde_json::from_slice(&v).ok());
+    if previous.as_ref().is_some_and(|v| v["owner"] != owner) {
+        clear_widget()
+    }
+    let token = auth.connector_access_token_for(Some(&owner)).await?;
+    let reply = sync_client::connector_request_with_token(
+        auth,
+        &token,
+        reqwest::Method::POST,
+        "/v1/connector-accounts/kram/ticket",
+        &[],
+        None,
+        Duration::from_secs(6),
+    )
+    .await?;
+    let ticket = reply["ticket"].as_str().ok_or(UNAVAILABLE)?;
+    let endpoint = sync_client::connector_endpoint(
+        &auth.config().connector_api_url,
+        "/v1/connector-accounts/kram/",
+    )?;
+    let _guard = WRITE.lock().map_err(|_| UNAVAILABLE)?;
+    if auth.current_session().map(|s| s.user_id).as_ref() != Some(&owner) {
+        return Err(UNAVAILABLE.into());
+    }
+    let latest: Option<Value> = fs::read(&path)
+        .ok()
+        .and_then(|v| serde_json::from_slice(&v).ok());
+    let accent = accent
+        .as_deref()
+        .or_else(|| latest.as_ref()?.get("accent")?.as_str())
+        .unwrap_or("blue");
+    let config = serde_json::json!({"ticket":ticket,"owner":owner,"endpoint":endpoint.as_str(),"accent":accent});
+    let dir = path.parent().ok_or(UNAVAILABLE)?;
+    fs::create_dir_all(dir)
+        .and_then(|_| fs::set_permissions(dir, fs::Permissions::from_mode(0o700)))
+        .map_err(|_| UNAVAILABLE)?;
+    let tmp = dir.join(Uuid::new_v4().to_string());
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+        .map_err(|_| UNAVAILABLE)?;
+    file.write_all(config.to_string().as_bytes())
+        .and_then(|_| fs::rename(&tmp, &path))
+        .map_err(|_| UNAVAILABLE)?;
+    reload();
+    Ok(())
 }

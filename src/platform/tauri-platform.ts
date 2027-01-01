@@ -9,6 +9,10 @@ import { isAllowedExternalUrl } from "./external-url-policy";
 
 export const tauriPlatform: Platform = {
   kram: {
+    refresh: () =>
+      invoke<void>("refresh_actions", {
+        accent: document.documentElement.dataset.accent ?? "blue",
+      }).catch(() => {}),
     save: (owner, body) => invoke("record_kram", { owner, body }),
     onOpen(handler) {
       let active = true;

@@ -3,8 +3,8 @@
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Kram</string>
 <key>CFBundleIdentifier</key><string>com.voxagent.desktop.kram</string>
-<key>CFBundleDisplayName</key><string>Kram</string>
-<key>CFBundleName</key><string>Kram</string>
+<key>CFBundleDisplayName</key><string>Actions</string>
+<key>CFBundleName</key><string>Actions</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
 <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
 <key>CFBundleShortVersionString</key><string>1.0</string>

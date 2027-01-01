@@ -547,7 +547,7 @@ function SetupWorkbench({
                       <KramButton />
                     ) : (
                       <p className="text-xs text-muted-foreground">
-                        Storage needs a Kram public key on Vox Core.
+                        Storage needs an Actions public key on Vox Core.
                       </p>
                     )}
                   </div>
