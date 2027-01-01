@@ -7,6 +7,8 @@ export const BlueprintContext = createContext<{
   expand: () => void;
   sessions?: {
     items: Blueprint[];
+    device?: import("./recovery").DeviceIO;
+    open: (sheet: Blueprint) => void;
     activate: (doc: Blueprint) => void;
     create: () => void;
     close: () => void;

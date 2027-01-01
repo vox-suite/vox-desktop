@@ -1,3 +1,4 @@
+import { frozenInk, bookmarkSchema } from "@/features/blueprint/bookmark";
 import { useEffect, useState, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -12,7 +13,15 @@ import type { Ink, Timing } from "./ink";
 type Progress = { exercise: number; total: number };
 type Packet =
   | Ink
+  | {
+      type: "blueprint_transcript";
+      text: string;
+      sheet_session: string;
+      token: string;
+    }
+  | { type: "blueprint_restore_failed"; token: string }
   | (Timing & {
+      checkpoint?: string;
       resume?: string;
       offset?: number;
       duration?: number;
@@ -25,6 +34,8 @@ type Packet =
 type Context = ReturnType<Blueprint["context"]> & {
   tutor: boolean;
   sheet_session?: string;
+  keep_lesson?: boolean;
+  restore?: { ticket: string; elapsed: number };
 };
 export interface VoiceTransport {
   listen: (receive: (payload: Packet) => void) => Promise<() => void>;
@@ -38,8 +49,8 @@ const desktop: VoiceTransport = {
   say: (text) => invoke("send_desktop_text", { text }),
 };
 
-// Checkpoints are valid only on the socket and document version that
-// acknowledged the step. Never send other sheets to the model.
+// Same-call navigation can restore tutor mode automatically. A new call
+// requires explicit opt-in before sending a saved checkpoint to Bridge.
 const checkpoints = new WeakMap<
   Blueprint,
   {
@@ -100,9 +111,15 @@ export function useBlueprintVoice(
   }, [store, call, tutor, revision, selected, ink, lesson, status]);
   function change(next: Mode) {
     if (tutor) store.endTutor();
-    resetWriting();
+    if (!tutor && next === "tutor" && store.mark) {
+      setInk(frozenInk(store.mark));
+      setLesson(store.mark.lesson);
+      setStatus("paused");
+    } else {
+      resetWriting();
+      setStatus("ready");
+    }
     setReady(false);
-    setStatus("ready");
     store.notice("");
     choose(next === mode ? "off" : next);
   }
@@ -127,7 +144,12 @@ export function useBlueprintVoice(
       const context = {
         ...store.context(),
         tutor,
-        ...(call && { sheet_session: store.voiceKey }),
+        ...(call && { sheet_session: store.voiceKey, keep_lesson: true }),
+        ...(!sent &&
+          tutor &&
+          store.mark && {
+            restore: { ticket: store.mark.ticket, elapsed: store.mark.elapsed },
+          }),
       };
       sent = context.token;
       queue.current = queue.current
@@ -140,8 +162,29 @@ export function useBlueprintVoice(
     }
     void transport
       .listen((packet) => {
+        if (packet.type === "blueprint_transcript") {
+          if (
+            active &&
+            packet.sheet_session === store.voiceKey &&
+            packet.token === store.snapshot().token
+          )
+            store.record("user", packet.text);
+          return;
+        }
+        if (packet.type === "blueprint_restore_failed") {
+          if (active && store.snapshot().token === packet.token) {
+            store.checkpoint();
+            resetWriting();
+            setStatus("ready");
+            store.notice(
+              "The original audio is unavailable. Ask Vox to continue from the selected line.",
+            );
+          }
+          return;
+        }
         if (packet.type === "ink") {
           if (active && tutor && store.snapshot().selected === packet.id) {
+            store.tick(packet.id, packet.elapsed, !!packet.done);
             setInk((prev) =>
               prev?.id !== packet.id
                 ? prev
@@ -166,7 +209,11 @@ export function useBlueprintVoice(
             return;
           }
           const previous = store.snapshot().revision;
-          const accepted = store.receiveLesson(packet.blueprint, packet.reply);
+          const accepted = store.receiveLesson(
+            packet.blueprint,
+            packet.reply,
+            !!packet.resume,
+          );
           if (accepted === "invalid") {
             failed(
               "Vox couldn’t write this step. The lesson stopped. Try a simpler equation.",
@@ -178,6 +225,22 @@ export function useBlueprintVoice(
               id &&
               (previous !== store.snapshot().revision || packet.resume === id)
             ) {
+              if (!packet.resume) {
+                if (packet.checkpoint) {
+                  const mark = bookmarkSchema.safeParse({
+                    id,
+                    ticket: packet.checkpoint,
+                    elapsed: 0,
+                    duration: packet.duration,
+                    words: packet.words,
+                    cues: packet.cues,
+                    lesson: packet.lesson,
+                    ended: packet.tutor === "done",
+                  });
+                  if (mark.success) store.checkpoint(mark.data);
+                }
+                store.record("vox", packet.reply);
+              }
               setInk({
                 type: "ink",
                 id,
@@ -258,7 +321,7 @@ export function useBlueprintVoice(
         title="Teach one step at a time during this call"
       >
         <GraduationCap />
-        {tutor ? "End tutor" : "Live tutor"}
+        {tutor ? "End tutor" : store.mark ? "Resume tutor" : "Live tutor"}
       </Button>
       {tutor &&
         ready &&
@@ -276,5 +339,13 @@ export function useBlueprintVoice(
       )}
     </>
   );
-  return { controls, tutor, ready, say, status, ink, lesson };
+  return {
+    controls,
+    tutor,
+    ready,
+    say,
+    status,
+    ink: tutor ? ink : frozenInk(store.mark),
+    lesson,
+  };
 }

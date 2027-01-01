@@ -1,3 +1,4 @@
+import type { DeviceIO } from "@/features/blueprint/recovery";
 import { createRoot } from "react-dom/client";
 import { BlueprintWorkspace } from "@/components/blueprint/workspace";
 import BlueprintPage from "@/components/blueprint/blueprint-page";
@@ -28,7 +29,11 @@ Object.assign(window, {
     receive?.(packet),
 });
 createRoot(document.getElementById("fixture")!).render(
-  <BlueprintWorkspace activeCall expand={() => {}}>
+  <BlueprintWorkspace
+    activeCall
+    expand={() => {}}
+    storage={(window as Window & { testRecovery?: DeviceIO }).testRecovery}
+  >
     <BlueprintPage activeCall voiceTransport={transport} />
   </BlueprintWorkspace>,
 );

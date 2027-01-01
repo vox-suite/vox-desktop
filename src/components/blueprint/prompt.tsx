@@ -49,8 +49,11 @@ export function BlueprintPrompt({
         onSubmit={(e) => {
           e.preventDefault();
           if (!value.trim() || busy) return;
-          if (tutor) tutor.say(value.trim());
-          else void store.ask(value.trim(), requestPlan);
+          if (tutor) {
+            if (!tutor.ready) return;
+            store.record("user", value.trim());
+            tutor.say(value.trim());
+          } else void store.ask(value.trim(), requestPlan);
           setValue("");
         }}
       >

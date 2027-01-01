@@ -31,27 +31,18 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await page.mouse.move(10, 10);
     await page.evaluate(() => document.fonts.ready);
     await snap("engine");
-    const timeline = page.locator(".bp-timeline");
-    await expect(timeline.locator('select, input[type="number"]')).toHaveCount(
-      0,
-    );
+    const view = page.getByLabel("Scroll drawing", { exact: true });
     await expect(
-      page.getByLabel("Playback speed").getByRole("button"),
-    ).toHaveText(["1×", "2×", "3×"]);
-    for (const speed of ["2×", "3×", "1×"]) {
-      await button(speed).click();
-      await expect(button(speed)).toHaveAttribute("aria-pressed", "true");
-    }
-    await expect(page.locator(".bp-clip")).toHaveCount(96);
-    await page.getByRole("slider", { name: "Seek slideshow" }).press("End");
+      page.locator(".bp-timeline,.bp-speed,.bp-transport,.bp-controls"),
+    ).toHaveCount(0);
+    await expect(view.getByRole("slider")).toHaveCount(0);
+    await view.press("End");
     await expect(page.locator(".bp-stage-title")).toContainText("Exhaust");
-    await page.getByRole("slider", { name: "Seek slideshow" }).press("Home");
-    await button("Play slideshow").click();
-    await button("Pause slideshow").click();
-    await button("Next slide").click();
-    await expect(
-      page.getByLabel("Blueprint slideshow").locator("h2"),
-    ).toContainText("Intake");
+    await view.press("Home");
+    await expect(view).toHaveAttribute("data-offset", "0");
+    await view.press("PageDown");
+    await expect(page.locator(".bp-stage-title")).toContainText("02 /");
+    await expect(view.locator("h2")).toContainText("Intake");
     await button("Sheet view").click();
     await expect(button("Select line 2")).toHaveAttribute(
       "aria-pressed",

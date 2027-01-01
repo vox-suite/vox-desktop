@@ -37,6 +37,9 @@ impl TutorAudio {
                 if let Some((_, ms)) = self.bookmarks.iter().find(|(row, _)| row == id) {
                     self.skip_ms = *ms;
                 }
+                if let Some(ms) = frame["saved_offset"].as_u64().filter(|&n| n <= 45000) {
+                    self.skip_ms = self.skip_ms.max(ms);
+                }
                 frame["offset"] = json!(self.skip_ms);
             }
         }
@@ -170,6 +173,20 @@ mod tests {
         for _ in 0..12 {
             assert!(!a.observe(&loud, false, t));
         }
+    }
+
+    #[test]
+    fn new_process_skips_only_the_saved_prefix() {
+        let mut player = TutorAudio::default();
+        let mut frame =
+            json!({"tutor":"running","synced":true,"resume":"integral","saved_offset":321});
+        player.begin(&mut frame);
+        assert_eq!(frame["offset"], 321);
+        assert_eq!(player.push(2000, 8000), 2000);
+        assert_eq!(player.push(6000, 8000), 568);
+        player.clear(500);
+        player.begin(&mut frame);
+        assert_eq!(frame["offset"], 500);
     }
 
     #[test]

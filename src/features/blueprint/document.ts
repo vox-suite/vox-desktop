@@ -1,3 +1,4 @@
+import type { Bookmark } from "./bookmark.ts";
 import { MAX_ROWS, sheetRows } from "./sheets.ts";
 import { z } from "zod";
 import katex from "katex";
@@ -73,6 +74,26 @@ export type Drawing = {
   steps: Step[];
   links: { from: string; to: string }[];
 };
+const saved = z.object({
+  drawing: z.strictObject({
+    title: label,
+    fps: playback.shape.fps,
+    steps: z
+      .array(
+        z.strictObject({
+          ...content,
+          x: z.number(),
+          y: z.number(),
+          angle: z.number().optional(),
+          ms: playback.shape.ms,
+          text_ms: playback.shape.text_ms,
+        }),
+      )
+      .max(MAX_ROWS),
+    links: z.array(z.strictObject({ from: id, to: id })).max(80),
+  }),
+});
+type SavedBlueprint = { messages: { from: "user" | "vox"; text: string }[] };
 const blank: Drawing = { title: "Untitled sheet", steps: [], links: [] };
 export const podcast: Edit[] = [
   { kind: "title", label: "Podcast launch" },
@@ -226,9 +247,28 @@ function change(d: Drawing, op: Edit): Drawing {
   }
 }
 
-// This store lives under the signed-in shell. No layout or content is written to disk.
+// Each draft lives under the signed-in shell and has its own recovery file.
 export class Blueprint {
-  readonly id = crypto.randomUUID();
+  readonly id: string;
+  constructor(id: string = crypto.randomUUID()) {
+    this.id = id;
+  }
+  mark?: Bookmark;
+  saveLocal?: (full: boolean) => void;
+  localStatus = (local: "idle" | "saved" | "failed") => this.update({ local });
+  checkpoint(mark?: Bookmark) {
+    this.mark = mark;
+    this.saveLocal?.(true);
+  }
+  tick(id: string, elapsed: number, done: boolean) {
+    const mark = this.mark;
+    if (!mark || mark.id !== id) return;
+    mark.elapsed = done
+      ? mark.duration
+      : Math.min(mark.duration, Math.max(mark.elapsed, elapsed));
+    if (done && mark.ended) this.checkpoint();
+    else this.saveLocal?.(false);
+  }
   voiceKey = crypto.randomUUID();
   readonly view = {
     draft: "",
@@ -236,23 +276,26 @@ export class Blueprint {
     scroll: null as null | { request: { index: number } | null; index: number },
     slide: null as null | {
       command: Playback | null;
-      time: number;
-      rate: number;
+      offset: number;
     },
   };
   // Ephemeral UI bookmarks never invalidate an in-flight request or emit
   // a drawing revision for every scroll or animation tick.
   remember(patch: Partial<typeof this.view>) {
     Object.assign(this.view, patch);
+    this.saveLocal?.(false);
   }
   endTutor() {
     this.voiceKey = crypto.randomUUID();
+    this.checkpoint();
   }
   private past: Drawing[] = [];
   private future: Drawing[] = [];
   private listeners = new Set<() => void>();
   private requestId = 0;
   private state = {
+    local: "idle" as "idle" | "failed" | "saved",
+    messages: [] as SavedBlueprint["messages"],
     scrollTo: null as null | { index: number },
     drawing: blank,
     presentation: null as Playback | null,
@@ -276,9 +319,52 @@ export class Blueprint {
     return this.future.length > 0;
   }
   private update(changes: Partial<typeof this.state>) {
+    if (
+      this.mark &&
+      ((changes.drawing && changes.drawing !== this.state.drawing) ||
+        ("selected" in changes && changes.selected !== this.state.selected))
+    )
+      this.mark = undefined;
     this.state = { ...this.state, ...changes };
     this.listeners.forEach((fn) => fn());
   }
+  serialize = () => ({ drawing: this.state.drawing });
+  restore(value: unknown) {
+    const { drawing } = saved.parse(value);
+    const ids = new Set(drawing.steps.map((s) => s.id));
+    if (
+      ids.size !== drawing.steps.length ||
+      drawing.links.some((l) => !ids.has(l.from) || !ids.has(l.to))
+    )
+      throw Error("Invalid saved session");
+    for (const step of drawing.steps) if (step.math) typeset(step.math);
+    this.update({ drawing });
+  }
+  recoverView(
+    selected: string | null,
+    index: number | undefined,
+    slide: { offset: number } | undefined,
+    messages: SavedBlueprint["messages"],
+  ) {
+    const rows = this.state.drawing.steps;
+    const presentation =
+      slide && rows.length ? { kind: "playback" as const, play: false } : null;
+    if (slide && presentation)
+      this.view.slide = { command: presentation, ...slide };
+    this.update({
+      messages,
+      presentation,
+      selected: rows.some((s) => s.id === selected) ? selected : null,
+      scrollTo: index != null && rows[index] ? { index } : null,
+      local: "saved",
+    });
+  }
+  record = (from: "user" | "vox", text: string) => {
+    if (text.trim())
+      this.update({
+        messages: [...this.state.messages, { from, text: text.slice(0, 4096) }],
+      });
+  };
   notice = (notice: string) => this.update({ notice });
   select = (selected: string | null) => {
     if (this.state.selected !== selected)
@@ -323,7 +409,16 @@ export class Blueprint {
     const steps = [];
     const bytes = (v: unknown) =>
       new TextEncoder().encode(JSON.stringify(v)).length;
-    let left = 6400;
+    // Keep all turns in the local transcript, but bound the cost of each request.
+    const recent: [string, string][] = [];
+    for (const { from, text } of this.state.messages.slice(-8).reverse()) {
+      let excerpt = text.slice(0, 360);
+      while (bytes(excerpt) > 950) excerpt = excerpt.slice(0, -32);
+      if (bytes(recent) + bytes(excerpt) > 1680) break;
+      recent.unshift([from, excerpt]);
+    }
+    let left = 6400 - bytes(recent);
+
     for (const i of rows) {
       const s = drawing.steps[i];
       const row = {
@@ -348,6 +443,7 @@ export class Blueprint {
     }
     const slide = drawing.steps[center];
     return {
+      ...(recent.length ? { recent } : {}),
       ...(this.state.presentation && slide
         ? {
             playback: {
@@ -448,6 +544,7 @@ export class Blueprint {
   receiveLesson(
     data: unknown,
     reply: string,
+    resuming = false,
   ): "accepted" | "stale" | "invalid" {
     const parsed = responseSchema.safeParse(data);
     if (!parsed.success || parsed.data.operations.length > 1) return "invalid";
@@ -460,6 +557,7 @@ export class Blueprint {
         !this.apply([step], step.id))
     )
       return "invalid";
+    if (!step && !resuming) this.record("vox", reply);
     this.notice(step ? "" : reply);
     return "accepted";
   }
@@ -474,6 +572,7 @@ export class Blueprint {
     if (parsed.data.token !== this.state.token) return false;
     const { operations } = parsed.data;
     if (operations.length && !this.apply(operations)) return false;
+    this.record("vox", reply);
     this.notice(reply);
     return true;
   };
@@ -487,6 +586,7 @@ export class Blueprint {
     if (this.state.busy) return;
     const requestId = ++this.requestId;
     const context = this.context();
+    this.record("user", message);
     this.update({ busy: true, notice: "" });
     try {
       const answer = await request(message, context);

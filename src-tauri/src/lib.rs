@@ -1,6 +1,7 @@
 mod app_control;
 mod audio;
 mod auth;
+mod blueprint_recovery;
 mod bridge_voice;
 mod codec;
 mod config;
@@ -204,6 +205,7 @@ pub fn run() {
             bridge_voice::list_microphones,
             bridge_voice::select_microphone,
             bridge_voice::send_desktop_text,
+            blueprint_recovery::blueprint_recovery,
             bridge_voice::set_blueprint_context,
             app_control::set_app_context,
             app_control::complete_app_command,

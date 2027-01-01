@@ -1,3 +1,10 @@
+import {
+  Dialog,
+  DialogContent,
+  DialogTrigger,
+  DialogDescription,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useState, useEffect } from "react";
 import {
   Pencil,
@@ -17,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { useDrawing } from "@/features/blueprint/session";
 import { podcast, type Step } from "@/features/blueprint/document";
 import { StepEditor } from "./step-editor";
-import { Slideshow } from "./slideshow";
+import { ScrollDrawing } from "./slideshow";
 import "./slideshow.css";
 import { Sheet } from "./sheet";
 import { Diagram } from "./diagram";
@@ -128,7 +135,13 @@ function ActiveBlueprint({
   voiceTransport?: VoiceTransport;
 }) {
   const voice = useBlueprintVoice(activeCall, voiceTransport);
-  const { document: store, drawing, presentation } = useDrawing();
+  const {
+    document: store,
+    drawing,
+    presentation,
+    local,
+    messages,
+  } = useDrawing();
   const presenting = presentation && !voice.tutor;
   const [length, setLength] = useState("");
   const validLength =
@@ -175,8 +188,44 @@ function ActiveBlueprint({
         <div className="no-drag flex items-center gap-2">
           <h1 className="vox-page-title">Blueprint</h1>
           <SessionMenu />
+          {messages.length > 0 && (
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button variant="ghost" size="sm">
+                  History
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="no-drag">
+                <DialogTitle>Conversation</DialogTitle>
+                <DialogDescription className="truncate">
+                  {drawing.title}
+                </DialogDescription>
+                <div
+                  className="grid gap-4 max-h-[60vh] overflow-auto"
+                  ref={(el) => {
+                    if (el) el.scrollTop = el.scrollHeight;
+                  }}
+                >
+                  {messages.map(({ from, text }, i) => (
+                    <div key={i} className="break-words text-sm">
+                      <div className="mb-1 text-xs font-semibold text-muted-foreground">
+                        {from === "user" ? "You" : "Vox"}
+                      </div>
+                      {text}
+                    </div>
+                  ))}
+                </div>
+              </DialogContent>
+            </Dialog>
+          )}
         </div>
         <div className="no-drag flex flex-wrap items-center gap-1">
+          {!activeCall && store.mark && (
+            <span className="text-xs text-muted-foreground">
+              Problem {store.mark.lesson.exercise} of {store.mark.lesson.total}{" "}
+              · Start a call to resume
+            </span>
+          )}
           {voice.controls}
           <Button
             size="icon"
@@ -215,6 +264,21 @@ function ActiveBlueprint({
           </Button>
         </div>
       </PageHeader>
+      {local === "failed" && (
+        <div
+          role="alert"
+          className="no-drag flex items-center justify-between gap-2 border-b p-2 text-xs text-warning"
+        >
+          This Mac couldn’t save your latest changes. Keep the session open.
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => store.saveLocal?.(true)}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
       <PageBody className="no-drag flex flex-col">
         <div className="bp-sheet">
           <div className="bp-legend">
@@ -259,7 +323,7 @@ function ActiveBlueprint({
                   setGraph(false);
                 }}
               >
-                {presenting ? "Sheet view" : "Slideshow"}
+                {presenting ? "Sheet view" : "Scroll view"}
               </Button>
             )}
             {drawing.steps.length > 0 && graphAllowed && !presenting && (
@@ -276,11 +340,11 @@ function ActiveBlueprint({
           <div className="relative flex min-h-0 flex-1">
             {drawing.steps.length ? (
               presenting ? (
-                <Slideshow edit={edit} />
+                <ScrollDrawing />
               ) : graph && graphAllowed ? (
                 <Diagram edit={edit} />
               ) : (
-                <Sheet edit={edit} ink={voice.tutor ? voice.ink : undefined} />
+                <Sheet edit={edit} ink={voice.ink} />
               )
             ) : (
               <div className="bp-empty">

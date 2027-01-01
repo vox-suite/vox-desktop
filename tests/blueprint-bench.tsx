@@ -42,7 +42,7 @@ async function trial(topic: "engine" | "integrals", count: number) {
   )
     throw Error("Rejected");
   const create = performance.now() - t;
-  // The engine opens in Slideshow. Exercise the long-sheet renderer for both topics.
+  // The engine opens in Scroll view. Exercise the long-sheet renderer for both topics.
   if (store.snapshot().presentation) store.present(false);
   await painted(
     () =>

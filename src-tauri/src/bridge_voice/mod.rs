@@ -98,7 +98,7 @@ pub async fn set_blueprint_context(
     let sender = state.text.lock().map_err(|_| "Voice unavailable")?
         .clone().ok_or("Start Talk to Vox first")?;
     let frame = json!({"type":"blueprint_context","context":context}).to_string();
-    if frame.len() > 8192 {
+    if frame.len() > 900_000 {
         sender.send(json!({"type":"blueprint_context","context":null}).to_string()).await.map_err(|_|"Session ended")?;
         return Err("This drawing is too large for voice edits. Use the text box.".into());
     }
@@ -262,7 +262,13 @@ pub async fn run_session_loop(
                     },
                     Some(Ok(Message::Text(raw)))=>{
                         let mut frame:Value=serde_json::from_str(&raw).map_err(|_|"Invalid voice message")?;
-                        if frame["type"]=="blueprint" && raw.len()<=65536 &&
+                        if matches!(frame["type"].as_str(),Some("blueprint_transcript"|"blueprint_restore_failed")) && raw.len()<=16384 {
+                            if app.state::<BridgeVoiceState>().generation.load(Ordering::SeqCst)==session_generation {
+                                let _=app.emit_to("main","vox-blueprint",frame);
+                            }
+                            continue;
+                        }
+                        if frame["type"]=="blueprint" && raw.len()<=900_000 &&
                             app.state::<BridgeVoiceState>().generation.load(Ordering::SeqCst)==session_generation {
                             tutor_audio=frame["tutor"].is_string();
                             writing.begin(&mut frame);
