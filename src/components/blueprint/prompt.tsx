@@ -9,7 +9,11 @@ export function BlueprintPrompt({
   tutor,
 }: { tutor?: ReturnType<typeof useBlueprintVoice> } = {}) {
   const { document: store, notice, busy, selected, drawing } = useDrawing();
-  const [value, setValue] = useState("");
+  const [value, update] = useState(store.view.draft);
+  function setValue(next: string) {
+    store.remember({ draft: next });
+    update(next);
+  }
   const step = drawing.steps.find((s) => s.id === selected);
   return (
     <div className="grid min-w-0 grid-cols-1 gap-2">
@@ -111,7 +115,7 @@ export function InlineBlueprint() {
           </ol>
         </>
       )}
-      <BlueprintPrompt />
+      <BlueprintPrompt key={store.id} />
     </section>
   );
 }

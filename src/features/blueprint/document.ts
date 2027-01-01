@@ -228,6 +228,26 @@ function change(d: Drawing, op: Edit): Drawing {
 
 // This store lives under the signed-in shell. No layout or content is written to disk.
 export class Blueprint {
+  readonly id = crypto.randomUUID();
+  voiceKey = crypto.randomUUID();
+  readonly view = {
+    draft: "",
+    graph: false,
+    scroll: null as null | { request: { index: number } | null; index: number },
+    slide: null as null | {
+      command: Playback | null;
+      time: number;
+      rate: number;
+    },
+  };
+  // Ephemeral UI bookmarks never invalidate an in-flight request or emit
+  // a drawing revision for every scroll or animation tick.
+  remember(patch: Partial<typeof this.view>) {
+    Object.assign(this.view, patch);
+  }
+  endTutor() {
+    this.voiceKey = crypto.randomUUID();
+  }
   private past: Drawing[] = [];
   private future: Drawing[] = [];
   private listeners = new Set<() => void>();

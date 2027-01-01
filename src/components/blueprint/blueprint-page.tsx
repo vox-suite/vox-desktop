@@ -110,7 +110,17 @@ function DraftStudy() {
     </svg>
   );
 }
-export default function BlueprintPage({
+import { SessionMenu } from "./session-menu";
+
+export default function BlueprintPage(props: {
+  activeCall: boolean;
+  voiceTransport?: VoiceTransport;
+}) {
+  const { document } = useDrawing();
+  return <ActiveBlueprint key={document.id} {...props} />;
+}
+
+function ActiveBlueprint({
   activeCall,
   voiceTransport,
 }: {
@@ -126,7 +136,10 @@ export default function BlueprintPage({
     (Number.isInteger(Number(length)) &&
       Number(length) > 0 &&
       Number(length) <= 2048);
-  const [graph, setGraph] = useState(false);
+  const [graph, setGraph] = useState(store.view.graph);
+  useEffect(() => {
+    store.remember({ graph });
+  }, [store, graph]);
   const graphAllowed =
     !voice.tutor &&
     drawing.steps.length <= 40 &&
@@ -151,13 +164,18 @@ export default function BlueprintPage({
     window.addEventListener("keydown", key);
     return () => {
       window.removeEventListener("keydown", key);
-      store.invalidate();
+      // A typed request can finish on its own sheet while we visit another.
+      // Voice detaches separately and always invalidates its receipt token.
+      if (!store.snapshot().busy) store.invalidate();
     };
   }, [store]);
   return (
     <PageContainer className="vox-canvas-panel bp-page">
       <PageHeader className="flex-wrap gap-2">
-        <h1 className="vox-page-title">Blueprint</h1>
+        <div className="no-drag flex items-center gap-2">
+          <h1 className="vox-page-title">Blueprint</h1>
+          <SessionMenu />
+        </div>
         <div className="no-drag flex flex-wrap items-center gap-1">
           {voice.controls}
           <Button
@@ -254,7 +272,6 @@ export default function BlueprintPage({
                 {graph ? "Sheet view" : "Flow view"}
               </Button>
             )}
-            <span className="shrink-0 text-xs">Session draft</span>
           </div>
           <div className="relative flex min-h-0 flex-1">
             {drawing.steps.length ? (

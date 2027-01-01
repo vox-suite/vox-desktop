@@ -71,8 +71,13 @@ export function Sheet({
     overscan: 3,
   });
   useEffect(() => {
-    if (scrollTo) virtual.scrollToIndex(scrollTo.index, { align: "start" });
-  }, [scrollTo, virtual]);
+    const saved = store.view.scroll;
+    const target = saved?.request === scrollTo ? saved : scrollTo;
+    if (target)
+      virtual.scrollToIndex(Math.min(target.index, virtual.options.count - 1), {
+        align: "start",
+      });
+  }, [scrollTo, virtual, store]);
   const target = steps.find((s) => s.id === selected);
   return (
     <div className="bp-writing absolute inset-0 flex flex-col">
@@ -132,6 +137,13 @@ export function Sheet({
       </div>
       <div
         ref={wrap}
+        onScroll={(e) => {
+          const row = virtual.getVirtualItemForOffset(
+            e.currentTarget.scrollTop,
+          );
+          if (row)
+            store.remember({ scroll: { index: row.index, request: scrollTo } });
+        }}
         className="min-h-0 flex-1 overflow-auto"
         aria-label="Engineering sheet"
         role="region"

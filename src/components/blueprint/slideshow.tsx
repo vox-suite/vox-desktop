@@ -160,18 +160,20 @@ export function Slideshow({ edit }: { edit: (s: Step) => void }) {
   const clips = useMemo(() => arrange(drawing.steps), [drawing.steps]);
   const total = clips[clips.length - 1].end;
   const fps = drawing.fps ?? 12;
-  const [time, setTime] = useState(
-    () =>
-      clips[
-        Math.max(
-          0,
-          drawing.steps.findIndex((s) => s.id === selected),
-        )
-      ]?.start ?? 0,
+  const saved = store.view.slide;
+  const [time, setTime] = useState(() =>
+    saved && saved.command === presentation
+      ? saved.time
+      : (clips[
+          Math.max(
+            0,
+            drawing.steps.findIndex((s) => s.id === selected),
+          )
+        ]?.start ?? 0),
   );
   const [running, run] = useState(false);
-  const [command, seen] = useState<typeof presentation>(null);
-  const [rate, speed] = useState(1);
+  const [command, seen] = useState<typeof presentation>(saved?.command ?? null);
+  const [rate, speed] = useState(saved?.rate ?? 1);
   const [reduced] = useState(
     () => matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
@@ -189,7 +191,8 @@ export function Slideshow({ edit }: { edit: (s: Step) => void }) {
   }
   useEffect(() => {
     pos.current = current;
-  }, [current]);
+    store.remember({ slide: { command: presentation, time: current, rate } });
+  }, [current, presentation, rate, store]);
   useEffect(() => {
     if (!running) return;
     const start = performance.now(),

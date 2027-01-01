@@ -5,6 +5,14 @@ import { platform } from "@/platform";
 export const BlueprintContext = createContext<{
   document: Blueprint;
   expand: () => void;
+  sessions?: {
+    items: Blueprint[];
+    activate: (doc: Blueprint) => void;
+    create: () => void;
+    close: () => void;
+    queue: { current: Promise<void> };
+    call: { activeCall: boolean };
+  };
 } | null>(null);
 export function useDrawing() {
   const session = useContext(BlueprintContext);

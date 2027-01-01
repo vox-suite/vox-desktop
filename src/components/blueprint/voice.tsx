@@ -22,7 +22,10 @@ type Packet =
       blueprint: unknown;
       tutor?: Status | null;
     });
-type Context = ReturnType<Blueprint["context"]> & { tutor: boolean };
+type Context = ReturnType<Blueprint["context"]> & {
+  tutor: boolean;
+  sheet_session?: string;
+};
 export interface VoiceTransport {
   listen: (receive: (payload: Packet) => void) => Promise<() => void>;
   send: (context: Context | null) => Promise<void>;
@@ -35,24 +38,68 @@ const desktop: VoiceTransport = {
   say: (text) => invoke("send_desktop_text", { text }),
 };
 
+// Checkpoints are valid only on the socket and document version that
+// acknowledged the step. Never send other sheets to the model.
+const checkpoints = new WeakMap<
+  Blueprint,
+  {
+    call: object;
+    revision: number;
+    selected: string | null;
+    ink?: Ink;
+    lesson?: Progress;
+  }
+>();
+
 export function useBlueprintVoice(
   activeCall: boolean,
   transport: VoiceTransport = desktop,
 ) {
-  const { document: store } = useDrawing();
-  const [ink, setInk] = useState<Ink>();
-  const [lesson, setLesson] = useState<Progress>();
+  const { document: store, sessions, revision, selected } = useDrawing();
+  const call = sessions?.call;
+  const [saved] = useState(() => {
+    const entry = checkpoints.get(store);
+    return activeCall &&
+      entry &&
+      entry.call === call &&
+      entry.revision === revision &&
+      entry.selected === selected
+      ? entry
+      : undefined;
+  });
+  const [ink, setInk] = useState<Ink | undefined>(saved?.ink);
+  const [lesson, setLesson] = useState<Progress | undefined>(saved?.lesson);
   function resetWriting() {
     setInk(undefined);
     setLesson(undefined);
   }
-  const [requested, choose] = useState<Mode>("off");
-  const [status, setStatus] = useState<Status>("ready");
+  const [requested, choose] = useState<Mode>(saved ? "tutor" : "off");
+  const [status, setStatus] = useState<Status>(saved ? "paused" : "ready");
   const [ready, setReady] = useState(false);
-  const queue = useRef(Promise.resolve());
+  const localQueue = useRef(Promise.resolve());
+  const queue = sessions?.queue ?? localQueue;
   const mode = activeCall ? requested : "off";
   const tutor = mode === "tutor";
+  useEffect(() => {
+    if (
+      call &&
+      tutor &&
+      lesson &&
+      (status === "paused" ||
+        status === "running" ||
+        (status === "done" && ink))
+    ) {
+      checkpoints.set(store, {
+        call,
+        revision,
+        selected,
+        lesson,
+        ink: ink && { ...ink, held: true },
+      });
+    } else checkpoints.delete(store);
+  }, [store, call, tutor, revision, selected, ink, lesson, status]);
   function change(next: Mode) {
+    if (tutor) store.endTutor();
     resetWriting();
     setReady(false);
     setStatus("ready");
@@ -77,7 +124,11 @@ export function useBlueprintVoice(
         setStatus("ready");
         resetWriting();
       }
-      const context = { ...store.context(), tutor };
+      const context = {
+        ...store.context(),
+        tutor,
+        ...(call && { sheet_session: store.voiceKey }),
+      };
       sent = context.token;
       queue.current = queue.current
         .then(async () => {
@@ -164,7 +215,7 @@ export function useBlueprintVoice(
         .catch(() => {});
       store.invalidate();
     };
-  }, [mode, tutor, store, transport]);
+  }, [mode, tutor, store, transport, queue, call]);
   // A new call must always opt in again.
   const [lastCall, remember] = useState(activeCall);
   if (lastCall !== activeCall) {

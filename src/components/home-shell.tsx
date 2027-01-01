@@ -1,5 +1,4 @@
-import { BlueprintContext } from "@/features/blueprint/session";
-import { Blueprint } from "@/features/blueprint/document";
+import { BlueprintWorkspace } from "./blueprint/workspace";
 import { KramCapture } from "./kram";
 import { useHome } from "@/features/home/use-home";
 import { MeetingRecordingUpdates } from "@/components/meetings/recording-controls";
@@ -267,28 +266,13 @@ export function HomeShell({
 
   return (
     <WindowForegroundContext.Provider value={foreground}>
-      <BlueprintSession
+      <BlueprintWorkspace activeCall={isActive}
         key={connectionAccount}
         expand={() => onTabChange("blueprint")}
       >
         {shell}
-      </BlueprintSession>
+      </BlueprintWorkspace>
     </WindowForegroundContext.Provider>
-  );
-}
-
-function BlueprintSession({
-  expand,
-  children,
-}: {
-  expand: () => void;
-  children: ReactNode;
-}) {
-  const [document] = useState(() => new Blueprint());
-  return (
-    <BlueprintContext.Provider value={{ document, expand }}>
-      {children}
-    </BlueprintContext.Provider>
   );
 }
 

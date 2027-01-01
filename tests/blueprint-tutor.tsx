@@ -1,11 +1,9 @@
 import { createRoot } from "react-dom/client";
-import { BlueprintContext } from "@/features/blueprint/session";
-import { Blueprint } from "@/features/blueprint/document";
+import { BlueprintWorkspace } from "@/components/blueprint/workspace";
 import BlueprintPage from "@/components/blueprint/blueprint-page";
 import type { VoiceTransport } from "@/components/blueprint/voice";
 import "@/index.css";
 
-const drawing = new Blueprint();
 let receive: Parameters<VoiceTransport["listen"]>[0] | undefined;
 const contexts: unknown[] = [];
 const messages: string[] = [];
@@ -30,7 +28,7 @@ Object.assign(window, {
     receive?.(packet),
 });
 createRoot(document.getElementById("fixture")!).render(
-  <BlueprintContext.Provider value={{ document: drawing, expand: () => {} }}>
+  <BlueprintWorkspace activeCall expand={() => {}}>
     <BlueprintPage activeCall voiceTransport={transport} />
-  </BlueprintContext.Provider>,
+  </BlueprintWorkspace>,
 );

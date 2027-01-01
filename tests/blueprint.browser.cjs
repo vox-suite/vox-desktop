@@ -143,7 +143,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await expect.poll(pos).toEqual(old);
     await button("Tasks").click();
     await button("Blueprint").click();
-    await button("Flow view").click();
+    await expect(button("Sheet view")).toBeVisible();
     await expect(nodes).toHaveCount(4);
     await expect(first).toContainText("Design💡");
     await button("New drawing").click();

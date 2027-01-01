@@ -1,13 +1,14 @@
 //! Call-local playback clock. No microphone samples leave the usual voice path.
 use super::codec;
 use serde_json::{json, Value};
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 #[derive(Default)]
 pub(super) struct TutorAudio {
     active: bool,
     synced: bool,
-    bookmark: Option<(String, u64)>,
+    bookmarks: VecDeque<(String, u64)>,
     skip_ms: u64,
     skipped: usize,
     line: Option<String>,
@@ -20,9 +21,9 @@ pub(super) struct TutorAudio {
 
 impl TutorAudio {
     pub fn begin(&mut self, frame: &mut Value) {
-        let bookmark = self.bookmark.take();
+        let bookmarks = std::mem::take(&mut self.bookmarks);
         *self = Self {
-            bookmark,
+            bookmarks,
             ..Default::default()
         };
         self.synced = frame["synced"] == true;
@@ -33,14 +34,10 @@ impl TutorAudio {
                 .map(str::to_owned);
             if let Some(id) = frame["resume"].as_str() {
                 self.line = Some(id.into());
-                if let Some((row, ms)) = &self.bookmark {
-                    if row == id {
-                        self.skip_ms = *ms;
-                    }
+                if let Some((_, ms)) = self.bookmarks.iter().find(|(row, _)| row == id) {
+                    self.skip_ms = *ms;
                 }
                 frame["offset"] = json!(self.skip_ms);
-            } else if self.line.is_some() {
-                self.bookmark = None;
             }
         }
     }
@@ -111,21 +108,27 @@ impl TutorAudio {
         self.last = Some((elapsed, held, self.buffered));
         let event = json!({"type":"ink","id":id,"elapsed":elapsed,"duration":self.buffered.then_some(total),"held":held,"done":done});
         if done {
+            self.bookmarks.retain(|(row, _)| row != id);
             self.line = None;
-            self.bookmark = None;
             self.active = false;
         }
         Some(event)
     }
     pub fn clear(&mut self, queued_ms: u64) -> Option<Value> {
-        let mut old = std::mem::take(self);
-        self.bookmark = old.bookmark.take();
+        let old = std::mem::take(self);
+        self.bookmarks = old.bookmarks;
         if old.synced {
             let id = old.line?;
             let elapsed = (old.duration / 1000)
                 .saturating_sub(queued_ms)
                 .max(old.skip_ms);
-            self.bookmark = Some((id.clone(), elapsed));
+            // Core assigns a fresh row UUID per spoken equation. A different
+            // sheet finishing must not clear another sheet's pause position.
+            self.bookmarks.retain(|(row, _)| row != &id);
+            self.bookmarks.push_back((id.clone(), elapsed));
+            if self.bookmarks.len() > 17 {
+                self.bookmarks.pop_front();
+            }
             return Some(
                 json!({"type":"ink","id":id,"held":true,"interrupted":true,"elapsed":elapsed,"done":false}),
             );
@@ -170,6 +173,25 @@ mod tests {
     }
 
     #[test]
+    fn independent_sheet_offsets_survive_playback_on_another_sheet() {
+        let mut a = TutorAudio::default();
+        for (id, queued) in [("math", 388), ("physics", 141)] {
+            a.begin(&mut json!({"synced":true,"tutor":"running","blueprint":{"operations":[{"id":id}]}}));
+            a.push(8000, 8000);
+            a.clear(queued);
+        }
+        for (id, elapsed) in [("physics", 859), ("math", 612)] {
+            let mut resume = json!({"synced":true,"tutor":"running","resume":id});
+            a.begin(&mut resume);
+            assert_eq!(resume["offset"], elapsed);
+            assert_eq!(a.push(8000, 8000), elapsed * 8);
+            a.mark();
+            assert_eq!(a.progress(0, Instant::now()).unwrap()["done"], true);
+        }
+        assert!(a.bookmarks.is_empty());
+    }
+
+    #[test]
     fn interrupted_audio_keeps_its_position_across_answers_and_repeated_pauses() {
         let mut a = TutorAudio::default();
         a.begin(
@@ -193,6 +215,6 @@ mod tests {
         assert_eq!(a.push(8000, 8000), 6392);
         a.mark();
         assert_eq!(a.progress(0, Instant::now()).unwrap()["done"], true);
-        assert!(a.bookmark.is_none());
+        assert!(a.bookmarks.is_empty());
     }
 }
