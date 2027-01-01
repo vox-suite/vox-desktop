@@ -26,8 +26,10 @@ private struct Session: Decodable {
   func request(_ path: String, _ body: Data? = nil) async throws -> Data {
     guard let url = URL(string: endpoint + path), url.scheme == "https" || url.host == "127.0.0.1"
     else { throw URLError(.badURL) }
+    // An encrypted write also updates the last-confirmed date. Give Core
+    // time to acknowledge both before offering to retry the same operation.
     var request = URLRequest(
-      url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5)
+      url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: body == nil ? 10 : 25)
     request.setValue(ticket, forHTTPHeaderField: "x-vox-widget")
     if let body {
       request.httpMethod = "POST"
@@ -221,12 +223,17 @@ private struct Glyph: View {
   }
 }
 extension View {
-  @ViewBuilder fileprivate func actionGlass(_ accent: Color) -> some View {
-    if #available(macOS 26.0, *) {
-      glassEffect(.regular.tint(accent.opacity(0.12)).interactive(), in: .capsule)
-    } else {
-      background(accent.opacity(0.13), in: Capsule())
+  fileprivate func actionGlass(_ accent: Color) -> some View {
+    // WidgetKit can drop the whole label when archiving a live glass effect.
+    // Keep text and symbols above a static, translucent capsule.
+    background {
+      Capsule().fill(LinearGradient(
+        colors: [accent.opacity(0.18), accent.opacity(0.08), accent.opacity(0.14)],
+        startPoint: .topLeading, endPoint: .bottomTrailing
+      ))
     }
+    .overlay { Capsule().strokeBorder(accent.opacity(0.23), lineWidth: 0.7) }
+    .contentShape(Capsule())
   }
 }
 private struct Panel: View {
@@ -262,6 +269,8 @@ private struct Panel: View {
       Text((sign > 0 ? "+" : "−") + (mode == "measure" ? "1" : "10"))
         .font(.caption.bold()).frame(width: 35, height: 26).actionGlass(.secondary)
     }.buttonStyle(.plain)
+      .accessibilityLabel(
+        (sign > 0 ? "Increase by " : "Decrease by ") + (mode == "measure" ? "1" : "10"))
   }
   @ViewBuilder func editor(_ item: Item) -> some View {
     HStack(spacing: 5) {
@@ -293,7 +302,7 @@ private struct Panel: View {
       Text(state.pending == nil ? "Record" : "Retry").font(.subheadline.bold()).frame(
         maxWidth: .infinity, minHeight: 29
       ).foregroundStyle(accent).actionGlass(accent)
-    }.buttonStyle(.plain)
+    }.buttonStyle(.plain).accessibilityLabel(state.pending == nil ? "Record" : "Retry")
   }
   var body: some View {
     VStack(spacing: 3) {
