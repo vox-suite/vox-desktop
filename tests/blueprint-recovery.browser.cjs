@@ -114,15 +114,13 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await expect(view()).toHaveAttribute("data-offset", "534");
       await expect(view().locator("h2")).toContainText("Piston rings");
       await menu("Power rule");
-      await button("History").click();
-      await expect(page.getByRole("dialog")).toContainText(
-        "Can you teach me integration?",
-      );
-      await expect(page.getByRole("dialog")).toContainText(
-        "The exponent increases by one.",
-      );
-      await page.keyboard.press("Escape");
       await expect(input()).toHaveValue("What about a negative exponent?");
+      await expect(
+        page.getByText("Can you teach me integration?", { exact: false }),
+      ).toBeVisible();
+      await expect(
+        page.getByText("The exponent increases by one.", { exact: false }),
+      ).toBeVisible();
       await expect(pen()).toHaveAttribute("data-written", written);
       expect(await current()).toBeUndefined();
       await button("Resume tutor").click();
@@ -171,7 +169,6 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await page.close();
       page = await launch();
       await expect(button("Live tutor")).toBeVisible();
-      await button("History").click();
       await expect(page.getByText("Why?", { exact: false })).toBeVisible();
       expect(errors).toEqual([]);
       console.log(

@@ -1,12 +1,7 @@
-import {
-  Dialog,
-  DialogContent,
-  DialogTrigger,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { createPortal } from "react-dom";
 import { useState, useEffect } from "react";
 import {
+  MessageCircleMore,
   Pencil,
   Plus,
   Undo2,
@@ -119,29 +114,24 @@ function DraftStudy() {
 }
 import { SessionMenu } from "./session-menu";
 
-export default function BlueprintPage(props: {
+type Props = {
   activeCall: boolean;
   voiceTransport?: VoiceTransport;
-}) {
+  chatHost?: HTMLDivElement | null;
+  openChat?: () => void;
+};
+export default function BlueprintPage(props: Props) {
   const { document } = useDrawing();
   return <ActiveBlueprint key={document.id} {...props} />;
 }
-
 function ActiveBlueprint({
   activeCall,
   voiceTransport,
-}: {
-  activeCall: boolean;
-  voiceTransport?: VoiceTransport;
-}) {
+  chatHost,
+  openChat,
+}: Props) {
   const voice = useBlueprintVoice(activeCall, voiceTransport);
-  const {
-    document: store,
-    drawing,
-    presentation,
-    local,
-    messages,
-  } = useDrawing();
+  const { document: store, drawing, presentation, local } = useDrawing();
   const presenting = presentation && !voice.tutor;
   const [length, setLength] = useState("");
   const validLength =
@@ -182,42 +172,13 @@ function ActiveBlueprint({
       if (!store.snapshot().busy) store.invalidate();
     };
   }, [store]);
+  const chat = <BlueprintPrompt tutor={voice.tutor ? voice : undefined} />;
   return (
     <PageContainer className="vox-canvas-panel bp-page">
       <PageHeader className="flex-wrap gap-2">
         <div className="no-drag flex items-center gap-2">
           <h1 className="vox-page-title">Blueprint</h1>
           <SessionMenu />
-          {messages.length > 0 && (
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button variant="ghost" size="sm">
-                  History
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="no-drag">
-                <DialogTitle>Conversation</DialogTitle>
-                <DialogDescription className="truncate">
-                  {drawing.title}
-                </DialogDescription>
-                <div
-                  className="grid gap-4 max-h-[60vh] overflow-auto"
-                  ref={(el) => {
-                    if (el) el.scrollTop = el.scrollHeight;
-                  }}
-                >
-                  {messages.map(({ from, text }, i) => (
-                    <div key={i} className="break-words text-sm">
-                      <div className="mb-1 text-xs font-semibold text-muted-foreground">
-                        {from === "user" ? "You" : "Vox"}
-                      </div>
-                      {text}
-                    </div>
-                  ))}
-                </div>
-              </DialogContent>
-            </Dialog>
-          )}
         </div>
         <div className="no-drag flex flex-wrap items-center gap-1">
           {!activeCall && store.mark && (
@@ -227,6 +188,12 @@ function ActiveBlueprint({
             </span>
           )}
           {voice.controls}
+          {openChat && !chatHost && (
+            <Button size="sm" variant="glass" onClick={openChat}>
+              <MessageCircleMore />
+              Ask Vox
+            </Button>
+          )}
           <Button
             size="icon"
             variant="ghost"
@@ -279,7 +246,7 @@ function ActiveBlueprint({
           </Button>
         </div>
       )}
-      <PageBody className="no-drag flex flex-col">
+      <PageBody className="no-drag flex min-w-0" scroll={false}>
         <div className="bp-sheet">
           <div className="bp-legend">
             {title === null ? (
@@ -428,9 +395,9 @@ function ActiveBlueprint({
             )}
           </div>
         </div>
-        <div className="bp-composer">
-          <BlueprintPrompt tutor={voice.tutor ? voice : undefined} />
-        </div>
+        {chatHost
+          ? createPortal(chat, chatHost)
+          : !openChat && <aside className="bp-standalone-chat">{chat}</aside>}
       </PageBody>
       {editing && (
         <StepEditor

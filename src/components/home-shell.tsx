@@ -85,6 +85,11 @@ export function HomeShell({
   const activeTab = isShellTabAvailable(requestedTab, showWorkspaceFeatures)
     ? requestedTab
     : "agent";
+  const [blueprintChatOpen, setBlueprintChatOpen] = useState(true);
+  const [blueprintHost, setBlueprintHost] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const inBlueprint = activeTab === "blueprint";
   const connectionsVisible = activeTab === "connections";
   const connectionAccount = accountId ?? accountLabel;
   const [openedConnections, setOpenedConnections] =
@@ -128,7 +133,11 @@ export function HomeShell({
   } else if (activeTab === "blueprint") {
     body = (
       <Suspense fallback={<PageLoadingFrame title="Blueprint" />}>
-        <BlueprintPage activeCall={isActive} />
+        <BlueprintPage
+          activeCall={isActive}
+          chatHost={blueprintHost}
+          openChat={() => setBlueprintChatOpen(true)}
+        />
       </Suspense>
     );
   } else if (activeTab === "tasks") {
@@ -162,8 +171,9 @@ export function HomeShell({
 
   const [chatOpen, setChatOpen] = useState(false);
   const chat = {
-    chatOpen,
-    toggleChat: () => setChatOpen((open) => !open),
+    chatOpen: inBlueprint ? blueprintChatOpen : chatOpen,
+    toggleChat: () =>
+      (inBlueprint ? setBlueprintChatOpen : setChatOpen)((open) => !open),
     isActive,
     speaking: voxSpeaking,
     callState,
@@ -207,7 +217,11 @@ export function HomeShell({
           }}
         />
 
-        <ChatWorkbench key={connectionAccount} {...chat}>
+        <ChatWorkbench
+          key={connectionAccount}
+          {...chat}
+          blueprintHost={inBlueprint ? setBlueprintHost : undefined}
+        >
           <SidebarInset
             data-tauri-drag-region
             className={

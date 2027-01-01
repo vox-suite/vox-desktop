@@ -34,9 +34,25 @@ async function run(engine) {
       expect(right.x + right.width).toBeLessThanOrEqual(
         page.viewportSize().width,
       );
-      await expect(page.getByLabel("Message Vox")).toBeInViewport();
+      await expect(chat.getByLabel("Ask Vox to draw or edit")).toBeInViewport();
     };
-    await click("Open Vox chat");
+    await expect(chat).toBeVisible();
+    const draft = chat.getByLabel("Ask Vox to draw or edit");
+    const sheet = page.getByLabel("Scroll drawing", { exact: true });
+    await expect(page.locator(".bp-composer")).toHaveCount(0);
+    await expect(page.getByLabel("Ask Vox to draw or edit")).toHaveCount(1);
+    await draft.fill("Explain this valve");
+    await sheet.press("PageDown");
+    await expect(sheet).toHaveAttribute("data-offset", "300");
+    const docked = (await sheet.boundingBox()).width;
+    await click("Close chat");
+    await expect(page.getByLabel("Ask Vox to draw or edit")).toHaveCount(0);
+    await expect
+      .poll(async () => (await sheet.boundingBox()).width)
+      .toBeGreaterThan(docked);
+    await click("Ask Vox");
+    await expect(draft).toHaveValue("Explain this valve");
+    await expect(sheet).toHaveAttribute("data-offset", "300");
     await state("expanded");
     await checkDock();
     const before = await width();

@@ -253,6 +253,7 @@ export function SidebarVoiceControls({
 
 export function ChatWorkbench({
   children,
+  blueprintHost,
   chatOpen,
   toggleChat,
   error,
@@ -261,7 +262,10 @@ export function ChatWorkbench({
 }: Pick<
   SidebarVoiceProps,
   "chatOpen" | "toggleChat" | "error" | "isActive" | "callState"
-> & { children: ReactNode }) {
+> & {
+  children: ReactNode;
+  blueprintHost?: (host: HTMLDivElement | null) => void;
+}) {
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [messageError, setMessageError] = useState("");
@@ -275,6 +279,21 @@ export function ChatWorkbench({
       : isActive
         ? "active"
         : "idle";
+  const blueprintPanel =
+    chatOpen && blueprintHost ? (
+      <CanvasPanel
+        id="vox-chat"
+        title="Blueprint chat"
+        closeLabel="Close chat"
+        icon={<VoxStatusLogo size={24} state={chatLogoState} />}
+        onClose={() => {
+          toggleChat();
+          document.getElementById("vox-chat-trigger")?.focus();
+        }}
+      >
+        <div className="min-h-0 min-w-0 flex-1" ref={blueprintHost} />
+      </CanvasPanel>
+    ) : null;
   return (
     <CanvasWorkbench
       dock
@@ -282,7 +301,7 @@ export function ChatWorkbench({
       widthKey="vox.chat.width"
       resizeLabel="Resize Vox chat"
       panel={
-        chatOpen && (
+        chatOpen && !blueprintHost ? (
           <CanvasPanel
             id="vox-chat"
             title="Chat with Vox"
@@ -388,6 +407,8 @@ export function ChatWorkbench({
               <ConversationScrollButton aria-label="Scroll to latest message" />
             </Conversation>
           </CanvasPanel>
+        ) : (
+          blueprintPanel
         )
       }
     >

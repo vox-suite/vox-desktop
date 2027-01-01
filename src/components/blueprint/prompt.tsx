@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { ArrowUp, Maximize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,16 +7,70 @@ import { useDrawing, requestPlan } from "@/features/blueprint/session";
 import type { useBlueprintVoice } from "./voice";
 export function BlueprintPrompt({
   tutor,
-}: { tutor?: ReturnType<typeof useBlueprintVoice> } = {}) {
-  const { document: store, notice, busy, selected, drawing } = useDrawing();
+  inline = false,
+}: { tutor?: ReturnType<typeof useBlueprintVoice>; inline?: boolean } = {}) {
+  const {
+    document: store,
+    notice,
+    busy,
+    selected,
+    drawing,
+    messages,
+  } = useDrawing();
   const [value, update] = useState(store.view.draft);
   function setValue(next: string) {
     store.remember({ draft: next });
     update(next);
   }
+  const thread = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+  }, [messages, busy, notice]);
+  const last = messages.at(-1);
+  const shownInThread = !inline && last?.from === "vox" && last.text === notice;
   const step = drawing.steps.find((s) => s.id === selected);
+  const suggestions = step
+    ? [
+        "Explain this step",
+        "How does this fit into the whole drawing?",
+        "Ask me a question about this step",
+      ]
+    : [
+        "Walk me through an integral",
+        "Draw a four-stroke engine",
+        "Map out a plan",
+      ];
   return (
-    <div className="grid min-w-0 grid-cols-1 gap-2">
+    <div className={inline ? "grid min-w-0 grid-cols-1 gap-2" : "bp-chat"}>
+      {!inline && (
+        <div className="bp-thread" ref={thread} aria-live="polite">
+          {messages.length === 0 ? (
+            <div className="bp-suggestions">
+              <h3>Ask Vox</h3>
+              {suggestions.map((text) => (
+                <button
+                  key={text}
+                  onClick={() => {
+                    setValue(text);
+                    thread.current?.parentElement
+                      ?.querySelector("input")
+                      ?.focus();
+                  }}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          ) : (
+            messages.map((message, i) => (
+              <div className="bp-message" data-from={message.from} key={i}>
+                <small>{message.from === "user" ? "You" : "Vox"}</small>
+                <span>{message.text}</span>
+              </div>
+            ))
+          )}
+        </div>
+      )}
       {tutor && (
         <div className="text-xs text-muted-foreground" role="status">
           {tutor.lesson && (
@@ -42,7 +96,7 @@ export function BlueprintPrompt({
         aria-live="polite"
         className="max-h-20 overflow-auto text-sm break-words"
       >
-        {busy ? "Vox is drawing…" : notice}
+        {busy ? "Vox is drawing…" : shownInThread ? null : notice}
       </div>
       <form
         className="flex gap-2"
@@ -118,7 +172,7 @@ export function InlineBlueprint() {
           </ol>
         </>
       )}
-      <BlueprintPrompt key={store.id} />
+      <BlueprintPrompt key={store.id} inline />
     </section>
   );
 }

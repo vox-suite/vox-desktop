@@ -3,7 +3,7 @@ Vox Desktop for Apple Silicon
 - Choose Blueprint → Sessions → New session to work on another subject. Each session keeps its sheet, conversation and position on this Mac across restarts.
 - Switching sessions pauses Live Tutor. In a new call, choose Resume tutor and then Continue to pick up a saved step.
 
-- Chat opens beside the workspace. Drag its divider to resize. Below 980 px, opening a panel temporarily collapses navigation.
+- Blueprint chat opens on the right with your conversation and draft. Close it for a full-width drawing and use Ask Vox to reopen it. Drag its divider to resize. Below 980 px, opening a panel temporarily collapses navigation.
 - Scroll through a Blueprint to move a drawing forward or backward. Vox adjusts the scroll distance for each step. Hover over the marks on the right to preview a step, click to jump or drag to browse.
 
 - Gregorio is available under Agent Identity as a deep, warm American English voice.
