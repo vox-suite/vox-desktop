@@ -145,7 +145,11 @@ for (const e of log) {
     }
     const at = ms + delta;
     const detail = e.data.resume
-      ? sec(e.ms - gap("speech_end", 2)) + " after continue · same stroke"
+      ? (
+          (log.find((v) => v.event === "audio" && v.problem === e.problem).ms -
+            gap("speech_end", 2)) /
+          1000
+        ).toFixed(3) + " s after continue · same stroke"
       : step
         ? (previous ? "" : delta + " ms render · ") +
           (!last
@@ -219,7 +223,8 @@ writeFileSync(
   join(dir, "live-tutor.html"),
   `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; media-src data:">
-<title>Vox · Live tutor replay</title><style>${css}.bp-sheet-tools{display:none}</style>
+<title>Vox · Live tutor replay</title>
+<script>${readFileSync(resolve("public/theme-init.js"), "utf8")}</script><style>${css}.bp-sheet-tools{display:none}</style>
 </head><body><main id="fixture" style="height:100dvh"></main>
 <script type="application/json" id="recording">${payload}</script>
 <script type="module">${js.replace(/<\/script/gi, "<\\/script")}</script></body></html>`,

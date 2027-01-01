@@ -202,6 +202,73 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await expect(pen).toHaveAttribute("data-sync", "words");
       await tick(630, true, "implication");
       await expect(pen).toHaveAttribute("data-written", "2");
+      const values = "x, y.";
+      await send({
+        reply: values,
+        tutor: "running",
+        lesson: { exercise: 2, total: 8 },
+        words: [
+          [0, 300],
+          [500, 700],
+        ],
+        cues: [
+          ["x", 0, 1],
+          ["y", 1, 2],
+        ],
+        blueprint: {
+          token: (await current()).token,
+          operations: [
+            {
+              kind: "add",
+              id: "comma",
+              math: "x,y",
+              label: "Pair",
+              note: values,
+            },
+          ],
+        },
+      });
+      await expect(page.locator('.bp-line[aria-current="true"] h2')).toHaveText(
+        "Pair",
+      );
+      await expect(pen).toHaveAttribute("data-sync", "words");
+      await tick(380, true, "comma");
+      await expect(pen).toHaveAttribute("data-written", "2");
+      for (const theme of ["dark", "light"])
+        for (const accent of ["blue", "orange", "red"]) {
+          const colors = await page.evaluate(
+            ([theme, accent]) => {
+              Object.assign(document.documentElement.dataset, {
+                theme,
+                accent,
+              });
+              const sheet = document.querySelector(".bp-sheet");
+              const active = document.querySelector(
+                '.bp-line[aria-current="true"]',
+              );
+              const probe = document.createElement("div");
+              sheet.append(probe);
+              const resolved = (key) => {
+                probe.style.color = "var(--vox-" + key + ")";
+                return getComputedStyle(probe).color;
+              };
+              const result = {
+                page: resolved("background"),
+                sheet: getComputedStyle(sheet).backgroundColor,
+                ink: getComputedStyle(sheet).color,
+                text: resolved("text"),
+                accent: resolved("action"),
+                rail: getComputedStyle(active, "::before").backgroundColor,
+              };
+              probe.remove();
+              return result;
+            },
+            [theme, accent],
+          );
+          expect(colors.sheet).toBe(colors.page);
+          expect(colors.text).toBe(colors.ink);
+          expect(colors.rail).toBe(colors.accent);
+        }
       await page.setViewportSize({ width: 530, height: 700 });
       await expect(button("End tutor")).toBeInViewport();
       await button("End tutor").click();

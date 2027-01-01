@@ -1,5 +1,14 @@
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState } from "react";
+import {
+  setThemePref,
+  setAccent,
+  useAccent,
+  getThemePref,
+  accents,
+  type ThemePref,
+  type Accent,
+} from "@/lib/theme";
 import { AudioLines } from "lucide-react";
 import { Blueprint, typeset, type Step } from "@/features/blueprint/document";
 import { BlueprintContext } from "@/features/blueprint/session";
@@ -38,11 +47,14 @@ const {
   ink: { ms: number; data: Ink }[];
 } = JSON.parse(document.getElementById("recording")!.textContent!);
 export function LiveReplay() {
+  const accent = useAccent();
   const audio = useRef<HTMLAudioElement>(null);
   const [index, setIndex] = useState(0);
   const [pen, setPen] = useState<Ink>();
   const [overview, setOverview] = useState(false);
-  function seek(t: number) {
+  const selectedStep = useRef<Event | undefined>(undefined);
+  function seek(t: number, step?: Event) {
+    selectedStep.current = step;
     setOverview(false);
     const a = audio.current!;
     a.currentTime = Math.max(0, t / 1000);
@@ -57,9 +69,15 @@ export function LiveReplay() {
     let frame = 0;
     function move() {
       const t = player.currentTime * 1000;
+      // Show the selected row during the short audio lead-in, even while
+      // the output device is starting. Keep its ink on the recorded clock.
+      const target = selectedStep.current;
+      if (target && (t < target.ms - 201 || t >= target.ms))
+        selectedStep.current = undefined;
+      const visibleAt = selectedStep.current?.ms ?? t;
       const n = Math.max(
         0,
-        events.findLastIndex((e) => e.ms <= t),
+        events.findLastIndex((e) => e.ms <= visibleAt),
       );
       setIndex(n);
       let lo = 0,
@@ -160,7 +178,7 @@ export function LiveReplay() {
               value={count}
               onChange={(evt) => {
                 const target = written[Number(evt.target.value) - 1];
-                seek(target ? target.ms - 200 : 0);
+                seek(target ? target.ms - 200 : 0, target);
               }}
             >
               <option value={0}>Jump to a step</option>
@@ -217,7 +235,7 @@ export function LiveReplay() {
                         style={{ position: "relative" }}
                       >
                         <button
-                          onClick={() => seek(event.ms - 200)}
+                          onClick={() => seek(event.ms - 200, event)}
                           className="bp-number cursor-pointer underline underline-offset-4"
                           aria-label={"Play step " + (i + 1)}
                         >
@@ -270,7 +288,7 @@ export function LiveReplay() {
             )}
           </div>
         </PageBody>
-        <footer className="bg-surface px-5 py-4 flex flex-col gap-2">
+        <footer className="bg-surface border-t px-5 py-4 flex flex-col gap-2">
           {active.review && (
             <div className="rounded-md border border-current px-3 py-2 text-sm font-semibold">
               {active.review}
@@ -306,10 +324,34 @@ export function LiveReplay() {
             className="w-full"
             src={track}
           />
-          <div className="text-xs text-muted-foreground">
-            {previous
-              ? "Earlier Vox recording · Stroke timing reconstructed from audio · Original interruption speed"
-              : "Synthetic student · Live Vox voice · Pen strokes follow the playback clock"}
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="mr-auto">
+              {previous
+                ? "Earlier Vox recording · Stroke timing reconstructed from audio · Original interruption speed"
+                : "Synthetic student · Live Vox voice · Pen strokes follow the playback clock"}
+            </span>
+            <select
+              aria-label="Appearance"
+              className="bg-surface text-foreground border rounded-md px-2 py-1"
+              defaultValue={getThemePref()}
+              onChange={(e) => setThemePref(e.target.value as ThemePref)}
+            >
+              <option value="auto">System</option>
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+            <select
+              aria-label="Accent"
+              className="bg-surface text-foreground border rounded-md px-2 py-1"
+              value={accent}
+              onChange={(e) => setAccent(e.target.value as Accent)}
+            >
+              {accents.map((name) => (
+                <option key={name} value={name}>
+                  {name[0].toUpperCase() + name.slice(1)}
+                </option>
+              ))}
+            </select>
           </div>
         </footer>
       </PageContainer>

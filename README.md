@@ -148,3 +148,11 @@ Choose **Settings → Actions → New action**. Slide the icon strip, enter a na
 On macOS 14 and later, add Actions from the widget gallery. Select a row and record directly in the widget. If confirmation fails, **Retry** sends the same operation. The widget reads a limited, 24-hour capability refreshed hourly by a signed-in Vox session. Open Vox to renew it after a longer absence. Sign-out removes the local capability. Settings → Home controls the in-app shortcut.
 
 The bundle hook needs full Xcode, WidgetKit and App Intents metadata tools. Use a Core deployment with the Actions routes and a configured public key. Keep the original widget bundle identifier and kind so existing placements carry over.
+
+## Local diagnostics
+
+Desktop writes newline-delimited JSON to `~/.Vox/logs/desktop.jsonl`. Three numbered backups rotate at 2 MiB per file. Files are local to the OS user. No automatic upload. Quit the app before deleting these files.
+
+Group events by `run` and the per-process call counter. UTC timestamps mark events. Monotonic millisecond counters measure bootstrap, first packet, playback, queue size, holds, server clears and disconnections. The health sample runs every five seconds. A deliberate hold pauses the stall timer. Benchmark events are labeled separately. Fields exclude audio, prompts, text, access tokens, device names and raw exception messages.
+
+A panic records a source location. UI failures record a category. After abnormal termination the next startup can report an unclean exit, including force quits and power loss. This is a signal to inspect OS crash reports and does not identify a particular cause. Diagnostics are best effort. If the disk or writer is unavailable or its bounded queue is full, events can be lost.

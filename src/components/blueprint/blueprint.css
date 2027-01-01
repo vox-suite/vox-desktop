@@ -2,8 +2,6 @@
   container-type: inline-size;
 }
 .bp-sheet {
-  --bp-minor: color-mix(in srgb, var(--bp-line) 8%, transparent);
-  --bp-major: color-mix(in srgb, var(--bp-line) 12%, transparent);
   flex: 1;
   min-height: 320px;
   display: flex;
@@ -26,7 +24,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 50px;
+  background: var(--bp-paper);
+  border-bottom: 1px solid var(--vox-border);
+  min-height: 44px;
   padding: 8px 20px;
   font: 500 14px var(--font-mono);
 }
@@ -125,6 +125,7 @@
   outline-offset: 3px;
 }
 .bp-sheet .react-flow__edge.selected path.react-flow__edge-path {
+  stroke: var(--vox-action);
   stroke-dasharray: 6 4;
   stroke-width: 3;
 }
@@ -165,7 +166,8 @@
   gap: 8px;
   padding: 8px 16px;
   font: 12px var(--font-mono);
-  border-block: 1px solid var(--bp-major);
+  border-bottom: 1px solid var(--vox-border);
+  background: var(--bp-paper);
 }
 .bp-roll {
   position: relative;
@@ -193,12 +195,17 @@
   width: 1px;
   background: var(--bp-major);
 }
-.bp-line:hover,
-.bp-line[aria-current="true"] {
+.bp-line:hover {
   background: var(--bp-minor);
 }
+.bp-line[aria-current="true"] {
+  background: var(--bp-active);
+}
+.bp-line[aria-current="true"] .bp-number {
+  color: var(--vox-primary);
+}
 .bp-line[aria-current="true"]:before {
-  background: var(--bp-line);
+  background: var(--vox-action);
   width: 2px;
 }
 .bp-number {
@@ -211,6 +218,7 @@
   letter-spacing: -0.02em;
 }
 .bp-line p {
+  color: var(--bp-line);
   max-width: 65ch;
   font-size: 14px;
   line-height: 1.65;
@@ -286,9 +294,15 @@
   visibility: visible;
   overflow: visible;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 1.35;
+  stroke: var(--vox-primary);
+  stroke-width: 1.55;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 1;
+}
+
+.bp-line p [aria-current="true"] {
+  color: var(--vox-primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }

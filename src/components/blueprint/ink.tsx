@@ -83,8 +83,9 @@ function timeline(
     .join("")
     .replaceAll("|", "∣")
     .replaceAll("⟹", "⇒");
-  const text = cues.map(([letters]) => letters).join("");
-  if (text !== glyphs) return;
+  // Commas are silent punctuation in the spoken token, but KaTeX draws
+  // them separately. Reveal them at the end of the preceding spoken term.
+  const symbols = Array.from(glyphs);
   let n = 0;
   const times: { start: number; end: number; n: number; len: number }[] = [];
   for (const [letters, from, to] of cues) {
@@ -92,9 +93,12 @@ function timeline(
       end = words[to - 1]?.[1];
     if (start == null || end == null || start > end) return;
     const len = Array.from(letters).length;
+    if (symbols.slice(n, n + len).join("") !== letters) return;
     times.push({ start, end, n, len });
     n += len;
+    if (symbols[n] === "," && !letters.endsWith(",")) n++;
   }
+  if (n !== symbols.length) return;
   return (elapsed: number) => {
     for (const { start, end, n, len } of times) {
       if (elapsed < start) return n;
@@ -216,13 +220,8 @@ export function SpokenNote({ note, ink }: { note: string; ink?: Ink }) {
           <span
             aria-hidden="true"
             key={i}
-            style={{
-              visibility: ink.elapsed >= start ? "visible" : "hidden",
-              textDecoration:
-                ink.elapsed >= start && ink.elapsed < end
-                  ? "underline"
-                  : undefined,
-            }}
+            aria-current={ink.elapsed >= start && ink.elapsed < end}
+            style={{ visibility: ink.elapsed >= start ? "visible" : "hidden" }}
           >
             {token}{" "}
           </span>

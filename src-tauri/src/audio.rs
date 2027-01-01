@@ -239,7 +239,7 @@ impl AudioEngine {
                             let _ = mic_tx.send(samples_16k);
                         }
                     },
-                    |err| eprintln!("Input audio stream error: {err}"),
+                    |_| crate::diagnostics::log("input_stream_error",serde_json::Value::Null),
                     None,
                 ),
                 SampleFormat::I16 => input_device.build_input_stream(
@@ -256,7 +256,7 @@ impl AudioEngine {
                             let _ = mic_tx.send(samples_16k);
                         }
                     },
-                    |err| eprintln!("Input audio stream error: {err}"),
+                    |_| crate::diagnostics::log("input_stream_error",serde_json::Value::Null),
                     None,
                 ),
                 sample_format => {
@@ -290,7 +290,7 @@ impl AudioEngine {
                             }
                             aec_out.render(data, out_rate, out_channels);
                         },
-                        |err| eprintln!("Output audio stream error: {err}"),
+                        |_| crate::diagnostics::log("output_stream_error",serde_json::Value::Null),
                         None,
                     )
                 }
@@ -310,7 +310,7 @@ impl AudioEngine {
                                 data.iter().map(|&s| s as f32 / 32768.0).collect();
                             aec_out.render(&played, out_rate, out_channels);
                         },
-                        |err| eprintln!("Output audio stream error: {err}"),
+                        |_| crate::diagnostics::log("output_stream_error",serde_json::Value::Null),
                         None,
                     )
                 }

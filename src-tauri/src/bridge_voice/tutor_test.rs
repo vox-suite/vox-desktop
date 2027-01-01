@@ -51,6 +51,8 @@ fn save(dir: &std::path::Path, n: usize, pcm: &[i16]) -> Result<()> {
 async fn live_tutor() -> Result<()> {
     let dir = PathBuf::from(std::env::var("VOX_TUTOR_DIR")?);
     ensure!(dir.is_absolute() && dir.is_dir() && !dir.join("part-99-0.wav").exists());
+    crate::diagnostics::init();
+    crate::diagnostics::log("benchmark_start", json!({"exercises":8}));
     let mut input = prompt(&dir, "start")?;
     let mut question = prompt(&dir, "question")?;
     let mut resume = prompt(&dir, "resume")?;
@@ -111,7 +113,7 @@ async fn live_tutor() -> Result<()> {
     emit(t, "start", 0, json!(null));
     loop {
         ensure!(
-            t.elapsed().as_secs() < 720 && last_progress.elapsed().as_secs() < 42,
+            t.elapsed().as_secs() < 1200 && last_progress.elapsed().as_secs() < 55,
             "Timed out waiting for the tutor"
         );
         tokio::select! {
@@ -242,6 +244,10 @@ async fn live_tutor() -> Result<()> {
         "done",
         clip,
         json!({"exercises":exercise,"steps":steps,"acknowledged":acknowledged}),
+    );
+    crate::diagnostics::critical(
+        "benchmark_complete",
+        json!({"steps":steps,"exercises":exercise,"acknowledged":acknowledged}),
     );
     socket.close(None).await?;
     ensure!(

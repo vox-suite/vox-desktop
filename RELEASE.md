@@ -1,7 +1,8 @@
 Vox Desktop for Apple Silicon
 
-- Blueprint Live tutor writes supported equations as Vox says each term. The current word is underlined on the sheet.
-- Interrupt with a question, then say “Continue” to finish the same line from the paused position.
-- If word timing is unavailable, the pen follows the clip duration. Reduce Motion still shows complete equations immediately. Check generated work for mistakes.
+- Blueprint follows your light or dark theme and accent. Silent commas keep word timing.
+- Live Tutor reads each supported equation once and prepares the next step while speaking. Ask a question and say “Continue” to resume the same line.
+- Long voice replies now use a small device buffer. Playback monitoring checks whether audio is draining.
+- Local diagnostics in ~/.Vox/logs record voice timing, failures and app recovery events. They exclude audio, transcripts and credentials.
 
 The updater signature is separate from Apple notarization.

@@ -11,6 +11,7 @@ export class ErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
+    window.dispatchEvent(new Event("vox-render-error"));
     console.error("Vox UI error", error, info.componentStack);
   }
 

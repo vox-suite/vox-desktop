@@ -36,6 +36,12 @@ async fn open(client: &reqwest::Client, token: &str) -> Result<(Socket, bool)> {
         .context("no handshake")??;
     let hello: Value = serde_json::from_str(msg.to_text()?)?;
     ensure!(hello["type"] == "connected", "Voice connection failed");
+    if let Some(tts) = hello.get("tts") {
+        eprintln!(
+            "Voice synthesis: {}",
+            json!({"provider":tts["provider"],"model":tts["model"],"voice":tts["voice"]})
+        );
+    }
     let wide = hello["audio_format"] == "pcm_s16le" && hello["sample_rate"] == 16000;
     ensure!(wide || (hello["audio_format"] == "mulaw" && hello["sample_rate"] == 8000));
     println!(
@@ -57,7 +63,17 @@ const PROBLEMS: [&str; 8] = [
     "integral from zero to pi over two of sine cubed of x times cosine squared of x, with respect to x",
 ];
 
-fn emit(t: Instant, kind: &str, i: usize, data: Value) {
+fn emit(t: Instant, kind: &'static str, i: usize, data: Value) {
+    if kind != "ink" {
+        crate::diagnostics::log(
+            "benchmark_event",
+            json!({
+                "stage":kind, "clip":i, "elapsed_ms":t.elapsed().as_millis(),
+                "duration_ms":data["duration_ms"].as_u64(), "prefetched":data["prefetched"].as_bool(),
+                "timed_words":data["words"].as_array().map(Vec::len)
+            }),
+        );
+    }
     println!(
         "LESSON {}",
         json!({"event":kind,"problem":i,"ms":t.elapsed().as_millis(),"data":data})

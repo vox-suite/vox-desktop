@@ -5,6 +5,7 @@ mod bridge_voice;
 mod codec;
 mod config;
 mod credential_cache;
+mod diagnostics;
 mod deep_link;
 mod kram;
 mod device_cache;
@@ -62,6 +63,7 @@ async fn center_window(app: AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    diagnostics::init();
     // Wrap in catch_unwind: dotenvy 0.15.7 panics on malformed .env files.
     let _ = std::panic::catch_unwind(|| {
         dotenvy::from_filename("../.env").ok();
@@ -117,6 +119,7 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            diagnostics::log("desktop_ready", serde_json::json!({}));
             #[cfg(all(target_os = "macos", not(debug_assertions)))]
             if let Err(err) = meet_host::register() {
                 eprintln!("Meet registration: {err}");
@@ -154,6 +157,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            diagnostics::report_ui_fault,
             kram::record_kram,
             kram::refresh_actions,
             kram::take_kram_capture,
@@ -248,7 +252,7 @@ pub fn run() {
                     }
                 }
             }
-            if matches!(&event, tauri::RunEvent::Exit) { app.state::<meeting_recording::RecordingState>().stop(); }
+            if matches!(&event, tauri::RunEvent::Exit) { app.state::<meeting_recording::RecordingState>().stop(); diagnostics::critical("desktop_exit",serde_json::json!({})); }
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &event {
                 let vox_urls =

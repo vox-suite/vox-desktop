@@ -333,16 +333,16 @@
   letter-spacing: -.02em;
 }
 
-/* Blueprint drawing ink stays independent of the app's selection accent. */
-:root, [data-theme="dark"] {
-  --bp-sheet: #102d62;
-  --bp-ink: #f4f9ff;
-  --bp-line: #badbff;
-  --bp-paper: #153975;
-}
+/* Draft on the same neutral surface as the workspace. Only the active
+   stroke, selection and focus use the current accent. */
+:root,
+[data-theme="dark"],
 [data-theme="light"] {
-  --bp-sheet: #edf5ff;
-  --bp-ink: #102f5b;
-  --bp-line: #265e9e;
-  --bp-paper: #ffffff;
+  --bp-sheet: var(--vox-background);
+  --bp-ink: var(--vox-text);
+  --bp-line: var(--vox-text-muted);
+  --bp-paper: var(--vox-surface);
+  --bp-minor: color-mix(in srgb, var(--vox-text) 3%, transparent);
+  --bp-major: color-mix(in srgb, var(--vox-text) 6%, transparent);
+  --bp-active: color-mix(in srgb, var(--vox-action) 7%, transparent);
 }
