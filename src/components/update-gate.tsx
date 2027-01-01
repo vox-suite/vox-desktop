@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useAppUpdate } from "@/hooks/use-app-update";
 
 export function UpdateGate() {
-  const { required, busy, message, action, label, openReleases } =
+  const { version, required, busy, message, action, label, openReleases } =
     useAppUpdate();
   if (!required) return null;
   return (
@@ -17,7 +17,7 @@ export function UpdateGate() {
           Update required
         </h2>
         <p className="text-sm text-muted-foreground">
-          Vox {__APP_VERSION__} is no longer supported. {message}
+          Vox {version} is no longer supported. {message}
         </p>
         <div className="flex justify-center gap-2">
           <Button disabled={busy} onClick={action}>

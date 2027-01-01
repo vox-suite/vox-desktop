@@ -7,7 +7,6 @@ import {
 } from "lucide-react";
 import { desktopStore } from "@/features/desktop-control/store";
 import { resolveTimelineFilter } from "@/features/timeline/filters";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { Surface } from "@/features/home/surface";
 import type { ShellTab } from "./shell-tabs";
 
@@ -24,13 +23,14 @@ export function HomeSurface({
   navigate,
   timezone,
 }: {
-  surface?: Surface | null;
+  surface: Surface | null;
   workspace: boolean;
   navigate: (page: ShellTab) => void;
   timezone: string;
 }) {
   if (workspace && surface === null) return null;
-  const totals = surface?.totals;
+  const totals = surface?.spendingTotals;
+  const meeting = surface?.meetingTotals;
   const unlinked =
     totals && !totals.spending_error && totals.spending_minor === null;
   function finance() {
@@ -42,23 +42,27 @@ export function HomeSurface({
     navigate("timeline");
   }
   const spending =
-    totals && !totals.spending_error && totals.spending_minor != null
-      ? new Intl.NumberFormat("en-IN", {
-          style: "currency",
-          currency: totals.currency,
-          minimumFractionDigits: totals.spending_minor % 100 === 0 ? 0 : 2,
-        }).format(totals.spending_minor / 100)
-      : unlinked
-        ? "Connect finance"
-        : "Unavailable";
+    totals === undefined
+      ? undefined
+      : totals && !totals.spending_error && totals.spending_minor != null
+        ? new Intl.NumberFormat("en-IN", {
+            style: "currency",
+            currency: totals.currency,
+            minimumFractionDigits: totals.spending_minor % 100 === 0 ? 0 : 2,
+          }).format(totals.spending_minor / 100)
+        : unlinked
+          ? "Connect finance"
+          : "Unavailable";
   const time =
-    totals && !totals.meetings_error && totals.meeting_seconds != null
-      ? duration(totals.meeting_seconds)
-      : "Unavailable";
+    meeting === undefined
+      ? undefined
+      : meeting && !meeting.meetings_error && meeting.meeting_seconds != null
+        ? duration(meeting.meeting_seconds)
+        : "Unavailable";
   function tile(
     Icon: typeof Wallet,
     label: string,
-    value: string,
+    value: string | undefined,
     onClick: () => void,
   ) {
     return (
@@ -66,7 +70,9 @@ export function HomeSurface({
         <Icon aria-hidden />
         <span>
           <small className="text-muted-foreground">{label}</small>
-          <strong title={value}>{value}</strong>
+          <strong aria-busy={value === undefined} title={value}>
+            {value ?? "Loading…"}
+          </strong>
         </span>
         <ArrowUpRight aria-hidden />
       </button>
@@ -87,16 +93,16 @@ export function HomeSurface({
             navigate("timeline"),
           )}
         </>
-      ) : surface ? (
-        <>
-          {surface.spending && tile(Wallet, "Spent today", spending, finance)}
-          {surface.meetings &&
-            tile(CalendarClock, "Meeting time today", time, () =>
-              navigate("meetings"),
-            )}
-        </>
       ) : (
-        <Skeleton className="home-placeholder" />
+        surface && (
+          <>
+            {surface.spending && tile(Wallet, "Spent today", spending, finance)}
+            {surface.meetings &&
+              tile(CalendarClock, "Meeting time today", time, () =>
+                navigate("meetings"),
+              )}
+          </>
+        )
       )}
     </nav>
   );

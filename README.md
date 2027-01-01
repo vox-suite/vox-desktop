@@ -136,3 +136,7 @@ Public config is injected at **build time** via `src-tauri/build.rs`. End users 
 ### Meeting recaps
 
 The **Summary** tab shows the meeting recap, responses supported by transcript evidence, and improvement tips when those sections are available. **Transcript** shows the timed speaker turns. Capture and recovery jobs are local to the Mac. When cloud transcription is enabled, audio goes through the configured Core transcription service, and saved meetings belong to Core’s Database module.
+
+### Speech tools
+
+Open **Meetings → Speech tools** to save a consenting speaker’s voice on this Mac or benchmark Whisper Base and Gemini on a chosen sample. The two workflows have separate consent controls. See [voice matching, removal and benchmark metrics](docs/meeting-adapters.md#saved-voices-on-macos).

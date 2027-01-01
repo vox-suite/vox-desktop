@@ -228,6 +228,8 @@ function Controls({
           <p className="text-xs text-muted-foreground">
             Maximum two hours. With on-device transcription, audio stays on this
             computer. Vox saves the finished transcript to your account.
+            Speakers are matched on this device.{" "}
+            {cloud && "The first match may need a 101 MB model download."}
           </p>
           <Input
             aria-label="Recording title"

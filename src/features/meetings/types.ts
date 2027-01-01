@@ -52,11 +52,24 @@ export type MeetingView = "summary" | "transcript";
 
 export type RecapReady = { accountId: string; id: string; title: string };
 
+export type SpeakerRename = {
+  source: MeetingSource;
+  previous: string;
+  name: string;
+  revision: number;
+};
+
 export interface MeetingsPort {
+  renameSpeaker?(
+    accountId: string,
+    id: string,
+    speaker: SpeakerRename,
+  ): Promise<void>;
   onRecapReady?(onReady: (recap: RecapReady) => void): Promise<() => void>;
   onChanged?(onChange: (id: string) => void): Promise<() => void>;
   ask?(id: string, view: MeetingView, question: string): Promise<string>;
   recording?: MeetingRecordingPort;
+  speechTools?: SpeechToolsPort;
   autoRecording?: {
     get(): Promise<{
       supported: boolean;
@@ -125,6 +138,7 @@ export type SpeechModelStatus = {
   downloaded_bytes: number;
   total_bytes: number;
   ready: boolean;
+  voice_ready?: boolean;
   engine: "bundled" | "custom" | null;
   error: string | null;
 };
@@ -214,3 +228,25 @@ export type ActionReview = {
   span_id: string | null;
   approved_task: { title: string; notes: string; due_at: string | null } | null;
 };
+
+export type VoiceProfile = { id: string; name: string; consent_ms: number };
+export type VoiceAction =
+  | { kind: "list" }
+  | { kind: "forget"; id: string }
+  | { kind: "enroll"; name: string; audio: string; consent: boolean };
+export type Measurement = { text: string; elapsed_ms: number };
+export type Comparison = {
+  seconds: number;
+  whisper: Measurement;
+  gemini: Measurement | null;
+};
+export interface SpeechToolsPort {
+  profiles(accountId: string, operation: VoiceAction): Promise<VoiceProfile[]>;
+  compare(
+    accountId: string,
+    audio: string,
+    consent: boolean,
+    runId: string,
+  ): Promise<Comparison>;
+  cancel(runId: string): Promise<void>;
+}

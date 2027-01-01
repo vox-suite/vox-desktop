@@ -1,11 +1,12 @@
 //! Complete the durable two-source transcript before removing temporary audio.
 use anyhow::{ensure, Result};
 use std::{
+    collections::HashMap,
     path::Path,
     sync::atomic::{AtomicBool, Ordering},
 };
 use uuid::Uuid;
-use vox_meeting_store::{now_ms, MeetingState, Segment, Source, Store};
+use vox_meeting_store::{now_ms, MeetingState, Segment, Source, Store, Track};
 pub fn transcribe_meeting(
     root: &Path,
     account: Uuid,
@@ -21,8 +22,28 @@ pub fn transcribe_meeting_with_translation(
     account: Uuid,
     id: Uuid,
     stopped: &AtomicBool,
+    infer: impl FnMut(Source, &Path, &Path) -> Result<Vec<Segment>>,
+    translate: impl FnOnce() -> Option<Vec<(Source, Vec<Segment>)>>,
+) -> Result<()> {
+    finalize(
+        root,
+        account,
+        id,
+        stopped,
+        infer,
+        translate,
+        |_, _, _, _| Ok(HashMap::new()),
+    )
+}
+
+pub fn finalize(
+    root: &Path,
+    account: Uuid,
+    id: Uuid,
+    stopped: &AtomicBool,
     mut infer: impl FnMut(Source, &Path, &Path) -> Result<Vec<Segment>>,
     translate: impl FnOnce() -> Option<Vec<(Source, Vec<Segment>)>>,
+    voices: impl FnOnce(&Path, &[Track], bool, i64) -> Result<HashMap<String, String>>,
 ) -> Result<()> {
     let mut store = Store::open(root, account)?;
     let audio_lock = store.lock_recording_files(id)?;
@@ -107,7 +128,16 @@ pub fn transcribe_meeting_with_translation(
             Err(_) => eprintln!("Meeting translation did not match the captured transcript"),
         }
     }
-    store.queue_audio_cleanup(id, expected, &audio_lock, now_ms()?)?;
+    let (tracks, call) = store.voice_inputs(id)?;
+    let labels = voices(&output, &tracks, call, meeting.created_ms).unwrap_or_else(|_| {
+        eprintln!("Local speaker processing unavailable; keeping original transcript labels");
+        HashMap::new()
+    });
+    ensure!(
+        !stopped.load(Ordering::SeqCst),
+        "Transcription cancelled; audio retained"
+    );
+    store.queue_audio_cleanup(id, expected, &audio_lock, now_ms()?, &labels)?;
     drop(audio_lock);
     if !store.uses_cloud_transcription(id)? {
         store.cleanup_audio(id, now_ms()?)?;
@@ -146,6 +176,73 @@ mod tests {
             .unwrap();
         (temp, owner, id)
     }
+    #[test]
+    fn voice_labels_survive_cleanup_without_changing_evidence() {
+        let (temp, owner, id) = setup();
+        let mut original = String::new();
+        finalize(
+            temp.path(),
+            owner,
+            id,
+            &AtomicBool::new(false),
+            |source, _, _| {
+                Ok(if source == Source::Mic {
+                    vec![Segment {
+                        start_ms: 0,
+                        end_ms: 10,
+                        text: "hello".into(),
+                    }]
+                } else {
+                    vec![]
+                })
+            },
+            || None,
+            |dir, tracks, call, _| {
+                assert!(!call);
+                assert!(dir.join("mic.wav").exists());
+                assert_eq!(tracks.len(), 2);
+                original = tracks[0].segments[0].id.clone();
+                Ok(HashMap::from([(original.clone(), "Speaker 1".into())]))
+            },
+        )
+        .unwrap();
+        let store = Store::open(temp.path(), owner).unwrap();
+        let meeting = store.get(id).unwrap();
+        assert!(!store.recording_path(id).exists());
+        let saved = &meeting.tracks[0].segments[0];
+        assert_eq!(saved.id, original);
+        assert_eq!(saved.text, "hello");
+        assert_eq!(saved.speaker.as_deref(), Some("Speaker 1"));
+        assert!(vox_meeting_store::agent_transcript(&meeting)
+            .unwrap()
+            .contains("[Speaker 1 0 ms] hello"));
+        assert!(store.display_names(id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn voice_failure_is_optional_but_cancellation_retains_audio() {
+        for cancel in [true, false] {
+            let (temp, owner, id) = setup();
+            let stop = AtomicBool::new(false);
+            let result = finalize(
+                temp.path(),
+                owner,
+                id,
+                &stop,
+                |_, _, _| Ok(vec![]),
+                || None,
+                |_, _, _, _| {
+                    stop.store(cancel, Ordering::SeqCst);
+                    anyhow::bail!("No model")
+                },
+            );
+            let store = Store::open(temp.path(), owner).unwrap();
+            assert_eq!(result.is_err(), cancel);
+            assert_eq!(store.recording_path(id).join("mic.wav").exists(), cancel);
+            assert_eq!(store.get(id).unwrap().tracks.len(), 2);
+        }
+    }
+
     #[test]
     fn second_source_failure_keeps_both_audio_files_and_first_transcript() {
         let (temp, owner, id) = setup();

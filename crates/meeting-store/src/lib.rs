@@ -293,20 +293,22 @@ impl Store {
                 "recording ended"
             );
             job.preview.retain(|t| t.source != source);
-            job.preview.push(Track {
+            let mut track = Track {
                 source,
                 segments: segments
                     .into_iter()
                     .enumerate()
                     .map(|(i, s)| SavedSegment {
-                        speaker: timeline.name(s.start_ms, s.end_ms),
+                        speaker: None,
                         id: format!("{id}:{}:draft:{i}", source.as_str()),
                         start_ms: s.start_ms,
                         end_ms: s.end_ms,
                         text: s.text,
                     })
                     .collect(),
-            });
+            };
+            timeline.apply(&mut track, &Default::default());
+            job.preview.push(track);
             Ok(())
         })?;
         Ok(())
@@ -515,7 +517,7 @@ impl Store {
                 .into_iter()
                 .enumerate()
                 .map(|(i, segment)| SavedSegment {
-                    speaker: timeline.name(segment.start_ms, segment.end_ms),
+                    speaker: None,
                     id: format!("{id}:{}:{}:{i}", source.as_str(), expected + 1),
                     start_ms: segment.start_ms,
                     end_ms: segment.end_ms,
@@ -523,7 +525,9 @@ impl Store {
                 })
                 .collect();
             meeting.tracks.retain(|track| track.source != source);
-            meeting.tracks.push(Track { source, segments });
+            let mut track = Track { source, segments };
+            timeline.apply(&mut track, &Default::default());
+            meeting.tracks.push(track);
             if let Some(analysis) = meeting.analysis.as_mut() {
                 analysis.stale = true;
             }
@@ -588,12 +592,19 @@ impl Store {
         Ok(meeting.revision)
     }
 
+    pub fn voice_inputs(&self, id: Uuid) -> Result<(Vec<Track>, bool)> {
+        let job = self.load(id)?;
+        let call = job.automatic || self.recording_path(id).join("speakers.jsonl").exists();
+        Ok((job.meeting.tracks, call))
+    }
+
     pub fn queue_audio_cleanup(
         &mut self,
         id: Uuid,
         expected: i64,
         lock: &RecordingFilesLock,
         now: i64,
+        labels: &std::collections::HashMap<String, String>,
     ) -> Result<()> {
         ensure!(
             lock.id == id && lock.account_dir == self.account_dir,
@@ -628,6 +639,14 @@ impl Store {
             }
             // Only updated Core versions accept the optional name in the analysis contract.
             job.named_recap = path.join("system.long-windows").exists();
+            // Commit labels and cleanup intent in the same revision. Never persist
+            // model features, a voice index or any cross-meeting identifiers.
+            if !labels.is_empty() {
+                let timeline = speakers::Timeline::read(&path, Source::System);
+                for track in &mut meeting.tracks {
+                    timeline.apply(track, labels);
+                }
+            }
             dedup::clean(&mut meeting.tracks);
             job.preview.clear();
             job.transcription_retry_ms = 0;
@@ -830,6 +849,58 @@ mod tests {
         assert!(export_text(&m).contains("Priya: hello"));
         assert!(export_markdown(&m).contains("Priya: hello"));
         assert!(agent_transcript(&m).unwrap().contains("[Priya 100 ms]"));
+    }
+
+    #[test]
+    fn simultaneous_previews_keep_both_sources_and_remote_names_separate() {
+        let temp = tempfile::tempdir().unwrap();
+        let owner = Uuid::new_v4();
+        let mut store = Store::open(temp.path(), owner).unwrap();
+        let id = Uuid::new_v4();
+        let lease = Uuid::new_v4();
+        store
+            .create_with_capture_mode(id, "Overlap", 1, true, true)
+            .unwrap();
+        store.begin_recording(id, lease, 2).unwrap();
+        fs::create_dir_all(store.recording_path(id)).unwrap();
+        fs::write(
+            store.recording_path(id).join("speakers.jsonl"),
+            r#"[0,"Remote"]"#,
+        )
+        .unwrap();
+        let barrier = std::sync::Barrier::new(2);
+        let root = temp.path();
+        std::thread::scope(|scope| {
+            for source in [Source::Mic, Source::System] {
+                let ready = &barrier;
+                scope.spawn(move || {
+                    let journal = Store::open(root, owner).unwrap();
+                    ready.wait();
+                    journal
+                        .preview_track(
+                            id,
+                            source,
+                            &[Segment {
+                                start_ms: 0,
+                                end_ms: 3000,
+                                text: source.as_str().into(),
+                            }],
+                        )
+                        .unwrap();
+                });
+            }
+        });
+        let draft = store.with_preview(id).unwrap();
+        assert_eq!(draft.tracks.len(), 2);
+        for track in draft.tracks {
+            let s = &track.segments[0];
+            assert_eq!(s.text, track.source.as_str());
+            assert_eq!(
+                s.speaker.as_deref(),
+                (track.source == Source::System).then_some("Remote")
+            );
+        }
+        assert!(store.get(id).unwrap().tracks.is_empty());
     }
 
     #[test]

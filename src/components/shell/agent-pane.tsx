@@ -67,7 +67,7 @@ export function AgentPane({
   navigate,
   surface,
 }: {
-  surface?: Surface | null;
+  surface: Surface | null;
   navigate: (page: ShellTab) => void;
   name?: string | null;
   workspace: boolean;

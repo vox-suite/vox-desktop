@@ -20,7 +20,7 @@ export function permissionStep(kind: Kind, snapshot?: Snapshot) {
   const label =
     {
       manual: "Check manually",
-      scoped: "Check Slack access manually",
+      scoped: "Check app access manually",
       unknown: "Status unknown",
       allowed: "Allowed",
       pending: "Not requested",

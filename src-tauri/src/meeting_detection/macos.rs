@@ -164,8 +164,7 @@ mod tests {
 pub(crate) fn output_pid(name: &str) -> Option<u32> {
     let app = match name {
         "slack" => CallApp::Slack,
-        "meet" => CallApp::Chrome,
-        _ => return None,
+        other => super::meet::browser_for_adapter(other)?,
     };
     let mut found = None;
     for process in process_ids()? {

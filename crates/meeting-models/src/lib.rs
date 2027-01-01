@@ -19,6 +19,35 @@ struct Artifact {
     sha256: String,
     url: String,
 }
+// NVIDIA TitaNet Large, CC BY 4.0. ONNX conversion by sherpa-onnx.
+// https://huggingface.co/nvidia/speakerverification_en_titanet_large
+pub const VOICE_SIZE: u64 = 101_405_493;
+fn voice_model() -> Artifact {
+    Artifact {
+        filename: "nemo_en_titanet_large.onnx",
+        size: VOICE_SIZE,
+        sha256: "d51abcf31717ef28162f26acb9d44dd4127c3d44c9b8624f699f3425daca8e77".into(),
+        url: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/nemo_en_titanet_large.onnx".into(),
+    }
+}
+
+pub fn verify_voice(root: &Path) -> Result<Option<PathBuf>> {
+    verify(&root.join("voices"), &voice_model())
+}
+
+pub async fn install_voice(
+    root: &Path,
+    cancel: &AtomicBool,
+    progress: impl FnMut(u64, bool),
+) -> Result<PathBuf> {
+    // The optional download must not stall final transcript delivery indefinitely.
+    Ok(tokio::time::timeout(
+        Duration::from_secs(90),
+        install(&root.join("voices"), &voice_model(), cancel, progress),
+    )
+    .await??)
+}
+
 fn base_model() -> Artifact {
     Artifact { filename: "ggml-base-5359861.bin", size: MODEL_SIZE,
       sha256: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe".into(),
@@ -183,6 +212,17 @@ mod tests {
             url: String::new(),
         }
     }
+    #[tokio::test]
+    #[ignore = "downloads the pinned TitaNet model"]
+    async fn voice_install_and_verify() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let model = install_voice(root, &AtomicBool::new(false), |_, _| {})
+            .await
+            .unwrap();
+        assert_eq!(verify_voice(root).unwrap(), Some(model));
+    }
+
     #[test]
     fn same_size_corruption_is_not_ready() {
         let dir = tempfile::tempdir().unwrap();

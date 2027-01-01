@@ -71,7 +71,11 @@
       "../extensions/meet/",
       "licenses/whisper-cpp-MIT.txt",
       "licenses/whisper-rs-Unlicense.txt",
-      "licenses/whisper-model-MIT.txt"
+      "licenses/whisper-model-MIT.txt",
+      "licenses/sherpa-onnx-Apache-2.0.txt",
+      "licenses/onnxruntime-MIT.txt",
+      "licenses/yogurt-MIT.txt",
+      "licenses/titanet-large-CC-BY-4.0.txt"
     ],
     "createUpdaterArtifacts": true
   },

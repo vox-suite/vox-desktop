@@ -277,9 +277,11 @@ export function AppSidebar({
             <span className="truncate font-heading text-[22px] leading-none font-semibold tracking-tight group-data-[collapsible=icon]:hidden">
               Vox
             </span>
-            <span className="shrink-0 rounded-full border border-ink/10 bg-ink/5 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground group-data-[collapsible=icon]:hidden">
-              v{__APP_VERSION__}
-            </span>
+            {appUpdate.version && (
+              <span className="shrink-0 rounded-full border border-ink/10 bg-ink/5 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground group-data-[collapsible=icon]:hidden">
+                v{appUpdate.version}
+              </span>
+            )}
           </div>
         </div>
       </SidebarHeader>
@@ -445,7 +447,7 @@ export function AppSidebar({
                   className="w-56 rounded-md border border-line bg-panel/90 p-1.5 shadow-float ring-0 backdrop-blur-[30px]"
                 >
                   <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-                    Vox Desktop · v{__APP_VERSION__}
+                    Vox Desktop{appUpdate.version && ` · v${appUpdate.version}`}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem

@@ -1,9 +1,10 @@
 //! Resume Gemini recognition from immutable, checkpointed spans of the local WAV journal.
 use crate::{auth::AuthManager, sync_client::connector_endpoint};
-use anyhow::{anyhow, bail, ensure, Result};
+use anyhow::{anyhow, bail, ensure, Context, Result};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
+    cell::OnceCell,
     future::Future,
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
@@ -57,7 +58,34 @@ impl std::fmt::Display for ProviderUnavailable {
 }
 impl std::error::Error for ProviderUnavailable {}
 
+#[derive(Debug)]
+struct Unreachable;
+impl std::fmt::Display for Unreachable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Could not reach Vox transcription")
+    }
+}
+impl std::error::Error for Unreachable {}
+
 async fn upload(auth: &AuthManager, owner: &str, audio: Vec<u8>) -> Result<Response> {
+    let jwt = auth
+        .connector_access_token_for(Some(owner))
+        .await
+        .map_err(|message| {
+            // Auth reports transport and rejected refreshes separately. Never
+            // substitute local speech for a rejected or changed account.
+            if message.starts_with("session refresh failed: ") {
+                anyhow::Error::new(Unreachable)
+            } else {
+                anyhow::Error::msg(message)
+            }
+        })?;
+    let url = connector_endpoint(&auth.config().connector_api_url, TRANSCRIPTIONS)
+        .map_err(anyhow::Error::msg)?;
+    post_clip(url, &jwt, audio).await
+}
+
+async fn post_clip(url: url::Url, jwt: &str, audio: Vec<u8>) -> Result<Response> {
     static CLIENT: OnceLock<Result<reqwest::Client, reqwest::Error>> = OnceLock::new();
     let client = CLIENT
         .get_or_init(|| {
@@ -68,13 +96,6 @@ async fn upload(auth: &AuthManager, owner: &str, audio: Vec<u8>) -> Result<Respo
         })
         .as_ref()
         .map_err(|_| anyhow!("Could not start the transcription client"))?;
-    let jwt = auth
-        .connector_access_token_for(Some(owner))
-        .await
-        .map_err(anyhow::Error::msg)?;
-    let url = connector_endpoint(&auth.config().connector_api_url, TRANSCRIPTIONS)
-        .map_err(anyhow::Error::msg)?;
-
     let long = audio.len() > 44 + 2 * FRAMES as usize;
     let response = client
         .post(url)
@@ -85,9 +106,12 @@ async fn upload(auth: &AuthManager, owner: &str, audio: Vec<u8>) -> Result<Respo
         .body(audio)
         .send()
         .await
-        .map_err(|_| anyhow!("Could not reach Vox transcription"))?;
+        .map_err(|_| Unreachable)?;
     if long && matches!(response.status().as_u16(), 400 | 413 | 504) {
         return Err(ProviderUnavailable.into());
+    }
+    if matches!(response.status().as_u16(), 408 | 429 | 503 | 504) {
+        return Err(Unreachable.into());
     }
     if response.status() == reqwest::StatusCode::BAD_GATEWAY {
         if let Ok(body) = response.json::<serde_json::Value>().await {
@@ -95,17 +119,32 @@ async fn upload(auth: &AuthManager, owner: &str, audio: Vec<u8>) -> Result<Respo
                 return Err(ProviderUnavailable.into());
             }
         }
-        bail!("Transcription failed (502 Bad Gateway)");
+        return Err(Unreachable.into());
     }
     ensure!(
         response.status().is_success(),
         "Transcription failed ({})",
         response.status()
     );
-    Ok(response
+    response
         .json::<Response>()
         .await
-        .map_err(|_| anyhow!("Invalid transcript"))?)
+        .map_err(|_| anyhow!("Invalid transcript"))
+}
+
+// Use the same authenticated timed Gemini route, without creating a capture
+// job, checkpoint, translation request or saved meeting.
+pub(crate) async fn benchmark(auth: &AuthManager, owner: &str, wav: Vec<u8>) -> Result<String> {
+    Ok(benchmark_text(upload(auth, owner, wav).await?))
+}
+
+fn benchmark_text(response: Response) -> String {
+    response
+        .segments
+        .into_iter()
+        .map(|s| s.text)
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 // Only read PCM up to the durable checkpoint. The writer can be updating the header.
@@ -127,11 +166,12 @@ fn recognize(
     owner: &str,
     source: Source,
     path: &Path,
-    offset: u64,
-    frames: u64,
+    range: std::ops::Range<u64>,
     stop: &AtomicBool,
+    fallback: Option<&OnceCell<PathBuf>>,
 ) -> Result<Vec<Segment>> {
-    cached_clip(source, path, offset, frames, stop, |wav| {
+    let (offset, frames) = (range.start, range.end - range.start);
+    let mut send = |wav| {
         let auth = app.state::<AuthManager>();
         let reply = tokio::runtime::Handle::current()
             .block_on(cancelable(stop, upload(&auth, owner, wav)))??;
@@ -139,9 +179,64 @@ fn recognize(
             std::fs::write(path.with_extension("long-windows"), [])?;
         }
         Ok(reply.segments)
-    })
+    };
+    let mut local = |wav: &[u8]| {
+        let model = fallback.context("Missing local engine")?;
+        if model.get().is_none() {
+            let models = crate::meeting_models::model_dir(app).map_err(anyhow::Error::msg)?;
+            let installed = vox_meeting_models::verify_base(&models)?.context(
+                "Gemini unavailable. Install Whisper Base or retry when connected. Audio retained.",
+            )?;
+            let _ = model.set(installed);
+        }
+        vox_meeting_recorder::embedded::supervised_clip(
+            &std::env::current_exe()?,
+            model.get().context("Whisper Base is missing")?,
+            path.parent().context("Missing capture folder")?,
+            wav,
+            source.as_str(),
+            stop,
+        )
+    };
+    let mut engines = Engines {
+        send: &mut send,
+        local: fallback.map(|_| &mut local as &mut Local<'_>),
+        offline: fallback.is_some_and(|cell| cell.get().is_some()),
+    };
+    resume_clip(source, path, offset, frames, stop, &mut engines)
 }
 
+type Local<'a> = dyn FnMut(&[u8]) -> Result<Vec<Segment>> + 'a;
+
+struct Engines<'a> {
+    send: &'a mut dyn FnMut(Vec<u8>) -> Result<Vec<Segment>>,
+    local: Option<&'a mut Local<'a>>,
+    offline: bool,
+}
+
+impl Engines<'_> {
+    fn run(&mut self, wav: Vec<u8>, frames: u64, stop: &AtomicBool) -> Result<Vec<Segment>> {
+        let Some(local) = &mut self.local else {
+            return (self.send)(wav);
+        };
+        if !self.offline {
+            match (self.send)(wav.clone()) {
+                // Retain the normal split/retry strategy for a rejected provider span.
+                Err(e)
+                    if e.is::<Unreachable>()
+                        || (e.is::<ProviderUnavailable>() && frames < 5 * 16000) =>
+                {
+                    self.offline = true;
+                }
+                result => return result,
+            }
+        }
+        ensure!(!stop.load(Ordering::SeqCst), "Transcription cancelled");
+        local(&wav)
+    }
+}
+
+#[cfg(test)]
 fn cached_clip(
     source: Source,
     path: &Path,
@@ -150,7 +245,18 @@ fn cached_clip(
     stop: &AtomicBool,
     mut send: impl FnMut(Vec<u8>) -> Result<Vec<Segment>>,
 ) -> Result<Vec<Segment>> {
-    resume_clip(source, path, offset, frames, stop, &mut send)
+    resume_clip(
+        source,
+        path,
+        offset,
+        frames,
+        stop,
+        &mut Engines {
+            send: &mut send,
+            local: None,
+            offline: false,
+        },
+    )
 }
 
 fn resume_clip(
@@ -159,7 +265,7 @@ fn resume_clip(
     offset: u64,
     frames: u64,
     stop: &AtomicBool,
-    send: &mut dyn FnMut(Vec<u8>) -> Result<Vec<Segment>>,
+    engines: &mut Engines<'_>,
 ) -> Result<Vec<Segment>> {
     ensure!(!stop.load(Ordering::SeqCst), "Transcription cancelled");
     let dir = path
@@ -215,7 +321,7 @@ fn resume_clip(
             if wav[44..].iter().all(|b| *b == 0) {
                 Ok(vec![])
             } else {
-                send(wav)
+                engines.run(wav, frames, stop)
             }
         };
         let completed = if split.exists() && frames >= 5 * 16000 {
@@ -234,14 +340,14 @@ fn resume_clip(
             turns
         } else {
             let mid = frames / 32 * 16;
-            let mut turns = resume_clip(source, path, offset, mid, stop, send)?;
+            let mut turns = resume_clip(source, path, offset, mid, stop, engines)?;
             turns.extend(resume_clip(
                 source,
                 path,
                 offset + mid,
                 frames - mid,
                 stop,
-                send,
+                engines,
             )?);
             // Children return meeting times. Parent caches are clip-relative.
             for turn in &mut turns {
@@ -251,18 +357,21 @@ fn resume_clip(
             turns
         };
         ensure!(valid(&result), "Invalid clip transcript");
-        let tmp = cache.with_extension(Uuid::new_v4().to_string());
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
+        // Never store a local or mixed transcript in the Gemini cache.
+        if !engines.offline {
+            let tmp = cache.with_extension(Uuid::new_v4().to_string());
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            let mut file = options.open(&tmp)?;
+            file.write_all(&serde_json::to_vec(&result)?)?;
+            file.sync_all()?;
+            std::fs::rename(tmp, cache)?;
         }
-        let mut file = options.open(&tmp)?;
-        file.write_all(&serde_json::to_vec(&result)?)?;
-        file.sync_all()?;
-        std::fs::rename(tmp, cache)?;
         result
     };
     for segment in &mut segments {
@@ -278,6 +387,7 @@ pub(crate) fn infer(
     source: Source,
     path: &Path,
     stop: &AtomicBool,
+    fallback: &OnceCell<PathBuf>,
 ) -> Result<Vec<Segment>> {
     let frames = std::fs::metadata(path)?.len().saturating_sub(44) / 2;
     ensure!(
@@ -288,7 +398,15 @@ pub(crate) fn infer(
     let mut offset = 0;
     while offset < frames {
         let count = window(path, offset).min(frames - offset);
-        turns.extend(recognize(app, owner, source, path, offset, count, stop)?);
+        turns.extend(recognize(
+            app,
+            owner,
+            source,
+            path,
+            offset..offset + count,
+            stop,
+            Some(fallback),
+        )?);
         offset += count;
     }
     Ok(turns)
@@ -302,34 +420,33 @@ pub(crate) fn preview(
     id: Uuid,
     stop: Arc<AtomicBool>,
 ) {
-    tauri::async_runtime::spawn(async move {
-        let mut offsets = [0u64; 2];
-        let mut drafts = [vec![], vec![]];
-        let mut delay = 2;
-        loop {
-            tokio::time::sleep(Duration::from_secs(delay)).await;
-            if stop.load(Ordering::SeqCst) {
-                return;
-            }
-            let Ok(store) = Store::open(&root, account) else {
-                return;
-            };
-            let Ok(meeting) = store.get(id) else { return };
-            if !matches!(
-                meeting.state,
-                MeetingState::Prepared | MeetingState::Recording
-            ) {
-                return;
-            }
-            let mut failed = false;
-            for (index, (source, available)) in [
-                (Source::System, meeting.system_frames),
-                (Source::Mic, meeting.mic_frames),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let offset = offsets[index];
+    // Each track owns its own cursor and retry delay. An unavailable lane
+    // must not stall the other one. Store updates are serialized by jobs.lock.
+    for source in [Source::System, Source::Mic] {
+        let (app, owner, root, stop) = (app.clone(), owner.clone(), root.clone(), stop.clone());
+        tauri::async_runtime::spawn(async move {
+            let mut offset = 0;
+            let mut drafts = Vec::new();
+            let mut delay = 2;
+            loop {
+                tokio::time::sleep(Duration::from_secs(delay)).await;
+                if stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                let Ok(store) = Store::open(&root, account) else {
+                    return;
+                };
+                let Ok(meeting) = store.get(id) else { return };
+                if !matches!(
+                    meeting.state,
+                    MeetingState::Prepared | MeetingState::Recording
+                ) {
+                    return;
+                }
+                let available = match source {
+                    Source::Mic => meeting.mic_frames,
+                    Source::System => meeting.system_frames,
+                };
                 let path = store
                     .recording_path(id)
                     .join(format!("{}.wav", source.as_str()));
@@ -349,35 +466,186 @@ pub(crate) fn preview(
                 let user = owner.clone();
                 let cancel = stop.clone();
                 let result = tauri::async_runtime::spawn_blocking(move || {
-                    recognize(&handle, &user, source, &path, offset, count, &cancel)
+                    recognize(
+                        &handle,
+                        &user,
+                        source,
+                        &path,
+                        offset..offset + count,
+                        &cancel,
+                        None,
+                    )
                 })
                 .await;
                 let Ok(Ok(turns)) = result else {
-                    failed = true;
+                    delay = (delay * 2).min(60);
                     continue;
                 };
-                offsets[index] += count;
+                if stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                delay = 2;
+                offset += count;
                 if turns.is_empty() {
                     continue;
                 }
-                drafts[index].extend(turns);
-                if store.preview_track(id, source, &drafts[index]).is_err() {
+                drafts.extend(turns);
+                if store.preview_track(id, source, &drafts).is_err() {
                     return;
                 }
                 let _ = app.emit("meeting-changed", id.to_string());
             }
-            if !failed {
-                delay = 2;
-            } else {
-                delay = (delay * 2).min(60);
-            }
-        }
-    });
+        });
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires VOX_DUAL_FIXTURE containing independent mic.wav and system.wav, verified model and worker"]
+    fn offline_dual_track_worker() {
+        use vox_meeting_recorder::embedded::supervised_clip;
+        let dir = PathBuf::from(std::env::var_os("VOX_DUAL_FIXTURE").unwrap());
+        let model = vox_meeting_models::verify_base(&dir).unwrap().unwrap();
+        let stop = AtomicBool::new(false);
+        let mut calls = 0;
+        let mut offline = false;
+        let mut results = vec![];
+        for source in [Source::Mic, Source::System] {
+            let path = dir.join(format!("{}.wav", source.as_str()));
+            let frames = (path.metadata().unwrap().len() - 44) / 2;
+            let mut engines = Engines {
+                send: &mut |_| {
+                    calls += 1;
+                    Err(Unreachable.into())
+                },
+                local: Some(&mut |wav| {
+                    supervised_clip(
+                        &dir.join("worker"),
+                        &model,
+                        &dir,
+                        wav,
+                        source.as_str(),
+                        &stop,
+                    )
+                }),
+                offline,
+            };
+            let transcript = resume_clip(source, &path, 0, frames, &stop, &mut engines).unwrap();
+            offline = engines.offline;
+            assert!(!transcript.is_empty());
+            results.push(transcript);
+        }
+        assert_eq!(calls, 1);
+        assert_ne!(results[0][0].text, results[1][0].text);
+        assert!(
+            results[0][0].start_ms < results[1][0].end_ms
+                && results[1][0].start_ms < results[0][0].end_ms
+        );
+    }
+
+    #[test]
+    fn offline_fallback_keeps_cached_windows_and_exact_source_times() {
+        let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("system.wav");
+        std::fs::write(&path, vec![1; 44 + 6 * FRAMES as usize]).unwrap();
+        let stop = AtomicBool::new(false);
+        let turn = |text: &str| {
+            vec![Segment {
+                start_ms: 100,
+                end_ms: 600,
+                text: text.into(),
+            }]
+        };
+        let mut calls = 0;
+        let mut engines = Engines {
+            send: &mut |_| {
+                calls += 1;
+                if calls == 1 {
+                    Ok(turn("Gemini"))
+                } else {
+                    Err(Unreachable.into())
+                }
+            },
+            local: Some(&mut |wav| {
+                assert_eq!(wav.len(), 44 + 2 * FRAMES as usize);
+                Ok(turn("Whisper"))
+            }),
+            offline: false,
+        };
+        for (index, label) in ["Gemini", "Whisper", "Whisper"].into_iter().enumerate() {
+            let result = resume_clip(
+                Source::System,
+                &path,
+                index as u64 * FRAMES,
+                FRAMES,
+                &stop,
+                &mut engines,
+            )
+            .unwrap();
+            assert_eq!(result[0].start_ms, 100 + index as u64 * 30000);
+            assert_eq!(result[0].text, label);
+        }
+        let cached = resume_clip(Source::System, &path, 0, FRAMES, &stop, &mut engines).unwrap();
+        assert_eq!(cached[0].text, "Gemini");
+        assert_eq!(calls, 2);
+        let restored = cached_clip(Source::System, &path, FRAMES, FRAMES, &stop, |_| {
+            Ok(turn("back online"))
+        })
+        .unwrap();
+        assert_eq!(restored[0].text, "back online");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn cancellation_and_authorization_failures_never_switch_engines() {
+        let mut engines = Engines {
+            send: &mut |_| bail!("account changed"),
+            local: Some(&mut |_| panic!("unexpected fallback")),
+            offline: false,
+        };
+        assert!(engines
+            .run(vec![1], 16000, &AtomicBool::new(false))
+            .is_err());
+        assert!(!engines.offline);
+        engines.offline = true;
+        assert!(engines.run(vec![1], 16000, &AtomicBool::new(true)).is_err());
+    }
+
+    #[tokio::test]
+    async fn comparison_sends_only_wav_and_uses_the_timed_route() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", server.local_addr().unwrap());
+        let url = connector_endpoint(&base, TRANSCRIPTIONS).unwrap();
+        let audio = crate::meeting_speech::wav(&vec![1; 16000]).unwrap();
+        let expected = audio.clone();
+        let endpoint = tokio::spawn(async move {
+            let (mut socket, _) = server.accept().await.unwrap();
+            let mut bytes = Vec::new();
+            while !bytes.ends_with(b"\r\n\r\n") {
+                bytes.push(socket.read_u8().await.unwrap());
+            }
+            let headers = String::from_utf8(bytes).unwrap().to_lowercase();
+            assert!(headers.starts_with(&format!("post {TRANSCRIPTIONS} ")));
+            assert!(headers.contains("x-vox-word-times: 1"));
+            assert!(headers.contains("content-type: audio/wav"));
+            assert!(headers.contains(&format!("content-length: {}", expected.len())));
+            let mut body = vec![0; expected.len()];
+            socket.read_exact(&mut body).await.unwrap();
+            assert_eq!(body, expected);
+            let reply = r#"{"max_clip_seconds":300,"segments":[{"start_ms":0,"end_ms":500,"text":"One"},{"start_ms":500,"end_ms":1000,"text":"two"}]}"#;
+            let message = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{reply}", reply.len());
+            socket.write_all(message.as_bytes()).await.unwrap();
+        });
+        let response = post_clip(url, "fixture", audio).await.unwrap();
+        endpoint.await.unwrap();
+        assert_eq!(benchmark_text(response), "One two");
+    }
+
     #[test]
     fn failed_clip_resumes_without_resending_completed_audio_or_shifting_times_twice() {
         let dir = std::env::temp_dir().join(Uuid::new_v4().to_string());

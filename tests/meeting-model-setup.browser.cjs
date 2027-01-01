@@ -18,6 +18,7 @@ const assert = require("node:assert/strict");
       name: "Local speech recognition",
     });
     await expect(dialog).toContainText("148 MB download");
+    await expect(dialog).toContainText("101 MB for NVIDIA TitaNet");
     await expect(dialog).toContainText(
       "It sends no meeting audio or transcript",
     );

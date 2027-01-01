@@ -38,8 +38,8 @@ const items: [Kind, string, string, string][] = [
   ],
   [
     "slack",
-    "Slack meeting detection",
-    "Optional. Reads Slack huddle controls for mute state and active speaker names. Skip this for ordinary recording.",
+    "Meet and Slack controls",
+    "Optional. Reads mute controls and speaker labels in Slack huddles and Google Meet. Vox uses browser Accessibility when the Chrome extension is unavailable.",
     "Accessibility",
   ],
 ];
@@ -55,7 +55,9 @@ export function PermissionSetup() {
           <h2 id="permissions-title" className="vox-section-title">
             macOS permissions
           </h2>
-          <p>Review meeting audio, Home location, alerts and Slack access.</p>
+          <p>
+            Review meeting audio, Meet and Slack controls, location and alerts.
+          </p>
         </div>
         <Button
           size="sm"
@@ -190,9 +192,9 @@ function Guide({ port }: { port: PermissionPort }) {
           );
           const scoped = kind === "slack" && state === "scoped";
           const path = scoped
-            ? "System & App Protection Override (macOS 27.3 or later). Add Vox and choose Slack only. Skip if you can’t limit access to Slack."
+            ? "System & App Protection Override (macOS 27.3 or later). Add Vox and select only the apps you use for calls, such as Slack or your Meet browser."
             : kind === "slack" && state === "unknown"
-              ? "On macOS 27.3 or later, choose Slack only in System & App Protection Override. On older versions, check Accessibility."
+              ? "On macOS 27.3 or later, select your Meet browser or Slack in System & App Protection Override. On older versions, check Accessibility."
               : pane;
           const action =
             request && waiting !== kind ? "Request access" : "Open Settings";

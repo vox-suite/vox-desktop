@@ -1,10 +1,12 @@
 import { useEffect, useSyncExternalStore } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
+import { invoke, isTauri } from "@tauri-apps/api/core";
 import { check as checkUpdate, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { platform } from "@/platform";
 
 type AppUpdate = {
+  version: string | null;
   required: boolean;
   latest: string | null;
   downloaded: boolean;
@@ -15,6 +17,7 @@ type AppUpdate = {
 
 const RELEASES = "https://github.com/vox-suite/vox-desktop/releases/latest";
 let state: AppUpdate = {
+  version: isTauri() ? null : __APP_VERSION__,
   downloaded: false,
   required: false,
   latest: null,
@@ -87,15 +90,23 @@ async function check() {
   publish({ busy: true, message: "Checking for updates…" });
   let candidate: Update | null = null;
   try {
+    // Tauri release builds can override the package.json version.
+    if (!state.version) {
+      const version = await getVersion().catch(() => null);
+      if (version) publish({ version });
+    }
     // A policy endpoint failure must not prevent signed release discovery.
-    void platform()
-      .http.request<{ status: string }>({
-        method: "GET",
-        path: "/v1/app/version",
-        query: { platform: "desktop", version: __APP_VERSION__ },
-      })
-      .then(({ status }) => publish({ required: status === "update_required" }))
-      .catch(() => {});
+    if (state.version)
+      void platform()
+        .http.request<{ status: string }>({
+          method: "GET",
+          path: "/v1/app/version",
+          query: { platform: "desktop", version: state.version },
+        })
+        .then(({ status }) =>
+          publish({ required: status === "update_required" }),
+        )
+        .catch(() => {});
     candidate = await checkUpdate({ timeout: 30000 });
     if (candidate && candidate.version !== available?.version) {
       const version = candidate.version;

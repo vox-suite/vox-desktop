@@ -98,7 +98,8 @@ export function HomeShell({
   const surface = useHome(
     connectionAccount,
     showWorkspaceFeatures,
-    foreground && activeTab === "agent",
+    activeTab === "agent",
+    foreground,
   );
   const openMeeting = (id: string, at?: number) => {
     void meetingLibrary(connectionAccount).select(id, at);

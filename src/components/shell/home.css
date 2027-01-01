@@ -141,10 +141,6 @@
   color: var(--muted-foreground);
   margin-left: auto;
 }
-.home-placeholder {
-  height: 60px;
-  width: 200px;
-}
 .home-call,
 .home-map-message {
   top: var(--home-inset);

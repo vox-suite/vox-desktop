@@ -8,11 +8,18 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
   const browser = await webkit.launch();
   try {
     const page = await browser.newPage();
+    await page.addInitScript(() => {
+      window.isTauri = true;
+    });
     await page.clock.install();
     await page.goto(url + "/screenshots.html?screen=settings");
     const panel = page.getByRole("region", { name: "Software updates" });
     const button = (name) => panel.getByRole("button", { name });
     await expect(panel).toContainText("Vox is up to date.");
+    await expect(panel).toContainText("Vox Desktop · v1.2.3-rc.4");
+    await expect(page.locator('[data-sidebar="header"]')).toContainText(
+      "v1.2.3-rc.4",
+    );
     await page.evaluate(() => {
       const api = window.__TAURI_INTERNALS__;
       const invoke = api.invoke;

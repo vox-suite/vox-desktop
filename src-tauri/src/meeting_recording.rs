@@ -145,7 +145,7 @@ pub async fn meeting_recording_status(
                 if status.phase == "recording" {
                     let path = store.recording_path(id);
                     status.mic_gate = status.adapter_path.as_deref().map(|p| {
-                        match vox_meeting_recorder::signals::Frame::read(p)
+                        match vox_meeting_recorder::signals::Frame::read_adapter(p)
                             .filter(|f| f.joined)
                             .and_then(|f| f.muted)
                         {
@@ -205,6 +205,12 @@ pub(crate) fn start_recording(
             .map(|s| dir.join(s)),
         _ => None,
     };
+    #[cfg(target_os = "macos")]
+    let requested = state_path
+        .as_deref()
+        .and_then(|p| p.file_name()?.to_str())
+        .or(adapter)
+        .map(str::to_owned);
     let root = root(app)?;
     let recording_state = app.state::<RecordingState>();
     let mut job = recording_state
@@ -265,6 +271,21 @@ pub(crate) fn start_recording(
                     !worker_stop.load(Ordering::SeqCst),
                     "Recording cancelled before starting"
                 );
+                #[cfg(target_os = "macos")]
+                let observer =
+                    crate::meeting_detection::meet::observe(&dir, requested.as_deref(), !automatic);
+                #[cfg(target_os = "macos")]
+                let state_path = if let Some((path, _)) = &observer {
+                    let state = notification_app.state::<RecordingState>();
+                    if let Ok(mut current) = state.capture.lock() {
+                        if let Some(job) = current.as_mut().filter(|j| j.status.id == Some(id)) {
+                            job.status.adapter_path = Some(path.clone());
+                        }
+                    }
+                    Some(path.clone())
+                } else {
+                    state_path
+                };
                 #[cfg(target_os = "macos")]
                 let pid = state_path
                     .as_deref()
@@ -577,7 +598,8 @@ pub(crate) async fn start_transcription(
         let worker_owner = owner.clone();
         let retry_root = root.clone();
         let task = tauri::async_runtime::spawn_blocking(move || -> anyhow::Result<()> {
-            vox_meeting_recorder::processing::transcribe_meeting(
+            let fallback = std::cell::OnceCell::new();
+            vox_meeting_recorder::processing::finalize(
                 &root,
                 account,
                 id,
@@ -590,6 +612,7 @@ pub(crate) async fn start_transcription(
                             source,
                             audio,
                             &worker_stop,
+                            &fallback,
                         );
                     };
                     let name = source.as_str();
@@ -622,6 +645,50 @@ pub(crate) async fn start_transcription(
                             text: s.text,
                         })
                         .collect())
+                },
+                || None,
+                |folder, tracks, call, created| {
+                    let known = crate::meeting_speech::eligible(account, created);
+                    let Some(track) =
+                        vox_meeting_diarization::select_for(tracks, call, !known.is_empty())
+                    else {
+                        return Ok(Default::default());
+                    };
+                    let models = crate::meeting_models::model_dir(&worker_app)
+                        .map_err(anyhow::Error::msg)?;
+                    let model = if c.is_none() && fallback.get().is_none() {
+                        tokio::runtime::Handle::current().block_on(
+                            vox_meeting_models::install_voice(&models, &worker_stop, |_, _| {}),
+                        )?
+                    } else {
+                        // Offline transcription must never initiate network access.
+                        let Some(model) = vox_meeting_models::verify_voice(&models)? else {
+                            return Ok(Default::default());
+                        };
+                        model
+                    };
+                    worker_app
+                        .state::<crate::meeting_models::MeetingModelsState>()
+                        .voice_installed();
+                    let labels = vox_meeting_diarization::identify_with_profiles(
+                        &model,
+                        folder,
+                        track,
+                        &worker_stop,
+                        &known,
+                    )?;
+                    // A profile may have been forgotten during extraction.
+                    if !known.is_empty()
+                        && crate::meeting_speech::eligible(account, created).len() != known.len()
+                    {
+                        return vox_meeting_diarization::identify(
+                            &model,
+                            folder,
+                            track,
+                            &worker_stop,
+                        );
+                    }
+                    Ok(labels)
                 },
             )
         });

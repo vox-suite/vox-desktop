@@ -1,0 +1,12 @@
+[package]
+name = "vox-meeting-diarization"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+anyhow = "1"
+hound = "3.5"
+sherpa-onnx = "=2.0.4"
+vox-meeting-store = { path = "../meeting-store" }
+serde = { version = "1", features = ["derive"] }

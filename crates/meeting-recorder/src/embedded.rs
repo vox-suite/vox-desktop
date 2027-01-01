@@ -21,7 +21,30 @@ pub fn transcribe(
         "Local transcription cancelled"
     );
     ensure!(matches!(source, "mic" | "system"), "Unknown audio source");
-    let mut reader = hound::WavReader::open(audio)?;
+    decode(model, hound::WavReader::open(audio)?, source, stopped)
+}
+
+// Short benchmark clips stay in memory and use the identical Whisper settings.
+pub fn benchmark(model: &Path, wav: &[u8]) -> Result<String> {
+    let segments = decode(
+        model,
+        hound::WavReader::new(wav)?,
+        "mic",
+        Arc::new(AtomicBool::new(false)),
+    )?;
+    Ok(segments
+        .into_iter()
+        .map(|s| s.text)
+        .collect::<Vec<_>>()
+        .join(" "))
+}
+
+fn decode<R: std::io::Read>(
+    model: &Path,
+    mut reader: hound::WavReader<R>,
+    source: &str,
+    stopped: Arc<AtomicBool>,
+) -> Result<Vec<Segment>> {
     let spec = reader.spec();
     ensure!(
         spec.channels == 1
@@ -97,6 +120,39 @@ pub fn transcribe(
         offset += length;
     }
     Ok(result)
+}
+
+/// Reuse the supervised Whisper worker for a single echo-filtered window.
+/// Scratch audio and worker output never outlive the private capture job.
+pub fn supervised_clip(
+    binary: &Path,
+    model: &Path,
+    directory: &Path,
+    wav: &[u8],
+    source: &str,
+    stop: &AtomicBool,
+) -> Result<Vec<vox_meeting_store::Segment>> {
+    let scratch = tempfile::tempdir_in(directory)?;
+    let audio = scratch.path().join("window.wav");
+    std::fs::write(&audio, wav)?;
+    let segments = supervised(
+        binary,
+        model,
+        &audio,
+        &scratch.path().join("result"),
+        source,
+        stop,
+        std::time::Duration::from_secs(600),
+    )?;
+    Ok(segments
+        .into_iter()
+        .filter(|s| s.end_ms > s.start_ms)
+        .map(|s| vox_meeting_store::Segment {
+            start_ms: s.start_ms,
+            end_ms: s.end_ms,
+            text: s.text,
+        })
+        .collect())
 }
 
 /// Runs the bundled engine in a disposable desktop worker with parent-EOF shutdown.
@@ -182,4 +238,16 @@ mod tests {
         .to_string()
         .contains("cancelled"));
     }
+}
+
+#[test]
+#[ignore = "requires VOX_VOICE_FIXTURE with Whisper Base and JFK speech"]
+fn in_memory_benchmark() {
+    let dir = std::path::PathBuf::from(std::env::var_os("VOX_VOICE_FIXTURE").unwrap());
+    let text = benchmark(
+        &dir.join("ggml-base-5359861.bin"),
+        &std::fs::read(dir.join("jfk.wav")).unwrap(),
+    )
+    .unwrap();
+    assert!(text.to_lowercase().contains("country"));
 }

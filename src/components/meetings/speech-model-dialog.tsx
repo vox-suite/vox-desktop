@@ -24,7 +24,7 @@ export function SpeechModelDialog({ session }: { session: RecordingSession }) {
     "cancelling",
     "uninitialized",
   ].includes(phase);
-  const total = model?.total_bytes ?? 147951465;
+  const total = model?.total_bytes ?? 249356958;
   const done = Math.min(total, model?.downloaded_bytes ?? 0);
   const label =
     phase === "downloading"
@@ -51,8 +51,8 @@ export function SpeechModelDialog({ session }: { session: RecordingSession }) {
         <DialogHeader>
           <DialogTitle>Local speech recognition</DialogTitle>
           <DialogDescription>
-            Download the speech model once, then transcribe meetings on this
-            computer without an internet connection.
+            Transcribe meetings and distinguish speakers on this computer. Vox
+            only remembers voices you explicitly save in Speech tools.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
@@ -79,13 +79,18 @@ export function SpeechModelDialog({ session }: { session: RecordingSession }) {
               <p className="mt-1 text-xs text-muted-foreground">
                 {model?.engine === "custom"
                   ? "Uses the engine and model files you selected."
-                  : "148 MB download · bundled speech engine · runs on your CPU"}
+                  : "148 MB download for Whisper + 101 MB for NVIDIA TitaNet"}
               </p>
             </div>
           </div>
           <div className="space-y-2 rounded-lg border border-border bg-surface p-3">
             <p role="status" className="text-sm font-medium">
               {label}
+              {modelReady && model?.voice_ready === false && !working && (
+                <span className="block text-xs text-muted-foreground">
+                  Speaker matching is unavailable on this device.
+                </span>
+              )}
             </p>
             {phase === "downloading" && (
               <>
@@ -115,8 +120,9 @@ export function SpeechModelDialog({ session }: { session: RecordingSession }) {
             </Alert>
           )}
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Setup downloads model weights from Hugging Face. It sends no meeting
-            audio or transcript. Vox checks the model checksum before use.
+            Setup downloads verified models from Hugging Face and GitHub. It
+            sends no meeting audio or transcript. TitaNet Large uses the CC BY
+            4.0 license.
           </p>
           <details className="border-t border-line pt-3">
             <summary className="cursor-pointer text-xs text-muted-foreground">
@@ -152,11 +158,16 @@ export function SpeechModelDialog({ session }: { session: RecordingSession }) {
             >
               Cancel download
             </Button>
-          ) : !working && (!modelReady || model?.engine === "custom") ? (
+          ) : !working &&
+            (!modelReady ||
+              model?.engine === "custom" ||
+              model?.voice_ready === false) ? (
             <Button disabled={busy} onClick={() => void session.installModel()}>
               {phase === "failed" || phase === "cancelled"
                 ? "Retry download"
-                : "Download local model"}
+                : modelReady && model?.engine === "bundled"
+                  ? "Download speaker model"
+                  : "Download local model"}
             </Button>
           ) : null}
         </DialogFooter>

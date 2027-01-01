@@ -46,6 +46,13 @@ export const tauriPlatform: Platform = {
     onChanged: (onChange) =>
       listen<string>("meeting-changed", ({ payload }) => onChange(payload)),
     ask: (id, view, question) => invoke("meeting_ask", { id, view, question }),
+    speechTools: {
+      profiles: (accountId, operation) =>
+        invoke("meeting_voice_profiles", { accountId, operation }),
+      compare: (accountId, audio, consent, runId) =>
+        invoke("meeting_benchmark", { accountId, audio, consent, runId }),
+      cancel: (runId) => invoke("meeting_cancel_benchmark", { runId }),
+    },
     autoRecording: {
       get: () => invoke("meeting_auto_recording"),
       setupAdapter: (adapter) => invoke("meeting_adapter_setup", { adapter }),
@@ -70,6 +77,8 @@ export const tauriPlatform: Platform = {
     list: (offset, limit, search) =>
       invoke("meeting_list", { offset, limit, search }),
     pending: () => invoke("meeting_pending"),
+    renameSpeaker: (accountId, id, speaker) =>
+      invoke("meeting_rename_speaker", { accountId, id, speaker }),
     rename: (accountId, id, title) =>
       invoke("meeting_rename", { accountId, id, title }),
     get: (id) => invoke("meeting_get", { id }),

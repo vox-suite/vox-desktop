@@ -67,14 +67,14 @@ fn protected(word: &str) -> bool {
 
 // Minimum word edits to match the whole microphone turn inside a nearby
 // playback span. The provider often splits the same sentence differently.
-fn matches_playback(mic: &[String], playback: &[(u64, String)]) -> bool {
+fn matches_playback(mic: &[String], playback: &[(u64, String, usize)]) -> bool {
     let budget = (mic.len() / 4).min(12);
     if playback.len() + budget < mic.len() || mic.len() < 3 {
         return false;
     }
     if playback
         .windows(mic.len())
-        .any(|w| w.iter().map(|(_, v)| v).eq(mic))
+        .any(|w| w.iter().map(|(_, v, _)| v).eq(mic))
     {
         return true;
     }
@@ -86,7 +86,7 @@ fn matches_playback(mic: &[String], playback: &[(u64, String)]) -> bool {
     let mut row = prev.clone();
     for word in mic {
         row[0] = prev[0] + cost(word);
-        for (j, (_, other)) in playback.iter().enumerate() {
+        for (j, (_, other, _)) in playback.iter().enumerate() {
             let change = if word == other {
                 0
             } else {
@@ -113,9 +113,11 @@ fn timed_words(turn: &SavedSegment) -> impl Iterator<Item = (u64, String)> {
 }
 
 pub(crate) fn clean(tracks: &mut [Track]) {
-    for track in tracks.iter_mut() {
+    // Distinct remote participants may say the same thing simultaneously.
+    // Never collapse their evidence into one turn based on text alone.
+    for track in tracks.iter_mut().filter(|t| t.source == Source::Mic) {
         track.segments.dedup_by(|next, last| {
-            if next.start_ms >= last.end_ms {
+            if next.start_ms >= last.end_ms || next.speaker != last.speaker {
                 return false;
             }
             let tokens = words(&next.text);
@@ -129,7 +131,20 @@ pub(crate) fn clean(tracks: &mut [Track]) {
     let Some(system) = tracks.iter().find(|t| t.source == Source::System) else {
         return;
     };
-    let mut playback: Vec<_> = system.segments.iter().flat_map(timed_words).collect();
+    // A text match must be explainable by one playback speaker. Combining
+    // interleaved words from different voices can erase an independent reply.
+    let mut playback = Vec::new();
+    let mut block = 0;
+    let mut previous: Option<&SavedSegment> = None;
+    let mut active_until = 0;
+    for turn in &system.segments {
+        if previous.is_some_and(|p| p.speaker != turn.speaker) || turn.start_ms < active_until {
+            block += 1;
+        }
+        playback.extend(timed_words(turn).map(|(ms, word)| (ms, word, block)));
+        active_until = active_until.max(turn.end_ms);
+        previous = Some(turn);
+    }
     playback.sort_by_key(|item| item.0);
     let Some(mic) = tracks.iter_mut().find(|t| t.source == Source::Mic) else {
         return;
@@ -140,8 +155,8 @@ pub(crate) fn clean(tracks: &mut [Track]) {
             return true;
         }
         let margin = if tokens.len() == 3 { 1000 } else { 3000 };
-        let first = playback.partition_point(|(ms, _)| *ms < t.start_ms.saturating_sub(margin));
-        let end = playback.partition_point(|(ms, _)| *ms <= t.end_ms + margin);
+        let first = playback.partition_point(|(ms, _, _)| *ms < t.start_ms.saturating_sub(margin));
+        let end = playback.partition_point(|(ms, _, _)| *ms <= t.end_ms + margin);
         if end - first > 512 {
             return true;
         }
@@ -150,7 +165,7 @@ pub(crate) fn clean(tracks: &mut [Track]) {
             return true;
         }
         let is_echo = |phrase: &[String]| {
-            near.chunk_by(|a, b| b.0 - a.0 <= 2000)
+            near.chunk_by(|a, b| a.2 == b.2 && b.0 - a.0 <= 2000)
                 .any(|chunk| matches_playback(phrase, chunk))
         };
         // Keep independent sentences in a mixed turn, including short replies.
@@ -187,8 +202,8 @@ mod tests {
             text: text.into(),
         }
     }
-    fn reference(text: &str) -> Vec<(u64, String)> {
-        words(text).into_iter().map(|s| (0, s)).collect()
+    fn reference(text: &str) -> Vec<(u64, String, usize)> {
+        words(text).into_iter().map(|s| (0, s, 0)).collect()
     }
     #[test]
     fn preserves_different_claims_and_short_replies() {
@@ -212,6 +227,32 @@ mod tests {
             &reference("I think we could ship this draft today.")
         ));
     }
+    #[test]
+    fn interleaved_remote_words_cannot_manufacture_a_mic_echo() {
+        let mut a = turn("a", 0, "alpha gamma");
+        a.speaker = Some("A".into());
+        let mut b = turn("b", 100, "beta delta");
+        b.speaker = Some("B".into());
+        let mut tracks = [
+            Track {
+                source: Source::System,
+                segments: vec![
+                    a,
+                    b,
+                    turn("c", 2000, "I agree too"),
+                    turn("d", 2200, "I agree too"),
+                ],
+            },
+            Track {
+                source: Source::Mic,
+                segments: vec![turn("mic", 0, "alpha beta gamma delta")],
+            },
+        ];
+        clean(&mut tracks);
+        assert_eq!(tracks[0].segments.len(), 4);
+        assert_eq!(tracks[1].segments[0].id, "mic");
+    }
+
     #[test]
     fn removes_only_nearby_echoes_even_across_turn_boundaries() {
         let mut tracks = [

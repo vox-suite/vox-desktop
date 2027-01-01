@@ -1,19 +1,34 @@
 import { WorkspaceState } from "@/components/ui/workspace-state";
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Mic, Monitor } from "lucide-react";
+import { AudioLines, Mic, Monitor, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { IconTile } from "@/components/ui/icon-tile";
 import { formatTranscriptTime } from "@/features/meetings/transcript-time";
-import type { Meeting, MeetingSource } from "@/features/meetings/types";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import type {
+  Meeting,
+  MeetingSource,
+  SpeakerRename,
+} from "@/features/meetings/types";
 
 import type { TranscriptTurn } from "./conversation-turns";
 
 const PAGE_SIZE = 200;
 
 function TranscriptTimeline({
+  onEdit,
   turns,
   segmentId,
 }: {
+  onEdit?: (turn: TranscriptTurn, opener: HTMLButtonElement) => void;
   turns: TranscriptTurn[];
   segmentId?: string;
 }) {
@@ -69,10 +84,23 @@ function TranscriptTimeline({
                 ) : (
                   <Monitor className="size-3" aria-hidden />
                 )}
-                {turn.speaker ??
+                {onEdit && turn.speaker ? (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    className="h-auto min-h-6 px-1 whitespace-normal wrap-anywhere"
+                    aria-label={`Rename speaker ${turn.speaker}`}
+                    onClick={(event) => onEdit(turn, event.currentTarget)}
+                  >
+                    {turn.speaker}
+                    <Pencil className="size-3" aria-hidden />
+                  </Button>
+                ) : (
+                  (turn.speaker ??
                   (turn.source === "mic"
                     ? "Your microphone"
-                    : "Computer audio")}
+                    : "Computer audio"))
+                )}
               </span>
               <p className="mt-1 select-text wrap-break-word whitespace-pre-wrap text-sm leading-relaxed">
                 {turn.text}
@@ -88,15 +116,35 @@ function TranscriptTimeline({
 
 export function MeetingTranscript({
   delayed,
+  renameSpeaker,
   meeting,
   turns,
   segmentId,
 }: {
   meeting: Meeting;
+  renameSpeaker?: (edit: SpeakerRename) => Promise<void>;
   delayed?: boolean;
   turns: TranscriptTurn[];
   segmentId?: string;
 }) {
+  const [editing, setEditing] = useState<SpeakerRename>();
+  const opener = useRef<HTMLButtonElement>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const name = editing?.name.trim() ?? "";
+  const duplicate =
+    editing &&
+    turns.some(
+      (t) =>
+        t.source === editing.source &&
+        t.speaker !== editing.previous &&
+        t.speaker?.trim().toLowerCase() === name.toLowerCase(),
+    );
+  const invalid =
+    name.includes("[") ||
+    name.includes("]") ||
+    new TextEncoder().encode(name).length > 192;
+  const valid = !!name && name !== editing?.previous && !duplicate && !invalid;
   const [source, setSource] = useState<MeetingSource | "all">("all");
   const hasBothSources =
     turns.some((turn) => turn.source === "mic") &&
@@ -194,7 +242,103 @@ export function MeetingTranscript({
             clocks.
           </p>
         )}
-      <TranscriptTimeline key={source} turns={visible} segmentId={segmentId} />
+      <TranscriptTimeline
+        key={source}
+        turns={visible}
+        segmentId={segmentId}
+        onEdit={
+          renameSpeaker
+            ? (turn, button) => {
+                if (!turn.speaker) return;
+                opener.current = button;
+                setError("");
+                setEditing({
+                  source: turn.source,
+                  previous: turn.speaker,
+                  name: turn.speaker,
+                  revision: meeting.revision,
+                });
+              }
+            : undefined
+        }
+      />
+      <Dialog
+        open={!!editing}
+        onOpenChange={(open) => {
+          if (!saving && !open) setEditing(undefined);
+        }}
+      >
+        <DialogContent
+          showCloseButton={!saving}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            opener.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Rename speaker</DialogTitle>
+            <DialogDescription className="wrap-anywhere">
+              Change every “{editing?.previous}” label on{" "}
+              {editing?.source === "mic"
+                ? "the microphone track"
+                : "the computer audio track"}{" "}
+              in this meeting. The recap and tasks stay unchanged.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (!editing || !renameSpeaker || !valid || saving) return;
+              setSaving(true);
+              try {
+                await renameSpeaker({ ...editing, name });
+                setEditing(undefined);
+              } catch {
+                setError(
+                  "Couldn’t save this name. Reopen the meeting and try again.",
+                );
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            <Input
+              aria-label="Speaker name"
+              maxLength={96}
+              disabled={saving}
+              value={editing?.name ?? ""}
+              onFocus={(event) => event.target.select()}
+              onChange={(event) => {
+                setError("");
+                if (editing)
+                  setEditing({ ...editing, name: event.target.value });
+              }}
+            />
+            {(error || duplicate || invalid) && (
+              <p role="alert" className="text-sm text-destructive">
+                {error ||
+                  (duplicate
+                    ? "Another speaker already uses that name."
+                    : "Use a shorter name without square brackets.")}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={saving}
+                onClick={() => setEditing(undefined)}
+              >
+                Cancel
+              </Button>
+              <Button disabled={!valid || saving}>
+                {saving ? "Saving…" : "Save name"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

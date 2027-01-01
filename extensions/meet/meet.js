@@ -21,10 +21,19 @@
     }
     const names = new Set();
     if (leave) {
-      for (const el of document.querySelectorAll(
-        '[data-is-speaking="true"],[data-speaking="true"],[aria-label$=" is speaking" i],[aria-label^="Speaking: " i],[data-participant-id] .IisKdb',
-      )) {
+      // Prefer explicit activity over Meet's version-dependent tile classes.
+      // A stale visual ring must not override a current speaking announcement.
+      const explicit = document.querySelectorAll(
+        '[data-is-speaking="true"],[data-speaking="true"],[aria-label$=" is speaking" i],[aria-label^="Speaking: " i]',
+      );
+      const active = explicit.length
+        ? explicit
+        : document.querySelectorAll(
+            "[data-participant-id] .IisKdb, [data-participant-id] .v5h6Xc, [data-participant-id].v5h6Xc",
+          );
+      for (const el of active) {
         const tile = el.closest("[data-participant-id]");
+        if (tile?.closest('[aria-hidden="true"],[hidden]')) continue;
         const label = el.getAttribute("aria-label") || "";
         const name = (
           label.match(/^(.+) is speaking$/i)?.[1] ||
@@ -32,11 +41,11 @@
           tile
             ?.querySelector("[data-self-name]")
             ?.getAttribute("data-self-name") ||
-          tile?.querySelector(".zWGUib,.XEazBc,.dwSJ2e")?.textContent ||
+          tile?.querySelector(".zWGUib,.XEazBc,.dwSJ2e,.notranslate")?.textContent ||
           ""
         ).trim();
         if (name && !/^(you|me)$|\(you\)$|presenting/i.test(name))
-          names.add(name.slice(0, 96));
+          names.add(name.normalize("NFKC").replace(/\s+/g, " ").slice(0, 96));
       }
     }
     const frame = {

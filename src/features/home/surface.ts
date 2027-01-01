@@ -9,7 +9,10 @@ export type Totals = {
   spending_error: boolean;
   meetings_error: boolean;
 };
-export type Surface = Widgets & { totals: Totals | null };
+export type Surface = Widgets & {
+  spendingTotals: Totals | null | undefined;
+  meetingTotals: Totals | null | undefined;
+};
 
 const changed = "vox-home-widgets";
 function subscribe(notify: () => void) {

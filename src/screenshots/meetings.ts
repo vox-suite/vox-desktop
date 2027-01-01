@@ -79,10 +79,14 @@ const pendingCaptures = new Map<string, Meeting>();
 export const meetingFixture = {
   draft: (id: string, text: string) => {
     const meeting = get(id);
-    meeting.tracks = [{
-      source: "system",
-      segments: [{ id: id + ":system:draft:0", start_ms: 0, end_ms: 1200, text }],
-    }];
+    meeting.tracks = [
+      {
+        source: "system",
+        segments: [
+          { id: id + ":system:draft:0", start_ms: 0, end_ms: 1200, text },
+        ],
+      },
+    ];
     for (const listener of summaryListeners) listener(id);
   },
   captureEnded: () => {
@@ -234,7 +238,38 @@ const createFixtureMeeting = async (title: string) => {
   return structuredClone(m);
 };
 
+const voiceFixtures = new Map<
+  string,
+  import("@/features/meetings/types").VoiceProfile[]
+>();
 export const meetingFixturePort: MeetingsPort = {
+  speechTools: {
+    async profiles(accountId, action) {
+      let voices = voiceFixtures.get(accountId) ?? [];
+      if (action.kind === "forget")
+        voices = voices.filter((v) => v.id !== action.id);
+      if (action.kind === "enroll" && action.consent)
+        voices = [
+          ...voices,
+          {
+            name: action.name,
+            id: crypto.randomUUID(),
+            consent_ms: Date.now(),
+          },
+        ];
+      voiceFixtures.set(accountId, voices);
+      return voices;
+    },
+    cancel: async () => {},
+    async compare(_accountId, _audio, consent) {
+      if (!consent) throw Error("Missing permission");
+      return {
+        seconds: 10,
+        whisper: { text: "The next step is to review.", elapsed_ms: 1640 },
+        gemini: { text: "The next step is review.", elapsed_ms: 480 },
+      };
+    },
+  },
   onRecapReady: async (listener) => {
     readyListeners.add(listener);
     return () => {
@@ -271,6 +306,18 @@ export const meetingFixturePort: MeetingsPort = {
     if (meetingFixture.failGetId === id)
       throw Error("Could not open this meeting");
     return structuredClone(get(id));
+  },
+  renameSpeaker: async (_accountId, id, edit) => {
+    const meeting = get(id);
+    if (meeting.revision !== edit.revision) throw Error("Meeting changed");
+    for (const track of meeting.tracks) {
+      if (track.source !== edit.source) continue;
+      for (const turn of track.segments) {
+        if (turn.speaker === edit.previous) turn.speaker = edit.name;
+      }
+    }
+    meeting.revision++;
+    for (const listener of summaryListeners) listener(id);
   },
   rename: async (_accountId, id, title) => {
     get(id).title = title;

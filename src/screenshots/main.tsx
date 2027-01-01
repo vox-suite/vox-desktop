@@ -25,6 +25,7 @@ if (!import.meta.env.DEV)
 // Isolate all native, network, and cache calls from personal account data.
 const internals = {
   invoke: async (cmd: string) =>
+    cmd === "plugin:app|version" ? "1.2.3-rc.4" :
     new URLSearchParams(location.search).get("screen") === "verification" &&
     cmd === "get_auth_state"
       ? {
@@ -458,6 +459,14 @@ const mock: Platform = {
       const b = (body ?? {}) as Record<string, unknown>;
       if (path === "/v1/connector-accounts/home/widgets") {
         window.dispatchEvent(new CustomEvent("widget-request", { detail: b }));
+        if (b.spending && location.search.includes("hold-spending")) {
+          await new Promise<void>((resolve) =>
+            window.addEventListener("release-spending", () => resolve(), { once: true }),
+          );
+        }
+        if (b.meetings && location.search.includes("fail-meetings")) {
+          throw new Error("Meeting time unavailable");
+        }
         return {
           as_of: new Date().toISOString(),
           spending_minor: b.spending && !location.search.includes("empty") ? 156050 : null,

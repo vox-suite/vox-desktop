@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { platform } from "@/platform";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
 import {
@@ -7,19 +7,38 @@ import {
   timelineChanged,
 } from "@/features/live-events";
 import { resolveTimelineFilter } from "@/features/timeline/filters";
-import { useWidgets, type Surface, type Totals } from "./surface";
+import { useWidgets, type Surface, type Totals, type Widgets } from "./surface";
 
-export function useHome(
+type Snapshot = { key: string; until: number; totals: Totals | null };
+
+function subscribeVisibility(update: () => void) {
+  document.addEventListener("visibilitychange", update);
+  return () => document.removeEventListener("visibilitychange", update);
+}
+
+function isVisible() {
+  return !document.hidden;
+}
+
+// Finance and Meetings have independent response times and live events. Keep
+// only the current view in memory. Do not persist private totals on disk.
+function useWidget(
+  kind: keyof Widgets,
   account: string,
-  enabled: boolean,
+  timezone: string,
+  visible: boolean,
   foreground: boolean,
 ) {
-  const { timezone } = useDesktopContext();
-  const { spending, meetings } = useWidgets(account);
-  const key = JSON.stringify([account, timezone, spending, meetings]);
-  const [snapshot, setSnapshot] = useState<{ key: string; surface: Surface }>();
+  const key = JSON.stringify([account, timezone, kind]);
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  // A visible Mac window can lack keyboard focus during launch or sign-in.
+  // Finish the initial read, then pause refreshes until focus returns.
+  const active = visible && (foreground || snapshot?.key !== key);
+  const pending = useRef<{ key: string; request: Promise<Totals> } | null>(
+    null,
+  );
   useEffect(() => {
-    if (!enabled || !foreground || (!spending && !meetings)) return;
+    if (!active) return;
     let stopped = false;
     let reading = false;
     let dirty = false;
@@ -35,53 +54,107 @@ export function useHome(
     async function refresh() {
       scheduledAt = Infinity;
       reading = true;
+      const today = resolveTimelineFilter({ range: "today", timezone });
+      const until = Date.parse(today.endAt);
+      const requestKey = key + today.startAt;
       let totals: Totals | null = null;
       try {
-        totals = await platform().http.request<Totals>({
-          method: "POST",
-          path: "/v1/connector-accounts/home/widgets",
-          body: { timezone, spending, meetings },
-          timeoutMs: 12000,
-        });
+        // Reuse a read if focus or the selected tab changed mid-request.
+        if (pending.current?.key !== requestKey) {
+          const request = platform().http.request<Totals>({
+            method: "POST",
+            path: "/v1/connector-accounts/home/widgets",
+            body: {
+              timezone,
+              spending: kind === "spending",
+              meetings: kind === "meetings",
+            },
+            timeoutMs: 12000,
+          });
+          pending.current = { key: requestKey, request };
+        }
+        const current = pending.current;
+        try {
+          totals = await current.request;
+        } finally {
+          if (pending.current === current) pending.current = null;
+        }
       } catch {
-        // Keep the selected shortcuts usable during an outage.
+        // Keep this shortcut usable without affecting the other one.
       }
       if (stopped) return;
-      setSnapshot({ key, surface: { spending, meetings, totals } });
       reading = false;
-      const midnight = resolveTimelineFilter({
-        range: "today",
-        timezone,
-      }).endAt;
-      const retry = !totals || totals.spending_error || totals.meetings_error;
+      if (Date.now() >= until) {
+        schedule(0);
+        return;
+      }
+      setSnapshot({ key, until, totals });
+      const retry =
+        !totals ||
+        totals[kind === "spending" ? "spending_error" : "meetings_error"];
       schedule(
-        dirty
-          ? 350
-          : Math.min(
-              retry ? 300000 : 3600000,
-              Date.parse(midnight) - Date.now() + 100,
-            ),
+        Math.min(
+          dirty ? 350 : retry ? 300000 : 3600000,
+          until - Date.now() + 100,
+        ),
       );
       dirty = false;
     }
     const unsubscribe = platform().live.subscribe((event) => {
       if (
         reconnected(event) ||
-        (spending && (timelineChanged(event) || committed(event, "finance"))) ||
-        (meetings &&
-          (committed(event, "meetings") || event.type === "meeting_changed"))
+        committed(event, kind === "spending" ? "finance" : "meetings") ||
+        (kind === "spending"
+          ? timelineChanged(event)
+          : event.type === "meeting_changed")
       ) {
         if (reading) dirty = true;
         else schedule();
       }
     });
-    schedule(0);
+    void refresh();
     return () => {
       stopped = true;
       window.clearTimeout(timer);
       unsubscribe();
     };
-  }, [enabled, foreground, key, meetings, spending, timezone]);
+  }, [active, key, kind, timezone]);
+  // Expire yesterday's value even if the next request is still in flight.
+  useEffect(() => {
+    if (!snapshot) return;
+    const timer = window.setTimeout(
+      () => setSnapshot((value) => (value === snapshot ? undefined : value)),
+      Math.max(0, snapshot.until - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [snapshot]);
+  return snapshot?.key === key ? snapshot.totals : undefined;
+}
+
+export function useHome(
+  account: string,
+  enabled: boolean,
+  selected: boolean,
+  foreground: boolean,
+): Surface | null {
+  const { timezone } = useDesktopContext();
+  const { spending, meetings } = useWidgets(account);
+  const visible = useSyncExternalStore(subscribeVisibility, isVisible);
+  const active = enabled && selected && visible;
+  const spendingTotals = useWidget(
+    "spending",
+    account,
+    timezone,
+    active && spending,
+    foreground,
+  );
+  const meetingTotals = useWidget(
+    "meetings",
+    account,
+    timezone,
+    active && meetings,
+    foreground,
+  );
   if (!enabled || (!spending && !meetings)) return null;
-  return snapshot?.key === key ? snapshot.surface : undefined;
+  return { spending, meetings, spendingTotals, meetingTotals };
 }

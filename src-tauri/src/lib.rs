@@ -21,6 +21,7 @@ mod desktop_notifications;
 mod meetings;
 mod meeting_recording;
 mod meeting_models;
+mod meeting_speech;
 #[cfg(target_os = "macos")]
 mod macos_location;
 #[cfg(target_os = "macos")]
@@ -161,6 +162,9 @@ pub fn run() {
             meeting_recording::meeting_recorder_busy,
             meeting_recording::meeting_recording_stop,
             meeting_recording::meeting_model_ready,
+            meeting_speech::meeting_voice_profiles,
+            meeting_speech::meeting_benchmark,
+            meeting_speech::meeting_cancel_benchmark,
             meeting_models::meeting_model_status,
             meeting_models::meeting_model_install,
             meeting_models::meeting_model_cancel,
@@ -169,6 +173,7 @@ pub fn run() {
             meeting_analysis::meeting_ask,
             meetings::meeting_list,
             meetings::meeting_rename,
+            meetings::meeting_rename_speaker,
             meetings::meeting_pending,
             meetings::meeting_get,
             meetings::meeting_cleanup_audio,

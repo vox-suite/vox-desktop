@@ -18,6 +18,8 @@ use vox_meeting_store::Store;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
+pub(crate) mod meet;
+#[cfg(target_os = "macos")]
 pub(crate) use macos::output_pid;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -406,8 +408,7 @@ pub(crate) async fn supervise(app: AppHandle) {
                                 source.title(),
                                 match source {
                                     CallApp::Slack => Some("slack"),
-                                    CallApp::Chrome => Some("meet"),
-                                    _ => None,
+                                    browser => meet::adapter(browser),
                                 },
                                 true,
                                 true,

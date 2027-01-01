@@ -16,6 +16,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 wtransport = { version = "0.7.2", default-features = false, features = ["ring"] }
 vox-meeting-recorder = { path = "../crates/meeting-recorder", features = ["embedded"] }
+vox-meeting-diarization = { path = "../crates/meeting-diarization" }
 vox-meeting-models = { path = "../crates/meeting-models" }
 vox-meeting-store = { path = "../crates/meeting-store" }
 anyhow = "1"
@@ -37,6 +38,7 @@ reqwest = { version = "0.12", default-features = false, features = ["json", "rus
 uuid = { version = "1", features = ["v4"] }
 keyring = "3"
 base64 = "0.22"
+hound = "3.5"
 sha2 = "0.10"
 rand = "0.8"
 dotenvy = "0.15"

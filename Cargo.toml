@@ -1,5 +1,5 @@
 [workspace]
-members = ["src-tauri", "crates/meeting-store", "crates/meeting-recorder", "crates/meeting-models"]
+members = ["src-tauri", "crates/meeting-store", "crates/meeting-recorder", "crates/meeting-models", "crates/meeting-diarization"]
 resolver = "2"
 
 [profile.release]

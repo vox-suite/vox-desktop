@@ -62,6 +62,7 @@ export function MeetingDetail({
 }) {
   const meeting = state.detail!;
   const rename = platform().meetings?.rename;
+  const renameSpeaker = platform().meetings?.renameSpeaker;
   const [renameOpen, setRenameOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [renaming, setRenaming] = useState(false);
@@ -369,7 +370,20 @@ export function MeetingDetail({
               <MeetingTranscript
                 delayed={delayed}
                 turns={turns}
-                key={jump}
+                key={meeting.id + ":" + jump}
+                renameSpeaker={
+                  renameSpeaker &&
+                  !pending &&
+                  !meeting.audio_available &&
+                  !meeting.audio_cleanup_pending &&
+                  meeting.state !== "recording"
+                    ? async (edit) => {
+                        await renameSpeaker(accountId, meeting.id, edit);
+                        await library.reloadSelected();
+                        void library.refresh();
+                      }
+                    : undefined
+                }
                 meeting={meeting}
                 segmentId={segment}
               />

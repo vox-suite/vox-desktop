@@ -39,6 +39,31 @@ const {
     await expect
       .poll(status)
       .toEqual({ muted: true, joined: true, speaker: null });
+    await page.evaluate(() => {
+      document.querySelectorAll("span").forEach((node) => node.remove());
+      document.querySelector("[data-participant-id]").innerHTML =
+        '<span class="notranslate">Amit</span><div class="v5h6Xc"></div>';
+    });
+    await expect
+      .poll(status)
+      .toEqual({ muted: true, joined: true, speaker: "Amit" });
+    await page.evaluate(() =>
+      document.body.insertAdjacentHTML(
+        "beforeend",
+        '<div data-participant-id="2"><span class="notranslate">Priya</span><div class="v5h6Xc"></div></div>',
+      ),
+    );
+    await expect
+      .poll(status)
+      .toEqual({ muted: true, joined: true, speaker: null });
+    await page.evaluate(() =>
+      document
+        .querySelector('[data-participant-id="2"]')
+        .setAttribute("data-is-speaking", "true"),
+    );
+    await expect
+      .poll(status)
+      .toEqual({ muted: true, joined: true, speaker: "Priya" });
     await page
       .locator("button")
       .evaluateAll((buttons) => buttons.forEach((b) => b.remove()));

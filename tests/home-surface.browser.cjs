@@ -20,13 +20,30 @@ const {
       "/screenshots.html?screen=briefing";
     const dock = page.getByRole("navigation", { name: "Home shortcuts" });
     await page.addInitScript(() => {
+      if (location.search.includes("unfocused")) {
+        document.hasFocus = () => false;
+      }
       window.reads = [];
       window.addEventListener("widget-request", (e) =>
         window.reads.push(e.detail),
       );
     });
-    await page.clock.install({ time: new Date("2026-12-16T17:25:00Z") });
-    await page.goto(base, { waitUntil: "domcontentloaded" });
+    await page.clock.install({ time: new Date("2026-12-16T16:25:00Z") });
+    await page.goto(base + "&unfocused", {
+      waitUntil: "domcontentloaded",
+    });
+    await expect(dock.getByText("1h 24m")).toBeVisible({ timeout: 15000 });
+    await expect(dock.getByText("₹1,560.50")).toBeVisible();
+    await page.clock.fastForward(3601000);
+    expect(await page.evaluate(() => window.reads.length)).toBe(2);
+    await page.goto(base + "&hold-spending", { waitUntil: "domcontentloaded" });
+    await expect(dock.getByText("1h 24m")).toBeVisible({ timeout: 15000 });
+    await expect(dock.getByText("Spent today")).toBeVisible();
+    await expect(dock.getByText("Loading…")).toBeVisible();
+    await page.evaluate((url) => {
+      history.replaceState(null, "", url);
+      window.dispatchEvent(new Event("release-spending"));
+    }, base);
     await expect(dock.getByText("₹1,560.50")).toBeVisible({ timeout: 15000 });
     await expect(dock.getByText("1h 24m")).toBeVisible();
     const reads = () => page.evaluate(() => window.reads.length);
@@ -43,11 +60,15 @@ const {
       ),
     );
     await page.clock.fastForward(500);
-    await expect.poll(reads).toBe(2);
-    await page.clock.fastForward(3601000);
     await expect.poll(reads).toBe(3);
+    expect(await page.evaluate(() => window.reads.at(-1))).toMatchObject({
+      spending: false,
+      meetings: true,
+    });
+    await page.clock.fastForward(3601000);
+    await expect.poll(reads).toBe(5);
     await page.clock.fastForward(310000);
-    await expect.poll(reads).toBe(4);
+    await expect.poll(reads).toBe(7);
     if (process.env.HOME_SHOTS)
       await expect(
         page.getByRole("group", { name: "Map controls" }),
@@ -77,6 +98,9 @@ const {
     await page.setViewportSize({ width: 1250, height: 810 });
     await dock.getByText("Spent today").click();
     await expect(dock).toHaveCount(0);
+    await page.goto(base + "&fail-meetings", { waitUntil: "domcontentloaded" });
+    await expect(dock.getByText("Unavailable")).toBeVisible();
+    await expect(dock.getByText("₹1,560.50")).toBeVisible();
     await page.goto(base + "&empty", { waitUntil: "domcontentloaded" });
     await expect(dock.getByText("Connect finance")).toBeVisible();
     const settings = base.replace("briefing", "settings");

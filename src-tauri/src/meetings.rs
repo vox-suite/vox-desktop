@@ -306,3 +306,34 @@ pub async fn meeting_rename(
     let _ = app.emit("meeting-changed", id.to_string());
     Ok(())
 }
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpeakerRename {
+    source: vox_meeting_store::Source,
+    previous: String,
+    name: String,
+    revision: i64,
+}
+
+#[tauri::command]
+pub async fn meeting_rename_speaker(
+    app: AppHandle,
+    auth: State<'_, AuthManager>,
+    account_id: String,
+    id: Uuid,
+    speaker: SpeakerRename,
+) -> Result<(), String> {
+    use tauri::Emitter;
+    request(
+        &auth,
+        &account_id,
+        reqwest::Method::PATCH,
+        &format!("/records/{id}"),
+        &[],
+        Some(serde_json::json!({ "speaker": speaker })),
+    )
+    .await?;
+    let _ = app.emit("meeting-changed", id.to_string());
+    Ok(())
+}

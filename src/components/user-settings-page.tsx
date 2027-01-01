@@ -26,7 +26,7 @@ function DesktopUpdates() {
       </h2>
       <div className="settings-row settings-accent">
         <div>
-          <h3>Vox Desktop · v{__APP_VERSION__}</h3>
+          <h3>Vox Desktop{update.version && ` · v${update.version}`}</h3>
           <p role="status">{update.message}</p>
         </div>
         <Button

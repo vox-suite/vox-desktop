@@ -31,6 +31,16 @@ impl Frame {
         tmp.persist(path)?;
         Ok(())
     }
+    // A fresh extension frame is authoritative even when a control is unknown
+    // or multiple calls mean it cannot safely report a single active speaker.
+    pub fn read_adapter(path: &Path) -> Option<Self> {
+        Self::read(path).or_else(|| {
+            if path.file_name()?.to_str()? != "meet" {
+                return None;
+            }
+            Self::read(&path.with_file_name("meet-ax"))
+        })
+    }
     pub fn read(path: &Path) -> Option<Self> {
         let f = fs::File::open(path).ok()?;
         let meta = f.metadata().ok()?;
@@ -73,7 +83,7 @@ impl Gate {
             return Ok(());
         }
         self.next = now + Duration::from_millis(40);
-        let frame = Frame::read(&self.path)
+        let frame = Frame::read_adapter(&self.path)
             .filter(|s| s.joined)
             .unwrap_or_default();
         if self.last.as_ref() != Some(&frame) {
@@ -117,6 +127,32 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn meet_extension_wins_even_if_muted_or_ambiguous() {
+        let temp = tempfile::tempdir().unwrap();
+        let meet = temp.path().join("meet");
+        let native = temp.path().join("meet-ax");
+        let frame = Frame {
+            joined: true,
+            muted: Some(false),
+            speaker: Some("Priya".into()),
+        };
+        frame.write(&native).unwrap();
+        assert_eq!(Frame::read_adapter(&meet), Some(frame));
+        assert!(Frame::read_adapter(&temp.path().join("slack")).is_none());
+        for muted in [Some(true), None] {
+            let extension = Frame {
+                joined: true,
+                muted,
+                speaker: None,
+            };
+            extension.write(&meet).unwrap();
+            assert_eq!(Frame::read_adapter(&meet), Some(extension));
+        }
+        fs::remove_file(meet).unwrap();
+        fs::remove_file(native).unwrap();
+        assert!(Frame::read_adapter(&temp.path().join("meet")).is_none());
+    }
     fn audio(seq: u64) -> AudioChunk {
         AudioChunk {
             data: vec![0.5; 320],

@@ -1,3 +1,4 @@
+import { SpeechTools } from "./speech-tools";
 import { RecordingControls } from "./recording-controls";
 import { committed, reconnected } from "@/features/live-events";
 import {
@@ -251,6 +252,10 @@ export function MeetingsPage({
     };
   }, [library]);
 
+  const tools = platform().meetings?.speechTools;
+  const speechTools = tools && (
+    <SpeechTools key={accountId} accountId={accountId} port={tools} />
+  );
   const navigationToggle = navigation && (
     <SidebarTrigger className="md:hidden" />
   );
@@ -281,6 +286,7 @@ export function MeetingsPage({
           !state.search ? (
           <div className="flex h-full flex-col p-3">
             {navigationToggle}
+            <div className="self-end">{speechTools}</div>
             <WorkspaceState
               className="flex-1"
               error
@@ -295,6 +301,7 @@ export function MeetingsPage({
           !state.listLoading ? (
           <div className="flex h-full flex-col p-3">
             {navigationToggle}
+            <div className="self-end">{speechTools}</div>
             <div className="flex flex-1 flex-col items-center justify-center">
               <WorkspaceState
                 artwork={
@@ -342,6 +349,7 @@ export function MeetingsPage({
                       }}
                     />
                   </div>
+                  {speechTools}
                   <MeetingDiscovery
                     timezone={timezone}
                     onOpen={(id, at) => {
