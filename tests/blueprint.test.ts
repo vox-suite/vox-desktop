@@ -180,3 +180,37 @@ test("ink accepts drawing coordinates only", () => {
   assert(b.receive({ token, operations: [op] }, ""));
   assert.deepEqual(b.snapshot().drawing.steps[0].sketch, op.sketch);
 });
+
+test("Vox controls clip timing and the selected slide follows the user back to Sheet view", () => {
+  const b = new Blueprint();
+  const send = (...operations: unknown[]) =>
+    b.receive({ token: b.context().token, operations }, "");
+  assert(
+    send(
+      { kind: "sheet", topic: "engine", count: 12 },
+      {
+        kind: "playback",
+        fps: 24,
+        ms: 1500,
+        text_ms: 4000,
+        line: 7,
+        play: true,
+      },
+    ),
+  );
+  assert.deepEqual(b.context().playback, {
+    fps: 24,
+    ms: 1500,
+    text_ms: 4000,
+    line: 7,
+  });
+  assert.equal(b.snapshot().presentation?.play, true);
+  assert.equal(b.snapshot().drawing.steps[5].text_ms, undefined);
+  for (const bad of [{ fps: 31 }, { text_ms: -1 }, { ms: 249 }, { line: 13 }])
+    assert(!send({ kind: "playback", ...bad }));
+  b.select(b.snapshot().drawing.steps[9].id);
+  assert.equal(b.context().playback?.line, 10);
+  b.present(false);
+  assert.equal(b.context().playback, undefined);
+  assert.equal(b.snapshot().scrollTo?.index, 9);
+});

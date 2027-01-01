@@ -1,7 +1,7 @@
 const {
   chromium,
   expect,
-} = require("../../vox-web/node_modules/@playwright/test");
+} = require("@playwright/test");
 const assert = require("node:assert/strict");
 (async () => {
   const browser = await chromium.launch({ headless: true });

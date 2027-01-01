@@ -44,6 +44,7 @@ async function verify(engine) {
     await button("Open Vox chat").click();
     await expect(page.locator("#vox-chat")).toBeVisible();
     await button("Close Vox chat").click();
+    await page.mouse.move(20, 20);
     for (const theme of ["dark", "light"]) {
       for (const accent of ["blue", "red", "orange"]) {
         await page.evaluate(

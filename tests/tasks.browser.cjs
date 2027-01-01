@@ -49,6 +49,9 @@ const { chromium, expect } = require("@playwright/test");
     await details.getByLabel("New subtask").fill("Share draft");
     await click("Add subtask");
     await expect(details).toContainText("1 of 2 done");
+    const meter = details.locator(".task-step-meter");
+    await expect(meter.locator("i")).toHaveCount(2);
+    await expect(meter.locator('[data-done="true"]')).toHaveCount(1);
     await expect(details.getByLabel("Share draft")).not.toBeChecked();
     await click("Edit");
     await details
@@ -261,6 +264,14 @@ const { chromium, expect } = require("@playwright/test");
       "Fix Customer Portal Playwright failures",
     );
     await expect(issue.locator(".task-metadata")).toContainText("ISS-403949");
+    await issue.locator(".task-open").click();
+    await expect(details.locator("h2")).toHaveText(
+      "Fix Customer Portal Playwright failures",
+    );
+    await expect(details.locator("header")).toContainText("DevRev · ISS-403949");
+    await expect(details.locator(".task-schedule")).toContainText("Vox estimate");
+    await expect(details.locator(".task-step-meter i")).toHaveCount(5);
+    await click("Close details");
     await estimate.click();
     await page.getByRole("option", { name: "1h 30m", exact: true }).click();
     await expect(estimate).toHaveAttribute("title", "Your estimate");

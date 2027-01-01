@@ -1,14 +1,15 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
+  SkipBack,
+  SkipForward,
+  Layers2,
+  Captions,
   Play,
   Pause,
   RotateCcw,
   Pencil,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import type { Step } from "@/features/blueprint/document";
 import { useDrawing } from "@/features/blueprint/session";
 import { EngineSection } from "./engine";
@@ -56,96 +57,104 @@ function at(clips: Clip[], time: number) {
   }
   return lo;
 }
-const clock = (n: number) =>
-  Math.floor(n / 60000) +
+const clock = (ms: number) =>
+  Math.floor(ms / 60000) +
   ":" +
-  String(Math.floor(n / 1000) % 60).padStart(2, "0") +
-  "." +
-  Math.floor((n % 1000) / 100);
+  String(Math.floor(ms / 1000) % 60).padStart(2, "0");
 const percent = (n: number, total: number) => (100 * n) / total + "%";
 
-// Paint bounded groups on very long sheets. The scrubber still reaches every step.
+// The ruler scales to the timeline, independently of Vox's rendering cadence.
+const Ruler = memo(function Ruler({ total }: { total: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) =>
+      setWidth(entry.contentRect.width),
+    );
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, []);
+  const target = total / Math.max(1, Math.floor(width / 78));
+  const scale = 10 ** Math.floor(Math.log10(target));
+  const tick =
+    [
+      100, 250, 500, 1000, 2000, 5000, 10000, 15000, 30000, 60000, 120000,
+      300000, 600000, 900000, 1800000, 3600000,
+    ].find((n) => n >= target) ?? Math.ceil(target / scale) * scale;
+  const minor = tick / 5;
+  return (
+    <div ref={ref} className="bp-ruler">
+      {Array.from({ length: Math.ceil(total / minor) }, (_, i) => {
+        const t = i * minor;
+        return (
+          <i key={i} style={{ left: percent(t, total) }}>
+            {i % 5 === 0 && (1 - t / total) * width > 48 && (
+              <span>
+                {tick < 1000 ? (t / 1000).toFixed(2) + "s" : clock(t)}
+              </span>
+            )}
+          </i>
+        );
+      })}
+    </div>
+  );
+});
+
+// One seek surface keeps thousands of steps out of the tab order.
 const Tracks = memo(function Tracks({
   clips,
   total,
   index,
-  seek,
+  caption,
 }: {
   clips: Clip[];
   total: number;
   index: number;
-  seek: (n: number) => void;
+  caption: boolean;
 }) {
   const group = Math.ceil(clips.length / 48);
   return (
     <>
-      {(["ms", "text"] as const).map((k) => (
-        <div key={k} className={"bp-track bp-track-" + k}>
-          {clips.map((c, i) => {
-            if (i % group !== 0) return null;
-            const last = Math.min(clips.length - 1, i + group - 1);
-            const len = group === 1 ? c[k] : clips[last].end - c.start;
-            if (!len) return null;
-            const active = i <= index && index <= last;
-            const label = group === 1 ? c.step.label : i + 1 + "–" + (last + 1);
-            return (
-              <button
-                type="button"
-                title={label}
-                key={c.step.id}
-                aria-label={(k === "ms" ? "Drawing " : "Caption ") + (i + 1)}
-                aria-current={active}
-                style={{
-                  left: percent(c.start, total),
-                  width: percent(len, total),
-                }}
-                onClick={() => seek(i)}
-              >
-                <span>{group === 1 ? i + 1 : label}</span>
-              </button>
-            );
-          })}
-        </div>
-      ))}
+      {(["ms", "text"] as const).map((k) =>
+        k === "text" && !caption ? null : (
+          <div key={k} className={"bp-track bp-track-" + k}>
+            {Array.from(
+              { length: Math.ceil(clips.length / group) },
+              (_, bucket) => {
+                const i = bucket * group;
+                const c = clips[i];
+                const last = Math.min(clips.length - 1, i + group - 1);
+                const duration = clips[last].end - c.start;
+                const len = group === 1 ? c[k] : duration;
+                if (!len) return null;
+                return (
+                  <div
+                    key={c.step.id}
+                    className="bp-clip"
+                    data-active={i <= index && index <= last}
+                    style={{
+                      left: percent(c.start, total),
+                      width: percent(k === "ms" ? duration : len, total),
+                    }}
+                  >
+                    <span style={{ width: percent(len, duration) }} />
+                    {k === "ms" && (
+                      <b>
+                        {group === 1
+                          ? c.step.label.split(" · ").at(-1)
+                          : i + 1 + "–" + (last + 1)}
+                      </b>
+                    )}
+                  </div>
+                );
+              },
+            )}
+          </div>
+        ),
+      )}
     </>
   );
 });
-function Timing({
-  name,
-  value,
-  min,
-  change,
-}: {
-  name: string;
-  value: number;
-  min: number;
-  change: (ms: number) => void;
-}) {
-  return (
-    <label>
-      {name}
-      <Input
-        key={value}
-        aria-label={name + " seconds"}
-        type="number"
-        step={0.25}
-        min={min}
-        max={60}
-        defaultValue={value / 1000}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-        }}
-        onBlur={(e) => {
-          const n = e.target.valueAsNumber;
-          if (!Number.isFinite(n) || n < min || n > 60)
-            e.target.value = String(value / 1000);
-          else if (n !== value / 1000) change(Math.round(n * 1000));
-        }}
-      />
-      s
-    </label>
-  );
-}
 export function Slideshow({ edit }: { edit: (s: Step) => void }) {
   const { drawing, document: store, presentation, selected } = useDrawing();
   const clips = useMemo(() => arrange(drawing.steps), [drawing.steps]);
@@ -213,8 +222,11 @@ export function Slideshow({ edit }: { edit: (s: Step) => void }) {
             0.001,
         ),
       );
-  const setDuration = (key: "ms" | "text_ms", ms: number) =>
-    store.apply([{ kind: "playback", line: index + 1, [key]: ms }]);
+  const caption = useMemo(() => clips.some((c) => c.text > 0), [clips]);
+  // Update the voice context once on pause or completion, never on a frame tick.
+  useEffect(() => {
+    if (!running) store.select(step.id);
+  }, [running, step.id, store]);
   return (
     <section className="bp-show" aria-label="Blueprint slideshow">
       <div className="bp-stage">
@@ -262,7 +274,11 @@ export function Slideshow({ edit }: { edit: (s: Step) => void }) {
       </div>
       <div className="bp-timeline">
         <div className="bp-controls">
-          <div className="flex items-center">
+          <div className="bp-time">
+            <strong>{clock(current)}</strong>
+            <span> / {clock(total)}</span>
+          </div>
+          <div className="bp-transport">
             <Button
               size="icon-sm"
               variant="ghost"
@@ -270,7 +286,7 @@ export function Slideshow({ edit }: { edit: (s: Step) => void }) {
               disabled={index === 0}
               onClick={() => seek(index - 1)}
             >
-              <ChevronLeft />
+              <SkipBack />
             </Button>
             <Button
               size="icon-sm"
@@ -295,80 +311,68 @@ export function Slideshow({ edit }: { edit: (s: Step) => void }) {
               disabled={index + 1 >= clips.length}
               onClick={() => seek(index + 1)}
             >
-              <ChevronRight />
+              <SkipForward />
             </Button>
           </div>
-          <output>
-            {clock(current)} / {clock(total)}
-          </output>
-          <select
-            aria-label="Playback speed"
-            value={rate}
-            onChange={(e) => speed(Number(e.target.value))}
-          >
-            {[0.5, 1, 1.5, 2].map((v) => (
-              <option key={v} value={v}>
-                {v}×
-              </option>
+          <div role="group" aria-label="Playback speed" className="bp-speed">
+            {[1, 2, 3].map((value) => (
+              <button
+                type="button"
+                key={value}
+                aria-pressed={rate === value}
+                onClick={() => speed(value)}
+              >
+                {value}×
+              </button>
             ))}
-          </select>
-          <select
-            aria-label="Frame rate"
-            value={fps}
-            onChange={(e) =>
-              store.apply([{ kind: "playback", fps: Number(e.target.value) }])
-            }
-          >
-            {[...new Set([1, 6, 12, 15, 24, 30, fps])]
-              .sort((a, b) => a - b)
-              .map((v) => (
-                <option key={v} value={v}>
-                  {v} fps
-                </option>
-              ))}
-          </select>
-          <div className="ml-auto flex items-center gap-3" key={step.id}>
-            <Timing
-              name="Drawing"
-              value={clip.ms}
-              min={0.25}
-              change={(ms) => setDuration("ms", ms)}
-            />
-            {step.note && (
-              <Timing
-                name="Caption"
-                value={clip.text}
-                min={0}
-                change={(ms) => setDuration("text_ms", ms)}
-              />
-            )}
           </div>
         </div>
         <div className="bp-trackgrid">
-          <aside>
-            <span>Drawing</span>
-            <span>Caption</span>
-          </aside>
+          <div className="bp-layers" aria-hidden>
+            <Layers2 size={14} />
+            {caption && <Captions size={14} />}
+          </div>
           <div className="bp-rails">
+            <div className="bp-lanes" aria-hidden>
+              <Ruler total={total} />
+              <Tracks
+                clips={clips}
+                index={index}
+                total={total}
+                caption={caption}
+              />
+              <div
+                className="bp-cursor"
+                style={{ left: percent(current, total) }}
+              />
+            </div>
             <input
               type="range"
               aria-label="Seek slideshow"
-              aria-valuetext={clock(current)}
+              aria-valuetext={clock(current) + " · " + step.label}
               min={0}
               max={total}
               step={1}
               value={Math.round(current)}
+              onKeyDown={(e) => {
+                if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+                  e.preventDefault();
+                  seek(
+                    Math.max(
+                      0,
+                      Math.min(
+                        clips.length - 1,
+                        index + (e.key === "ArrowLeft" ? -1 : 1),
+                      ),
+                    ),
+                  );
+                }
+              }}
               onChange={(e) => {
                 const t = e.target.valueAsNumber;
                 run(false);
                 setTime(t);
-                store.select(clips[at(clips, t)].step.id);
               }}
-            />
-            <Tracks clips={clips} index={index} total={total} seek={seek} />
-            <div
-              className="bp-cursor"
-              style={{ left: percent(current, total) }}
             />
           </div>
         </div>

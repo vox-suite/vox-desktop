@@ -1,7 +1,4 @@
-const {
-  chromium,
-  expect,
-} = require("../../vox-web/node_modules/@playwright/test");
+const { chromium, expect } = require("@playwright/test");
 const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
 
 (async () => {
@@ -17,9 +14,9 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       page.getByRole("region", { name: "Meeting calendar" }),
     ).toBeVisible();
     await expect(page.locator(".meeting-event").first()).toBeVisible();
-    const version = page.locator('[data-sidebar="header"]').getByText(
-      "v" + require("../package.json").version, { exact: true },
-    );
+    const version = page
+      .locator('[data-sidebar="header"]')
+      .getByText("v" + require("../package.json").version, { exact: true });
     await expect(version).toBeVisible();
     await page.getByRole("button", { name: "Ask Vox", exact: true }).click();
     const dialog = page.locator('[data-slot="dialog-content"]');
@@ -53,8 +50,28 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       name: "Toggle Sidebar",
       exact: true,
     });
+    const footer = page.locator('[data-slot="sidebar-footer"]');
+    const connections = footer.getByRole("button", {
+      name: "Connections",
+      exact: true,
+    });
+    const settings = footer.getByRole("button", {
+      name: "Settings",
+      exact: true,
+    });
+    await expect(
+      page.locator('[data-slot="sidebar-content"]').getByText("Connections"),
+    ).toHaveCount(0);
+    await expect(settings).toBeVisible();
+    await expect(connections).toBeInViewport();
+    await settings.focus();
+    await page.keyboard.press("Tab");
+    await expect(connections).toBeFocused();
     await toggle.click();
     await expect(talk.locator("svg")).toBeInViewport();
+    await expect(connections).toBeInViewport();
+    await connections.click();
+    await expect(connections).toHaveAttribute("aria-current", "page");
     await expect(
       page.getByRole("button", { name: "Open Vox chat" }),
     ).toBeVisible();

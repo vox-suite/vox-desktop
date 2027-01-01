@@ -1,7 +1,7 @@
 Vox Desktop for Apple Silicon
 
 - Chat opens beside the workspace. Drag its divider to resize. Below 980 px, opening a panel temporarily collapses navigation.
-- Play Blueprint slides with independent timing for visuals and captions.
+- Scrub the Blueprint timeline or play at 1×, 2× or 3×. Vox handles drawing and caption timing.
 
 - Gregorio is available under Agent Identity as a deep, warm American English voice.
 - Blueprint follows your light or dark theme and accent. Silent commas keep word timing.

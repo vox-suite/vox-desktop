@@ -31,8 +31,21 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     await page.mouse.move(10, 10);
     await page.evaluate(() => document.fonts.ready);
     await snap("engine");
-    await expect(page.getByLabel("Frame rate")).toHaveValue("12");
-    await page.getByLabel("Frame rate").selectOption("24");
+    const timeline = page.locator(".bp-timeline");
+    await expect(timeline.locator('select, input[type="number"]')).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByLabel("Playback speed").getByRole("button"),
+    ).toHaveText(["1×", "2×", "3×"]);
+    for (const speed of ["2×", "3×", "1×"]) {
+      await button(speed).click();
+      await expect(button(speed)).toHaveAttribute("aria-pressed", "true");
+    }
+    await expect(page.locator(".bp-clip")).toHaveCount(96);
+    await page.getByRole("slider", { name: "Seek slideshow" }).press("End");
+    await expect(page.locator(".bp-stage-title")).toContainText("Exhaust");
+    await page.getByRole("slider", { name: "Seek slideshow" }).press("Home");
     await button("Play slideshow").click();
     await button("Pause slideshow").click();
     await button("Next slide").click();
@@ -40,6 +53,10 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       page.getByLabel("Blueprint slideshow").locator("h2"),
     ).toContainText("Intake");
     await button("Sheet view").click();
+    await expect(button("Select line 2")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await page.getByLabel("Go to line").fill("2048");
     await button("Go").click();
     await expect(button("Select line 2048")).toBeInViewport();

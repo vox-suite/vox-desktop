@@ -66,7 +66,7 @@ Check both themes, theme switching, narrow and wide windows, keyboard focus, red
 
 For earlier architecture and prototype notes see the [previous specification](https://github.com/vox-suite/vox-desktop/blob/2763d600814be9a62042437a08b6301326c1e2b7/design.md). Current module boundaries are in [AGENTS.md](AGENTS.md).
 
-Keep the sidebar sheen inside its own width so it fades before the divider in either theme. Task cards show completed and total steps alongside the source. Keep the interactive checklist in the split detail panel, with labeled native checkboxes, visible completion text and a keyboard-accessible add field. Completing a step leaves the parent stage unchanged.
+Keep the sidebar sheen inside its own width so it fades before the divider in either theme. Task cards show completed and total steps alongside the source. In the split detail panel, keep issue IDs with the source below the task title. Pair the deadline and remaining effort above the description. Show a progress segment for each step. Keep the interactive checklist in the panel, with labeled native checkboxes, visible completion text and a keyboard-accessible add field. Completing a step leaves the parent stage unchanged.
 
 Distinguish Vox time estimates from manual estimates with a text label and expose the contributing sources in task details. Keep the time selector available in both the board and inspector. Choosing a duration sets a manual override, including when it matches the Vox estimate. “Let Vox estimate” restores automatic estimates.
 
@@ -80,4 +80,4 @@ Settings → Actions starts empty. The horizontal icon strip snaps into a centra
 
 The shared vector source is `vox-shared/theme/actions.mjs`. Run it with Node from a workspace containing all three repositories to regenerate the React, SwiftUI and Android paths. Test all five controls, six theme and accent combinations, drag, wheel and compact layout with `node tests/kram.browser.cjs` against the screenshot fixtures.
 
-Blueprint slideshow uses a neutral drawing stage and a docked two-track timeline. Use the accent for the playhead and selected clip. Time is in milliseconds independent of the local frame rate (default 12 fps). The last drawing holds until a longer caption finishes. The original sheet remains editable. Playback does not start automatically on opening an example.
+Blueprint slideshow keeps playback controls above a compact time ruler. Show 1×, 2× and 3× pace. Vox sets the frame rate and clip durations. Use the current accent for the playhead and active clip. Scrub anywhere on the tracks.

@@ -88,11 +88,6 @@ const NAV_ITEMS = [
     icon: "home",
   },
   {
-    id: "connections",
-    label: connectionsTitle,
-    icon: "nodes",
-  },
-  {
     id: "timeline",
     label: "Timeline",
     icon: "timeline",
@@ -109,6 +104,11 @@ const NAV_ITEMS = [
   label: string;
   icon: unknown;
 }[];
+
+const FOOTER_ITEMS = [
+  { id: "settings", label: "Settings", icon: "settings" },
+  { id: "connections", label: connectionsTitle, icon: "nodes" },
+] as const;
 
 const THEMES = [
   { pref: "auto", label: "Auto", icon: Monitor },
@@ -360,34 +360,41 @@ export function AppSidebar({
           </>
         )}
         <SidebarMenu className="gap-1">
-          <SidebarMenuItem className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col">
-            <SidebarMenuButton
-              tooltip="Settings"
-              className="vox-sidebar-tab h-9 gap-3 px-3 text-muted-foreground"
-              isActive={activeTab === "settings"}
-              aria-current={activeTab === "settings" ? "page" : undefined}
-              onClick={() => {
-                onTabChange("settings");
-                if (isMobile) setOpenMobile(false);
-              }}
+          {FOOTER_ITEMS.map((item) => (
+            <SidebarMenuItem
+              key={item.id}
+              className="flex items-center gap-1 group-data-[collapsible=icon]:flex-col"
             >
-              <ActionGlyph name="settings" />
-              <span>Settings</span>
-            </SidebarMenuButton>
-            {showWorkspaceFeatures && appUpdate.downloaded && (
-              <Button
-                size="icon-lg"
-                variant="glass"
-                aria-label={`Restart to update Vox to ${appUpdate.latest}`}
-                title={`Restart to update Vox to ${appUpdate.latest}`}
-                className="rounded-full group-data-[collapsible=icon]:size-8"
-                disabled={appUpdate.busy}
-                onClick={appUpdate.action}
+              <SidebarMenuButton
+                tooltip={item.label}
+                className="vox-sidebar-tab h-9 gap-3 px-3 text-muted-foreground"
+                isActive={activeTab === item.id}
+                aria-current={activeTab === item.id ? "page" : undefined}
+                onClick={() => {
+                  onTabChange(item.id);
+                  if (isMobile) setOpenMobile(false);
+                }}
               >
-                <Download />
-              </Button>
-            )}
-          </SidebarMenuItem>
+                <ActionGlyph name={item.icon} />
+                <span className="truncate group-data-[collapsible=icon]:sr-only">
+                  {item.label}
+                </span>
+              </SidebarMenuButton>
+              {item.id === "settings" && showWorkspaceFeatures && appUpdate.downloaded && (
+                <Button
+                  size="icon-lg"
+                  variant="glass"
+                  aria-label={`Restart to update Vox to ${appUpdate.latest}`}
+                  title={`Restart to update Vox to ${appUpdate.latest}`}
+                  className="rounded-full group-data-[collapsible=icon]:size-8"
+                  disabled={appUpdate.busy}
+                  onClick={appUpdate.action}
+                >
+                  <Download />
+                </Button>
+              )}
+            </SidebarMenuItem>
+          ))}
           <SidebarMenuItem>
             <SidebarMenuButton
               className="h-9 min-w-0 gap-3 px-3 text-muted-foreground"

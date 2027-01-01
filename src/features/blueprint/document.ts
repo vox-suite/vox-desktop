@@ -268,8 +268,16 @@ export class Blueprint {
     this.requestId++;
     this.update({ token: crypto.randomUUID(), busy: false });
   };
-  present = (active: boolean) =>
-    this.update({ presentation: active ? { kind: "playback" } : null });
+  present = (active: boolean) => {
+    const index = this.state.drawing.steps.findIndex(
+      (s) => s.id === this.state.selected,
+    );
+    this.update({
+      presentation: active ? { kind: "playback" } : null,
+      scrollTo: !active && index >= 0 ? { index } : null,
+      token: crypto.randomUUID(),
+    });
+  };
   focus = (index: number) => {
     const step = this.state.drawing.steps[index];
     if (!step) return false;
