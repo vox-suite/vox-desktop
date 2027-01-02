@@ -21,6 +21,24 @@ struct ActiveSession {
 pub struct SessionManager(Mutex<Option<ActiveSession>>, AtomicU64);
 
 impl SessionManager {
+    // Serialize native activation with cancellation and replacement of the call.
+    pub(crate) fn activate_current(
+        &self,
+        running: &Arc<AtomicBool>,
+        publish: impl FnOnce(),
+    ) -> Result<(), String> {
+        let guard = self.0.lock().map_err(|e| e.to_string())?;
+        if !guard.as_ref().is_some_and(|call| {
+            Arc::ptr_eq(&call.is_running, running)
+                && call.phase.load(Ordering::SeqCst) == PHASE_CONNECTING
+        }) {
+            return Err("Voice session cancelled".into());
+        }
+        running.store(true, Ordering::SeqCst);
+        publish();
+        Ok(())
+    }
+
     pub fn new() -> Self {
         Self(Mutex::new(None), AtomicU64::new(0))
     }
@@ -224,5 +242,33 @@ pub fn call_status(state: State<'_, SessionManager>) -> Result<CallStatus, Strin
             }
         }
         None => Ok(status_from_phase(PHASE_IDLE, false, 0.0, false)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delayed_setup_cannot_activate_or_unmute_a_replacement() {
+        let manager = SessionManager::new();
+        let old = Arc::new(AtomicBool::new(false));
+        let retry = Arc::new(AtomicBool::new(false));
+        let muted = AtomicBool::new(true);
+        let activate = |running| manager.activate_current(running, || muted.store(false, Ordering::SeqCst));
+        assert!(activate(&old).is_err());
+        *manager.0.lock().unwrap() = Some(ActiveSession {
+            stop_tx: oneshot::channel().0,
+            is_running: retry.clone(),
+            phase: Arc::new(AtomicU8::new(PHASE_CONNECTING)),
+            mic_level: Arc::default(),
+            vox_playing: Arc::default(),
+        });
+        activate(&retry).unwrap();
+        muted.store(true, Ordering::SeqCst);
+        assert!(activate(&old).is_err());
+        assert!(muted.load(Ordering::SeqCst));
+        assert!(retry.load(Ordering::SeqCst));
+        assert!(!old.load(Ordering::SeqCst));
     }
 }

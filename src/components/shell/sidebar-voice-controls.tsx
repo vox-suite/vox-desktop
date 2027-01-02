@@ -116,7 +116,7 @@ export function SidebarVoiceControls({
     <>
       <SidebarMenu>
         <SidebarMenuItem>
-          <div className="vox-glass-control overflow-hidden rounded-xl border border-border bg-surface-raised p-2 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
+          <div className="vox-glass-control relative overflow-hidden group-data-[collapsible=icon]:overflow-visible rounded-xl border border-border bg-surface-raised p-2 group-data-[collapsible=icon]:border-0 group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0">
             <div className="flex items-center gap-2 group-data-[collapsible=icon]:flex-col">
               <button
                 type="button"
@@ -239,7 +239,9 @@ export function SidebarVoiceControls({
             {failure && (
               <p
                 role="alert"
-                className="mt-2 text-[11px] text-danger group-data-[collapsible=icon]:sr-only"
+                className={chatOpen && !messageError
+                  ? "mt-2 text-[11px] text-danger group-data-[collapsible=icon]:sr-only"
+                  : "mt-2 text-[11px] text-danger group-data-[collapsible=icon]:absolute group-data-[collapsible=icon]:bottom-0 group-data-[collapsible=icon]:left-full group-data-[collapsible=icon]:z-50 group-data-[collapsible=icon]:ml-3 group-data-[collapsible=icon]:w-max group-data-[collapsible=icon]:max-w-60 group-data-[collapsible=icon]:rounded-lg group-data-[collapsible=icon]:border group-data-[collapsible=icon]:border-border group-data-[collapsible=icon]:bg-surface-raised group-data-[collapsible=icon]:p-2 group-data-[collapsible=icon]:shadow-lg"}
               >
                 {failure}
               </p>
@@ -353,9 +355,11 @@ export function ChatWorkbench({
                     onChange={(event) => setMessage(event.target.value)}
                     disabled={!isActive || sending}
                     placeholder={
-                      isActive
-                        ? "Message Vox…"
-                        : "Start a voice session to chat"
+                      connecting
+                        ? "Connecting…"
+                        : isActive
+                          ? "Message Vox…"
+                          : "Start a voice session to chat"
                     }
                     className="h-10 min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground disabled:opacity-50"
                   />

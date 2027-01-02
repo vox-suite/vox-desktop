@@ -24,13 +24,13 @@ impl Output {
         (device_ms + self.pending.len() as f64 * 1000.0 / rate as f64).ceil() as u64
     }
     fn take(&mut self, device_ms: f64, rate: u32) -> Vec<f32> {
-        let n = (((500.0 - device_ms).max(0.0) * rate as f64 / 1000.0) as usize)
+        let n = (((180.0 - device_ms).max(0.0) * rate as f64 / 1000.0) as usize)
             .min(self.pending.len());
         self.pending.drain(..n).collect()
     }
     pub fn pump(&mut self, engine: &AudioEngine, rate: u32) {
         let device = engine.queued_playback_ms();
-        if !self.pending.is_empty() && device < 250.0 {
+        if !self.pending.is_empty() && device < 90.0 {
             let data = self.take(device, rate);
             engine.enqueue_pcm(&data, rate, engine.playback_epoch());
             self.last_device_ms = engine.queued_playback_ms();
@@ -62,8 +62,8 @@ mod tests {
                 out.push(batch, rate).unwrap();
             }
             let first = out.take(0., rate);
-            assert_eq!(first.len(), rate as usize / 2);
-            assert_eq!(out.queued(300., rate), 47800);
+            assert_eq!(first.len(), rate as usize * 180 / 1000);
+            assert_eq!(out.queued(300., rate), 48120);
             let mut played = first;
             while !out.pending.is_empty() {
                 played.extend(out.take(0., rate));

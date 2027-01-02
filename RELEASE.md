@@ -1,5 +1,9 @@
 Vox Desktop for Apple Silicon
 
+- Talk to Vox starts the voice connection while it checks your sign-in.
+- Spoken replies can start while Vox is still writing. Less audio waits on your Mac, so you can interrupt long answers.
+- Local diagnostics in `~/.Vox/logs/desktop.jsonl` now separate call setup, speech recognition, answer generation, speech synthesis and playback. They contain timings and status codes. Vox excludes your audio, transcripts and reply text from these logs.
+
 - Ask Vox for a visual explanation during a call. Vox can open a matching Blueprint or start one and draw as it speaks. You can also ask to see Meetings, Timeline, Tasks, Connections or Settings.
 - Blueprint opens on your library. Select a previous board or create a new one and write directly on the grid. Titles come from the work.
 - During a call, ask Vox to teach, draw or animate on the same board. When Sharing ink is on, Vox receives a crop of your pen strokes after a pause and can check handwritten math aloud. Select Sharing ink to stop sharing.

@@ -10,6 +10,11 @@ extern "C" {
     fn vox_request_microphone();
 }
 
+pub(crate) fn microphone_state() -> &'static str {
+    // Static status literal only. This query never requests access.
+    unsafe { CStr::from_ptr(vox_microphone()).to_str().unwrap_or("unknown") }
+}
+
 #[derive(serde::Serialize)]
 pub struct Status {
     microphone: &'static str,
@@ -32,9 +37,7 @@ pub async fn permission_status(app: AppHandle) -> Result<Status, String> {
     tokio::task::spawn_blocking(move || unsafe {
         Status {
             location,
-            microphone: CStr::from_ptr(vox_microphone())
-                .to_str()
-                .unwrap_or("unknown"),
+            microphone: microphone_state(),
             notifications: CStr::from_ptr(vox_notifications())
                 .to_str()
                 .unwrap_or("unknown"),
