@@ -40,6 +40,7 @@ type Packet =
       tutor?: Status | null;
     });
 type Context = ReturnType<Blueprint["context"]> & {
+  handoff?: string;
   tutor: boolean;
   sheet_session?: string;
   keep_lesson?: boolean;
@@ -49,12 +50,15 @@ type Context = ReturnType<Blueprint["context"]> & {
 export interface VoiceTransport {
   listen: (receive: (payload: Packet) => void) => Promise<() => void>;
   send: (context: Context | null) => Promise<void>;
+  decline?: (id: string) => Promise<void>;
   say: (text: string) => Promise<void>;
 }
-const desktop: VoiceTransport = {
+export const desktop: VoiceTransport = {
   listen: (receive) =>
     listen<Packet>("vox-blueprint", ({ payload }) => receive(payload)),
   send: (context) => invoke("set_blueprint_context", { context }),
+  decline: (handoff) =>
+    invoke("set_blueprint_context", { context: { handoff, declined: true } }),
   say: (text) => invoke("send_desktop_text", { text }),
 };
 
@@ -200,7 +204,10 @@ export function useBlueprintVoice(
       queue.current = queue.current
         .then(async () => {
           if (!active) return;
-          await transport.send(context);
+          const handoff = store.handoff;
+          if (handoff) waitForReply(context.token);
+          await transport.send(handoff ? { ...context, handoff } : context);
+          if (store.handoff === handoff) store.handoff = undefined;
           if (active) setReady(true);
         })
         .catch(failed);

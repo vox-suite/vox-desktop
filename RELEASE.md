@@ -1,5 +1,6 @@
 Vox Desktop for Apple Silicon
 
+- Ask Vox for a visual explanation during a call. Vox can open a matching Blueprint or start one and draw as it speaks. You can also ask to see Meetings, Timeline, Tasks, Connections or Settings.
 - Blueprint opens on your library. Select a previous board or create a new one and write directly on the grid. Titles come from the work.
 - During a call, ask Vox to teach, draw or animate on the same board. When Sharing ink is on, Vox receives a crop of your pen strokes after a pause and can check handwritten math aloud. Select Sharing ink to stop sharing.
 - Open Chat for a resizable conversation beside the canvas. Your draft stays with the board when you close chat.

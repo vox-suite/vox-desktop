@@ -317,6 +317,7 @@ export class Blueprint {
   constructor(id: string = crypto.randomUUID()) {
     this.id = id;
   }
+  handoff?: string;
   mark?: Bookmark;
   savePosition?: () => void;
   saveLocal?: (full: boolean) => void;

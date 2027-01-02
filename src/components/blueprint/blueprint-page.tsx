@@ -1,5 +1,9 @@
+import {
+  openByVoice,
+  type WorkspaceCommand,
+} from "@/features/blueprint/open-by-voice";
 import { VoxStatusLogo } from "@/components/vox-status-logo";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronLeft,
@@ -26,13 +30,14 @@ import { ScrollDrawing } from "./slideshow";
 import { Sheet } from "./sheet";
 import { Diagram } from "./diagram";
 import { BlueprintPrompt } from "./prompt";
-import { useBlueprintVoice, type VoiceTransport } from "./voice";
+import { desktop, useBlueprintVoice, type VoiceTransport } from "./voice";
 import "katex/dist/katex.min.css";
 import "./blueprint.css";
 import "./slideshow.css";
 import "./library.css";
 
 type Props = {
+  request?: WorkspaceCommand;
   activeCall: boolean;
   voiceTransport?: VoiceTransport;
   chatHost?: HTMLDivElement | null;
@@ -48,9 +53,73 @@ export default function BlueprintPage(props: Props) {
       sessions?.open(next);
     } else sessions?.create();
     props.closeChat?.();
+    setError("");
     browse(false);
   }
-  if (library) return <BlueprintLibrary enter={enter} />;
+  const [handled, finish] = useState<string>();
+  const [error, setError] = useState("");
+  const request =
+    props.activeCall && props.request?.id !== handled
+      ? props.request
+      : undefined;
+  const resolve = useEffectEvent((command: WorkspaceCommand) =>
+    openByVoice(command, sessions?.items ?? [], sessions?.device),
+  );
+  const complete = useEffectEvent(
+    (command: WorkspaceCommand, sheet?: Blueprint, failure?: string) => {
+      finish(command.id);
+      setError(failure ?? "");
+      if (sheet) {
+        sheet.handoff = command.id;
+        enter(sheet);
+      } else {
+        if (failure)
+          void (props.voiceTransport ?? desktop)
+            .decline?.(command.id)
+            .catch(() => {});
+        browse(true);
+      }
+    },
+  );
+  useEffect(() => {
+    if (!request) return;
+    let live = true;
+    if (request.mode === "library")
+      queueMicrotask(() => {
+        if (live) complete(request);
+      });
+    else
+      void resolve(request)
+        .then((sheet) => {
+          if (live) complete(request, sheet);
+        })
+        .catch((e) => {
+          if (live)
+            complete(
+              request,
+              undefined,
+              e instanceof Error && /^(Choose |Finish )/.test(e.message)
+                ? e.message
+                : "Couldn’t check your library. Select a blueprint to continue.",
+            );
+        });
+    return () => {
+      live = false;
+    };
+  }, [request]);
+  if (request)
+    return (
+      <PageContainer className="bp-page">
+        <div
+          role="status"
+          className="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground"
+        >
+          <VoxStatusLogo size={22} state="connecting" />
+          Opening Blueprint…
+        </div>
+      </PageContainer>
+    );
+  if (library) return <BlueprintLibrary enter={enter} notice={error} />;
   return (
     <ActiveBlueprint
       key={doc.id}

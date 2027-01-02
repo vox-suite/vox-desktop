@@ -69,7 +69,9 @@ function Compass() {
 }
 export function BlueprintLibrary({
   enter,
+  notice,
 }: {
+  notice?: string;
   enter: (doc?: Blueprint) => void;
 }) {
   const { sessions } = useDrawing();
@@ -304,6 +306,11 @@ export function BlueprintLibrary({
       </PageHeader>
       <PageBody className="no-drag">
         <div className="bp-library">
+          {notice && (
+            <p role="status" className="mb-3">
+              {notice}
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-sm text-warning">
               {error}{" "}

@@ -1,3 +1,8 @@
+import { listen } from "@tauri-apps/api/event";
+import {
+  workspaceCommand,
+  type WorkspaceCommand,
+} from "@/features/blueprint/open-by-voice";
 import { BlueprintWorkspace } from "./blueprint/workspace";
 import { KramCapture } from "./kram";
 import { useHome } from "@/features/home/use-home";
@@ -8,6 +13,7 @@ import {
   lazy,
   Suspense,
   useEffect,
+  useEffectEvent,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -89,10 +95,37 @@ export function HomeShell({
   const [blueprintHost, setBlueprintHost] = useState<HTMLDivElement | null>(
     null,
   );
+  const connectionAccount = accountId ?? accountLabel;
+  const [voiceRequest, setVoiceRequest] = useState<WorkspaceCommand>();
+  if (voiceRequest && (!isActive || voiceRequest.page !== activeTab))
+    setVoiceRequest(undefined);
+  const switchWorkspace = useEffectEvent((payload: unknown) => {
+    const result = workspaceCommand.safeParse(payload);
+    if (
+      !result.success ||
+      !isActive ||
+      !isShellTabAvailable(result.data.page, showWorkspaceFeatures)
+    )
+      return;
+    if (document.querySelector('[role="dialog"][data-state="open"]')) return;
+    onTabChange(result.data.page);
+    setVoiceRequest(result.data);
+  });
+  useEffect(() => {
+    if (!isActive) return;
+    let live = true;
+    const remove = listen("vox-workspace", ({ payload }) => {
+      if (live) switchWorkspace(payload);
+    }).catch(() => undefined);
+    return () => {
+      live = false;
+      void remove.then((off) => off?.());
+    };
+  }, [isActive, accountId]);
   const inBlueprint = activeTab === "blueprint";
   if (!inBlueprint && blueprintChatOpen) setBlueprintChatOpen(false);
   const connectionsVisible = activeTab === "connections";
-  const connectionAccount = accountId ?? accountLabel;
+
   const [openedConnections, setOpenedConnections] =
     useState(connectionsVisible);
   if (connectionsVisible && !openedConnections) setOpenedConnections(true);
@@ -135,6 +168,7 @@ export function HomeShell({
     body = (
       <Suspense fallback={<PageLoadingFrame title="Blueprint" />}>
         <BlueprintPage
+          request={voiceRequest}
           activeCall={isActive}
           chatHost={blueprintHost}
           openChat={() => setBlueprintChatOpen(true)}
@@ -143,7 +177,13 @@ export function HomeShell({
       </Suspense>
     );
   } else if (activeTab === "tasks") {
-    body = <TasksPage key={connectionAccount} onOpenMeeting={openMeeting} />;
+    body = (
+      <TasksPage
+        voiceFocus={voiceRequest}
+        key={connectionAccount}
+        onOpenMeeting={openMeeting}
+      />
+    );
   } else if (activeTab === "timeline") {
     body = <TimelineView onOpenMeeting={openMeeting} />;
   } else if (activeTab === "meetings") {

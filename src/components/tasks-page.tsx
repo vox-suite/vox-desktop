@@ -34,8 +34,10 @@ function created(task: Task) {
 }
 
 export function TasksPage({
+  voiceFocus,
   onOpenMeeting,
 }: {
+  voiceFocus?: { id: string; task?: string | null };
   onOpenMeeting: (id: string) => void;
 }) {
   const [byEffort, setByEffort] = useState(false);
@@ -96,6 +98,18 @@ export function TasksPage({
     } while (invalidated.current && !document.hidden);
     pendingRead.current = null;
   }, []);
+  useEffect(() => {
+    if (!voiceFocus) return;
+    let live = true;
+    void Promise.resolve()
+      .then(() => (live ? refresh(true) : undefined))
+      .then(() => {
+        if (live && voiceFocus.task) select(voiceFocus.task);
+      });
+    return () => {
+      live = false;
+    };
+  }, [voiceFocus, refresh]);
   useEffect(() => {
     const reload = () => {
       if (!document.hidden) void refresh();

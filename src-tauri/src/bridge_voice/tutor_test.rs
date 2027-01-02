@@ -261,3 +261,126 @@ async fn live_tutor() -> Result<()> {
     );
     Ok(())
 }
+
+// Opt-in production transport check. Only synthetic caller audio and the test
+// renderer's context cross this socket. No library writes on the real account.
+#[tokio::test]
+#[ignore = "Uses a live authenticated Vox call and a browser test document"]
+async fn live_workspace() -> Result<()> {
+    let dir = PathBuf::from(std::env::var("VOX_WORKSPACE_DIR")?);
+    ensure!(dir.is_absolute() && dir.is_dir() && !dir.join("part-99-0.wav").exists());
+    let mut audio = prompt(&dir, "start")?;
+    let account = crate::session_store::load_session()
+        .map_err(anyhow::Error::msg)?
+        .context("Sign in to Vox Desktop")?;
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(32))
+        .build()?;
+    let info: Bootstrap = client
+        .post(format!("{API}/v1/me/desktop-voice/sessions"))
+        .bearer_auth(account.access_token)
+        .json(&json!({"device_id":null}))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    let (mut socket, _) =
+        connect_async("wss://api.callvox.in/twilio/media?transport=desktop").await?;
+    send(&mut socket,json!({"type":"start","ticket":info.ticket,"workspace_v1":true,"blueprint_v1":true,"tutor_sync":true,"audio_formats":["mulaw"]})).await?;
+    let hello: Value = serde_json::from_str(
+        timeout(Duration::from_secs(15), socket.next())
+            .await?
+            .context("no handshake")??
+            .to_text()?,
+    )?;
+    ensure!(
+        hello["type"] == "connected"
+            && hello["audio_format"] == "mulaw"
+            && hello["blueprint_v1"] == true
+    );
+    let t = Instant::now();
+    emit(t, "tts", 0, hello["tts"].clone());
+    receive_clip(&mut socket, false, t, 99, &dir).await?;
+    let (tx, mut rx) = tokio::sync::mpsc::channel::<Value>(8);
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            let Ok(ctx) = serde_json::from_str::<Value>(&line) else {
+                break;
+            };
+            if line.len() > 8192
+                || !(ctx.is_null() || ctx["tutor"] == true || ctx["declined"] == true)
+                || tx.blocking_send(ctx).is_err()
+            {
+                break;
+            }
+        }
+    });
+    let mut clock = tokio::time::interval(Duration::from_millis(20));
+    clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut writing = super::super::tutor::TutorAudio::default();
+    let mut pcm = vec![];
+    let mut mark: Option<Value> = None;
+    let mut start: Option<Instant> = None;
+    let mut clip = 1;
+    let mut done = false;
+    let mut frames = 0;
+    let mut opened = false;
+    emit(t, "caller", 0, json!(null));
+    loop {
+        ensure!(t.elapsed().as_secs() < 150, "Voice test timed out");
+        tokio::select! {
+            _=clock.tick()=>{
+                let bytes=audio.pop_front();
+                if bytes.is_some() && audio.is_empty(){emit(t,"speech_end",0,json!(null));}
+                socket.send(Message::Binary(bytes.unwrap_or_else(||vec![255;160]).into())).await?;
+                if let Some(at)=start{
+                    let queued=(pcm.len()/8).saturating_sub(at.elapsed().as_millis() as usize);
+                    if let Some(ink)=writing.progress(queued as u64,std::time::Instant::now()){emit(t,"ink",clip,ink);}
+                    if let Some(name)=mark.take_if(|_|queued==0){
+                        save(&dir,clip,&pcm)?;
+                        emit(t,"played",clip,json!({"ms":pcm.len()/8}));
+                        send(&mut socket,json!({"type":"playback_finished","name":name})).await?;
+                        if done || (!opened && t.elapsed().as_secs()>15) {break}
+                        clip+=1;pcm.clear();start=None;
+                    }
+                }
+            }
+            ctx=rx.recv()=>{
+                let ctx=ctx.context("renderer stopped")?;
+                emit(t,"receipt",clip,json!({"lines":ctx["total"],"handoff":ctx["handoff"].is_string()}));
+                send(&mut socket,json!({"type":"blueprint_context","context":ctx})).await?;
+            }
+            msg=socket.next()=>match msg.context("Voice ended")??{
+                Message::Binary(data)=>{
+                    writing.push(data.len(),8000);
+                    if start.is_none(){start=Some(Instant::now());emit(t,"audio",clip,json!(null));}
+                    pcm.extend(data.iter().map(|b|(codec::decode(*b)*32768.) as i16));
+                }
+                Message::Text(raw)=>{
+                    let mut frame:Value=serde_json::from_str(&raw)?;
+                    match frame["type"].as_str(){
+                        Some("workspace")=>{opened=true;emit(t,"workspace",clip,frame);}
+                        Some("blueprint_transcript")=>emit(t,"transcript",clip,frame),
+                        Some("blueprint")=>{
+                            writing.begin(&mut frame);
+                            done=frame["tutor"]=="done"||frame["tutor"]=="paused"||frame["tutor"].is_null();
+                            frame.as_object_mut().unwrap().remove("checkpoint");
+                            emit(t,"frame",clip,frame);frames+=1;
+                        }
+                        Some("clear")=>{mark=None;start=None;pcm.clear();writing=Default::default();}
+                        Some("mark")=>{mark=Some(frame["name"].clone());writing.mark();}
+                        Some("error")=>anyhow::bail!("Voice error"),
+                        _=>{}
+                    }
+                }
+                Message::Close(_)=>anyhow::bail!("Voice ended"),
+                _=>{}
+            }
+        }
+    }
+    socket.close(None).await?;
+    ensure!(opened && frames > 0, "No drawing delivered");
+    Ok(())
+}
