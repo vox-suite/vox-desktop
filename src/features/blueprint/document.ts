@@ -126,14 +126,12 @@ const saved = z.strictObject({
     links: z.array(z.strictObject({ from: id, to: id })).max(80),
   }),
   answers: z.array(z.tuple([id, submission])).max(MAX_ROWS),
-  messages: z
-    .array(
-      z.strictObject({
-        from: z.enum(["user", "vox"]),
-        text: z.string().max(4096),
-      }),
-    )
-    .max(80),
+  messages: z.array(
+    z.strictObject({
+      from: z.enum(["user", "vox"]),
+      text: z.string().max(4096),
+    }),
+  ),
 });
 export type SavedBlueprint = z.infer<typeof saved>;
 type Request = (
@@ -320,6 +318,7 @@ export class Blueprint {
     this.id = id;
   }
   mark?: Bookmark;
+  savePosition?: () => void;
   saveLocal?: (full: boolean) => void;
   localStatus = (local: "idle" | "saved" | "failed") => this.update({ local });
   checkpoint(mark?: Bookmark) {
@@ -349,6 +348,7 @@ export class Blueprint {
   // a drawing revision for every scroll or animation tick.
   remember(patch: Partial<typeof this.view>) {
     Object.assign(this.view, patch);
+    if ("scroll" in patch || "slide" in patch) this.savePosition?.();
     this.saveLocal?.(false);
   }
   endTutor() {
@@ -430,7 +430,7 @@ export class Blueprint {
   serialize = (): SavedBlueprint => ({
     drawing: this.state.drawing,
     answers: [...this.state.answers],
-    messages: this.state.messages.slice(-80),
+    messages: this.state.messages,
   });
   restore = (value?: unknown) => {
     const data = saved.parse(

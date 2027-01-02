@@ -598,6 +598,16 @@ const mock: Platform = {
           updated: string;
           document: { drawing: { title: string } };
         }[];
+        if (req.method === "DELETE") {
+          const row = rows.find((r) => path.endsWith("/" + r.id));
+          if (!row) throw Error("404");
+          if (Number(req.query?.revision) !== row.revision) throw Error("409");
+          sessionStorage.setItem(
+            key,
+            JSON.stringify(rows.filter((r) => r !== row)),
+          );
+          return { deleted: row.id } as never;
+        }
         if (req.method === "POST") {
           const id = String(b.id ?? crypto.randomUUID());
           const index = rows.findIndex((row) => row.id === id);
@@ -619,10 +629,14 @@ const mock: Platform = {
             sheets: rows.map((r) => ({
               id: r.id,
               updated: r.updated,
+              revision: r.revision,
               title: r.document.drawing.title,
             })),
           } as never;
-        return rows.find((row) => path.endsWith("/" + row.id)) as never;
+        const row = rows.find((row) => path.endsWith("/" + row.id));
+        if (!row) throw Error("404");
+        const { resume, ...document } = row.document as typeof row.document & { resume?: unknown };
+        return { ...row, document, resume } as never;
       }
       if (path === "/v1/connector-accounts/agent/blueprint") {
         const draft = b.blueprint as {

@@ -6,6 +6,7 @@
 @import "./styles/fonts.css";
 @import "./styles/theme.css";
 @import "./styles/glass.css";
+@source "./components";
 
 @layer base {
   * {

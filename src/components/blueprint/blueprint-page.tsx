@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronLeft,
+  Cloud,
   MessageCircleMore,
   Undo2,
   Redo2,
@@ -166,6 +167,15 @@ function ActiveBlueprint({
           </h1>
         </div>
         <div className="no-drag flex flex-wrap items-center gap-1">
+          {cloud.status === "saved" && (
+            <span
+              role="status"
+              aria-label="Saved to cloud"
+              title="Saved to cloud"
+            >
+              <Cloud size={16} className="text-muted-foreground" />
+            </span>
+          )}
           {cloud.status === "saving" && (
             <span className="text-xs text-muted-foreground">Saving…</span>
           )}

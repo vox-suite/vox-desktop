@@ -3,7 +3,8 @@ Vox Desktop for Apple Silicon
 - Blueprint opens on your library. Select a previous board or create a new one and write directly on the grid. Titles come from the work.
 - During a call, ask Vox to teach, draw or animate on the same board. When Sharing ink is on, Vox receives a crop of your pen strokes after a pause and can check handwritten math aloud. Select Sharing ink to stop sharing.
 - Open Chat for a resizable conversation beside the canvas. Your draft stays with the board when you close chat.
-- Your drawings, conversation, position and paused lesson are saved on this Mac.
+- Open a Blueprint on Mac or Android with the same account. Drawings, sent messages and the current step sync to your library. Drafts and paused voice playback stay on this Mac.
+- To remove a Blueprint and its conversation, select the trash icon in the library and confirm.
 
 - Scroll through a Blueprint to move a drawing forward or backward. Vox adjusts the scroll distance for each step. Hover over the marks on the right to preview a step, click to jump or drag to browse.
 

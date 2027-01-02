@@ -5,7 +5,15 @@ import {
   FilePenLine,
   Plus,
   Search,
+  Trash2,
 } from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
   PageContainer,
@@ -21,6 +29,7 @@ import {
 import type { Blueprint } from "@/features/blueprint/document";
 import {
   listSheets,
+  deleteSheet,
   openSheet,
   type LibraryItem,
 } from "@/features/blueprint/library";
@@ -68,23 +77,56 @@ export function BlueprintLibrary({
   const [error, setError] = useState("");
   const [remote, setRemote] = useState<LibraryItem[]>([]);
   const cloud = sessions?.persistent;
+  const [ready, setReady] = useState(false);
+  const [refresh, reload] = useState(0);
+  const [target, confirm] = useState<{
+    id: string;
+    title: string;
+    remote?: string;
+    revision?: number;
+  }>();
+  const [removing, setRemoving] = useState(false);
+  const [failure, fail] = useState("");
+  function retry() {
+    setError("");
+    setReady(false);
+    reload((i) => i + 1);
+  }
+  useEffect(() => {
+    const focus = () => {
+      if (!target && !busy) retry();
+    };
+    window.addEventListener("focus", focus);
+    window.addEventListener("online", focus);
+    return () => {
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("online", focus);
+    };
+  });
+
   useEffect(() => {
     if (!cloud) return;
     let active = true;
     void listSheets()
       .then((sheets) => {
-        if (active) setRemote(sheets);
+        if (active) {
+          setRemote(sheets);
+          setReady(true);
+          setError("");
+        }
       })
       .catch(() => {
         if (active)
           setError(
-            "Cloud sync is unavailable. You can still open local blueprints.",
+            device
+              ? "Cloud sync is unavailable. You can still open local blueprints."
+              : "Couldn’t load your cloud blueprints.",
           );
       });
     return () => {
       active = false;
     };
-  }, [cloud]);
+  }, [cloud, device, refresh]);
   const [saved, setSaved] = useState<LocalItem[]>([]);
   const [loading, setLoading] = useState(!!device);
   const [busy, setBusy] = useState("");
@@ -133,6 +175,35 @@ export function BlueprintLibrary({
     ...saved.map((r) => r.cloud),
     ...(sessions?.items ?? []).map((doc) => doc.snapshot().cloud.id),
   ]);
+  function link(id: string) {
+    if (id.startsWith("remote:")) return id.slice(7);
+    return (
+      sessions?.items.find((doc) => doc.id === id)?.snapshot().cloud.id ??
+      saved.find((item) => item.id === id)?.cloud ??
+      undefined
+    );
+  }
+  // Retain failed/offline drafts. Only suppress clean local mirrors when
+  // a complete authenticated library confirms the sheet is gone.
+  if (ready)
+    for (const [id, row] of rows) {
+      const key = link(id);
+      if (!key) continue;
+      const state = sessions?.items.find((doc) => doc.id === id)?.snapshot();
+      const clean = state
+        ? state.cloud.status === "saved"
+        : saved.find((item) => item.id === id)?.synced;
+      const live = remote.find((item) => item.id === key);
+      if (clean && !live) rows.delete(id);
+      else if (clean && live)
+        rows.set(id, {
+          ...row,
+          title: ["Untitled sheet", "Whiteboard", ""].includes(live.title)
+            ? row.title
+            : live.title,
+          updated: Date.parse(live.updated),
+        });
+    }
   for (const row of remote) {
     if (linked.has(row.id)) continue;
     const id = "remote:" + row.id;
@@ -144,16 +215,38 @@ export function BlueprintLibrary({
     });
   }
   async function choose(id: string) {
-    const open = sessions?.items.find((d) => d.id === id);
-    if (open) {
-      enter(open);
-      return;
-    }
     setBusy(id);
     try {
-      if (id.startsWith("remote:")) enter(await openSheet(id.slice(7)));
-      else if (device) enter(await reopen(device, id));
-      else throw Error("Missing local device");
+      if (id.startsWith("remote:")) {
+        enter(await openSheet(id.slice(7)));
+        return;
+      }
+      const local =
+        sessions?.items.find((doc) => doc.id === id) ??
+        (device ? await reopen(device, id) : undefined);
+      if (!local) throw Error();
+      const state = local.snapshot();
+      if (
+        cloud &&
+        state.cloud.id &&
+        state.cloud.status === "saved" &&
+        !state.busy
+      ) {
+        try {
+          enter(await openSheet(state.cloud.id, local));
+          return;
+        } catch (e) {
+          if (String(e).includes("404")) {
+            retry();
+            setBusy("");
+            setError("This blueprint has been deleted.");
+            return;
+          }
+          local.notice("Showing the local copy. Cloud sync is unavailable.");
+        }
+      }
+      if (state.cloud.status === "failed") local.retrySave?.();
+      enter(local);
     } catch {
       setError(
         "Couldn’t open this blueprint. Your other blueprints are available.",
@@ -161,9 +254,40 @@ export function BlueprintLibrary({
       setBusy("");
     }
   }
-  const filtered = [...rows.values()].filter((r) =>
-    r.title.toLowerCase().includes(query.toLowerCase()),
-  );
+  async function remove() {
+    if (!target || removing) return;
+    const { id, remote: key, revision } = target;
+    const doc = sessions?.items.find((item) => item.id === id);
+    const state = doc?.snapshot();
+    if (state?.busy || state?.cloud.status === "saving" || link(id) !== key) {
+      fail("The sheet changed. Close this dialog and try again.");
+      return;
+    }
+    setRemoving(true);
+    try {
+      if (key) {
+        if (!ready || !revision) throw Error("unavailable");
+        await deleteSheet(key, revision);
+        setRemote((old) => old.filter((item) => item.id !== key));
+      }
+      if (device && !id.startsWith("remote:")) await device("delete", id);
+      sessions?.remove(id);
+      setSaved((old) => old.filter((item) => item.id !== id));
+      confirm(undefined);
+    } catch (e) {
+      fail(
+        String(e).includes("409")
+          ? "A newer version exists. Cancel and reopen the sheet before deleting."
+          : "Couldn’t delete this blueprint. Check the connection and try again.",
+      );
+      reload((n) => n + 1);
+    } finally {
+      setRemoving(false);
+    }
+  }
+  const filtered = [...rows.values()]
+    .sort((a, b) => b.updated - a.updated)
+    .filter((r) => r.title.toLowerCase().includes(query.toLowerCase()));
   return (
     <PageContainer className="vox-canvas-panel bp-page">
       <PageHeader>
@@ -182,12 +306,15 @@ export function BlueprintLibrary({
         <div className="bp-library">
           {error && (
             <p role="alert" className="text-sm text-warning">
-              {error}
+              {error}{" "}
+              <Button size="xs" variant="ghost" onClick={retry}>
+                Retry
+              </Button>
             </p>
           )}
-          {loading ? (
+          {loading || (cloud && !ready && !rows.size && !error) ? (
             <p role="status">Opening library…</p>
-          ) : !rows.size ? (
+          ) : !rows.size && error ? null : !rows.size ? (
             <div className="bp-library-empty">
               <Compass />
               <h2>Your first blueprint</h2>
@@ -213,9 +340,9 @@ export function BlueprintLibrary({
               </div>
               <ul>
                 {filtered.map(({ id, title, updated, detail }) => (
-                  <li key={id}>
+                  <li key={id} className="flex items-center gap-1 border-b">
                     <button
-                      className="bp-library-row"
+                      className="bp-library-row min-w-0 flex-1"
                       onClick={() => void choose(id)}
                       disabled={!!busy}
                     >
@@ -245,6 +372,25 @@ export function BlueprintLibrary({
                       </small>
                       <ArrowUpRight size={16} />
                     </button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete ${title}`}
+                      disabled={!!busy || (!!link(id) && !ready)}
+                      onClick={() => {
+                        const key = link(id);
+                        fail("");
+                        confirm({
+                          id,
+                          title,
+                          remote: key,
+                          revision: remote.find((item) => item.id === key)
+                            ?.revision,
+                        });
+                      }}
+                    >
+                      <Trash2 />
+                    </Button>
                   </li>
                 ))}
               </ul>
@@ -252,6 +398,42 @@ export function BlueprintLibrary({
             </>
           )}
         </div>
+        <Dialog
+          open={!!target}
+          onOpenChange={(open) => {
+            if (!open && !removing) confirm(undefined);
+          }}
+        >
+          <DialogContent className="no-drag">
+            <DialogTitle>Delete blueprint?</DialogTitle>
+            <DialogDescription className="break-words">
+              Delete “{target?.title}” and its conversation{" "}
+              {target?.remote ? "from your synced library" : "from this device"}
+              ? This can’t be undone.
+            </DialogDescription>
+            {failure && (
+              <p role="alert" className="text-sm text-warning">
+                {failure}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                variant="outline"
+                disabled={removing}
+                onClick={() => confirm(undefined)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={removing || !!failure}
+                onClick={() => void remove()}
+              >
+                {removing ? "Deleting…" : "Delete"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </PageBody>
     </PageContainer>
   );

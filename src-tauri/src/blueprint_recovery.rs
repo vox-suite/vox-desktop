@@ -56,10 +56,32 @@ fn atomic(dir: &Path, target: &Path, bytes: &[u8]) -> io::Result<()> {
 }
 
 fn access(dir: &Path, op: &str, id: Uuid, value: Value) -> io::Result<Value> {
+    // Serialize a delete with already-scheduled recovery writes.
+    static ACCESS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = ACCESS
+        .lock()
+        .map_err(|_| io::Error::other("Recovery unavailable"))?;
     let doc = dir.join(format!("{id}.sheet"));
     let cursor = dir.join(format!("{id}.position"));
     let invalid = || io::Error::from(io::ErrorKind::InvalidData);
+    let tombstone = dir.join(format!("{id}.deleted"));
+    if matches!(op, "position" | "save") && tombstone.try_exists()? {
+        return Err(invalid());
+    }
     match op {
+        "delete" => {
+            if dir.try_exists()? {
+                atomic(dir, &tombstone, b"")?;
+                for path in [doc, cursor] {
+                    if let Err(e) = fs::remove_file(path) {
+                        if e.kind() != io::ErrorKind::NotFound {
+                            return Err(e);
+                        }
+                    }
+                }
+            }
+            Ok(Value::Null)
+        }
         "list" => {
             let mut list = Vec::new();
             if !dir.try_exists()? {
@@ -80,7 +102,7 @@ fn access(dir: &Path, op: &str, id: Uuid, value: Value) -> io::Result<Value> {
                 let mut line = String::new();
                 BufReader::new(fs::File::open(path)?).read_line(&mut line)?;
                 let header: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
-                list.push(json!({"id":id.to_string(),"title":header["title"].as_str().unwrap_or("Unreadable session"),"updated":header["updated"].as_u64().unwrap_or(0),"cloud":header["cloud"].as_str()}));
+                list.push(json!({"id":id.to_string(),"title":header["title"].as_str().unwrap_or("Unreadable session"),"updated":header["updated"].as_u64().unwrap_or(0),"cloud":header["cloud"].as_str(),"synced":header["synced"].as_bool().unwrap_or(false)}));
             }
             Ok(json!(list))
         }
@@ -177,6 +199,10 @@ mod tests {
                 0o600
             );
         }
+        access(&dir, "delete", id, Value::Null).unwrap();
+        assert!(access(&dir, "open", id, Value::Null).is_err());
+        assert!(access(&dir, "save", id, Value::Null).is_err());
+        assert_eq!(access(&dir, "list", id, Value::Null).unwrap(), json!([]));
         fs::remove_dir_all(parent).unwrap();
     }
 }

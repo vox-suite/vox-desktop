@@ -13,6 +13,7 @@ export const BlueprintContext = createContext<{
     activate: (doc: Blueprint) => void;
     create: () => void;
     close: () => void;
+    remove: (id: string) => void;
     queue: { current: Promise<void> };
     call: { activeCall: boolean };
   };

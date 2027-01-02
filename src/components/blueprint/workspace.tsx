@@ -56,14 +56,22 @@ export function BlueprintWorkspace({
   function open(next: Blueprint) {
     const existing = items.find((doc) => doc.id === next.id);
     if (!existing) setItems((current) => [...current, next]);
-    activate(existing ?? next);
+    else if (existing !== next)
+      setItems((current) =>
+        current.map((item) => (item === existing ? next : item)),
+      );
+    activate(next);
   }
   function close() {
-    const index = items.indexOf(document);
-    const rest = items.filter((item) => item !== document);
+    remove(document.id);
+  }
+  function remove(id: string) {
+    const index = items.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    const rest = items.filter((item) => item.id !== id);
     if (!rest.length) rest.push(new Blueprint());
     setItems(rest);
-    activate(rest[Math.max(0, index - 1)]);
+    if (document.id === id) activate(rest[Math.max(0, index - 1)]);
   }
   return (
     <BlueprintContext.Provider
@@ -75,6 +83,7 @@ export function BlueprintWorkspace({
           activate,
           create,
           close,
+          remove,
           queue,
           call,
           persistent,

@@ -5,7 +5,7 @@ import { Blueprint } from "./document";
 import { bookmarkSchema } from "./bookmark";
 
 export type DeviceIO = (
-  op: "save" | "list" | "open" | "position",
+  op: "save" | "list" | "open" | "position" | "delete",
   id?: string,
   value?: unknown,
 ) => Promise<unknown>;
@@ -19,6 +19,7 @@ const header = z.object({
   title: z.string(),
   updated: z.number(),
   cloud: uuid.nullable(),
+  synced: z.boolean().optional(),
 });
 export type LocalItem = z.infer<typeof header>;
 const envelope = z.object({
@@ -113,7 +114,12 @@ export function trackLocal(sheet: Blueprint, io: DeviceIO) {
         if (full) {
           full = false;
           const title = boardTitle(drawing, messages);
-          const header = { title, cloud: cloud.id, updated: Date.now() };
+          const header = {
+            title,
+            cloud: cloud.id,
+            synced: cloud.status === "saved",
+            updated: Date.now(),
+          };
           const data = {
             version: 1,
             id,

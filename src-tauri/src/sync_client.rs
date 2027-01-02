@@ -185,8 +185,13 @@ pub async fn core_http(
         Duration::from_millis(timeout_ms.unwrap_or(DEFAULT_TIMEOUT_MS).min(MAX_TIMEOUT_MS));
     let path = connector_timeline_path(&path, auth.config().supabase_auth).unwrap_or(path);
     if path == "/v1/connector-accounts" || path.starts_with("/v1/connector-accounts/") {
+        let delete_revision = method == reqwest::Method::DELETE
+            && path
+                .strip_prefix("/v1/connector-accounts/blueprints/")
+                .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+            && matches!(query.as_deref(), Some([(key, value)]) if key == "revision" && value.parse::<i64>().is_ok_and(|n| n>0));
         if raw_body_base64.is_some()
-            || (query.is_some() && !path.starts_with(CONNECTOR_TIMELINE_PREFIX))
+            || (query.is_some() && !delete_revision && !path.starts_with(CONNECTOR_TIMELINE_PREFIX))
         {
             return Err("Invalid connector request".into());
         }
