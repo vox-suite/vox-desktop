@@ -31,6 +31,11 @@ const envelope = z.object({
   ),
   selected: z.string().nullable(),
   mark: bookmarkSchema.optional(),
+  cloud: z.object({
+    id: uuid.nullable(),
+    revision: z.number().int().nonnegative(),
+    status: z.enum(["empty", "saved", "saving", "failed", "conflict"]),
+  }),
 });
 const cursor = z.object({
   voiceKey: uuid,
@@ -62,6 +67,10 @@ export async function reopen(io: DeviceIO, id: string) {
   const sheet = new Blueprint(id);
   sheet.restore(data.sheet);
   sheet.voiceKey = data.voiceKey as typeof sheet.voiceKey;
+  sheet.sync({
+    ...data.cloud,
+    status: data.cloud.status === "saving" ? "failed" : data.cloud.status,
+  });
   const pos = cursor.safeParse(result.position).data;
   const view = pos?.voiceKey === data.voiceKey ? pos : undefined;
   sheet.remember({ draft: view?.draft ?? "", graph: view?.graph ?? false });
@@ -99,24 +108,20 @@ export function trackLocal(sheet: Blueprint, io: DeviceIO) {
     try {
       while (full || position) {
         const state = sheet.snapshot();
-        const { drawing, selected, messages, presentation } = state;
+        const { drawing, selected, cloud, messages, presentation } = state;
         const { id, voiceKey, mark, view } = sheet;
         if (full) {
           full = false;
           const title = boardTitle(drawing, messages);
-          const header = { title, cloud: null, updated: Date.now() };
+          const header = { title, cloud: cloud.id, updated: Date.now() };
           const data = {
             version: 1,
             id,
             voiceKey,
-            sheet: {
-              ...sheet.serialize(),
-              answers: [],
-              messages: messages.slice(-80),
-            },
+            sheet: sheet.serialize(),
             messages,
             selected,
-            cloud: { id: null, revision: 0, status: "empty" },
+            cloud,
             mark,
           };
           await io("save", id, { header, data });
@@ -171,6 +176,8 @@ export function trackLocal(sheet: Blueprint, io: DeviceIO) {
     if (
       s.drawing !== p.drawing ||
       s.messages !== p.messages ||
+      s.answers !== p.answers ||
+      s.cloud !== p.cloud ||
       s.presentation !== p.presentation
     )
       schedule(true);

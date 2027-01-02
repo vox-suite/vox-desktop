@@ -588,8 +588,89 @@ const mock: Platform = {
         }
         return currentTopology as never;
       }
+      if (path.startsWith("/v1/connector-accounts/blueprints")) {
+        // Browser test backing for the account-scoped library. Never used in the app.
+        if (sessionStorage.getItem("fixture.offline")) throw Error("Offline");
+        const key = "fixture.blueprints";
+        const rows = JSON.parse(sessionStorage.getItem(key) ?? "[]") as {
+          id: string;
+          revision: number;
+          updated: string;
+          document: { drawing: { title: string } };
+        }[];
+        if (req.method === "POST") {
+          const id = String(b.id ?? crypto.randomUUID());
+          const index = rows.findIndex((row) => row.id === id);
+          const revision = Number(b.revision) + 1;
+          if ((rows[index]?.revision ?? 0) !== b.revision) throw Error("409");
+          const row = {
+            id,
+            revision,
+            updated: new Date().toISOString(),
+            document: b.document as (typeof rows)[number]["document"],
+          };
+          if (index < 0) rows.push(row);
+          else rows[index] = row;
+          sessionStorage.setItem(key, JSON.stringify(rows));
+          return { id, revision } as never;
+        }
+        if (path.endsWith("/blueprints"))
+          return {
+            sheets: rows.map((r) => ({
+              id: r.id,
+              updated: r.updated,
+              title: r.document.drawing.title,
+            })),
+          } as never;
+        return rows.find((row) => path.endsWith("/" + row.id)) as never;
+      }
       if (path === "/v1/connector-accounts/agent/blueprint") {
-        const draft = b.blueprint as { token: string };
+        const draft = b.blueprint as {
+          token: string;
+          review?: string;
+          total: number;
+        };
+        if (draft.review) {
+          const correct = b.message === "x²/2 + C";
+          const explanation = correct
+            ? "Differentiating your answer gives x."
+            : "The derivative of x² is 2x. Divide by two to get x.";
+          return {
+            reply: explanation,
+            blueprint: { token: draft.token, operations: [] },
+            review: {
+              correct,
+              explanation,
+              ...(correct ? {} : { correction: "x²/2 + C" }),
+            },
+          } as never;
+        }
+        if (String(b.message).toLowerCase().includes("quiz"))
+          return {
+            reply: "Try this integral on the sheet.",
+            blueprint: {
+              token: draft.token,
+              operations: [
+                { kind: "title", label: "Integration practice" },
+                {
+                  kind: "add",
+                  id: "question" + draft.total,
+                  question: true,
+                  label: "Find the antiderivative",
+                  math: "\\int x\\,dx",
+                  note: "Write the general solution, including the constant.",
+                },
+              ],
+            },
+          } as never;
+        if (b.message === "Show a long engine sheet")
+          return {
+            reply: "Here is the cycle.",
+            blueprint: {
+              token: draft.token,
+              operations: [{ kind: "sheet", topic: "engine", count: 2048 }],
+            },
+          } as never;
         return {
           reply: "Here’s a sample plan.",
           blueprint: {

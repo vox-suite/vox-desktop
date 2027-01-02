@@ -20,18 +20,36 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  listSheets,
+  openSheet,
+  type LibraryItem,
+} from "@/features/blueprint/library";
 import { useDrawing } from "@/features/blueprint/session";
 
 export function SessionMenu() {
-  const { sessions, document: active, busy } = useDrawing();
+  const { sessions, document: active, cloud, busy, checking } = useDrawing();
   const [local, setLocal] = useState<LocalItem[]>([]);
   const [localError, setLocalError] = useState("");
+  const [library, setLibrary] = useState<LibraryItem[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const [confirm, setConfirm] = useState(false);
   if (!sessions) return null;
-  const { items, create, activate, close, open, device } = sessions;
-  const blocked = busy || active.snapshot().local === "failed";
+  const { items, create, activate, close, persistent, open, device } = sessions;
+  const blocked =
+    busy ||
+    !!checking.size ||
+    active.snapshot().local === "failed" ||
+    (active.snapshot().local !== "saved" &&
+      !["saved", "empty"].includes(cloud.status));
   const onDevice = local.filter(
     (row) => !items.some((doc) => doc.id === row.id),
+  );
+  const archived = library.filter(
+    (row) =>
+      !onDevice.some((item) => item.cloud === row.id) &&
+      !items.some((doc) => doc.snapshot().cloud.id === row.id),
   );
   return (
     <>
@@ -45,6 +63,16 @@ export function SessionMenu() {
               .catch(() =>
                 setLocalError("Couldn’t read sessions on this Mac."),
               );
+          }
+          if (!persistent) return;
+          setLoading(true);
+          setError("");
+          try {
+            setLibrary(await listSheets());
+          } catch {
+            setError("Couldn’t load saved sheets. Reopen to retry.");
+          } finally {
+            setLoading(false);
           }
         }}
       >
@@ -115,6 +143,41 @@ export function SessionMenu() {
               ))}
             </>
           )}
+          {persistent && (
+            <>
+              <DropdownMenuSeparator />
+              <p className="px-2 py-1 text-xs text-muted-foreground">
+                {error ||
+                  (loading
+                    ? "Loading saved sheets…"
+                    : archived.length
+                      ? "Saved sheets"
+                      : "No other saved sheets")}
+              </p>
+              {archived.map((row) => (
+                <DropdownMenuItem
+                  key={row.id}
+                  disabled={loading}
+                  onSelect={async (event) => {
+                    event.preventDefault();
+                    setLoading(true);
+                    try {
+                      open(await openSheet(row.id));
+                    } catch {
+                      setError("Couldn’t open this sheet. Try again.");
+                    } finally {
+                      setLoading(false);
+                    }
+                  }}
+                >
+                  <span className="truncate">{row.title}</span>
+                  <span className="ml-auto text-xs text-muted-foreground">
+                    {new Date(row.updated).toLocaleDateString()}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             disabled={blocked}
@@ -129,16 +192,24 @@ export function SessionMenu() {
         <DialogContent className="no-drag">
           <DialogTitle>Close this session?</DialogTitle>
           <DialogDescription className="break-words">
-            {device && active.snapshot().local === "saved"
-              ? "You can reopen this session on this Mac with your conversation and scroll position."
-              : "This closes the current draft. Your other sessions stay open."}
+            {device && active.snapshot().local === "saved" ? (
+              "You can reopen this session on this Mac with your conversation and scroll position."
+            ) : (
+              <>
+                {" "}
+                {cloud.id
+                  ? "Your saved sheet will remain in Sessions."
+                  : "Your other sessions will stay open."}{" "}
+                Unsent text and scroll position will be lost.
+              </>
+            )}
           </DialogDescription>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirm(false)}>
               Cancel
             </Button>
             <Button disabled={blocked} onClick={close}>
-              {device ? "Close session" : "Discard session"}
+              Close session
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -56,6 +56,7 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
     );
     await page.locator(".bp-library-row").click();
     await expect(nodes).toHaveCount(2);
+
     for (const theme of ["light", "dark"])
       for (const accent of ["blue", "red", "orange"]) {
         await page.evaluate(
@@ -71,6 +72,70 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
           await snap(theme + accent + width);
         }
       }
+    await page.setViewportSize({ width: 1240, height: 820 });
+    await button("All blueprints").click();
+    await button("New blueprint").click();
+    const ask = async (text) => {
+      await button("Chat").click();
+      await composer.fill(text);
+      await composer.press("Enter");
+      await button("Close chat").click();
+    };
+    await page.evaluate(() =>
+      sessionStorage.setItem("fixture.offline", "true"),
+    );
+    await ask("Show a long engine sheet");
+    await expect(button("Retry save")).toBeVisible();
+    await page.evaluate(() => sessionStorage.removeItem("fixture.offline"));
+    await button("Retry save").click();
+    await expect(button("Retry save")).toHaveCount(0);
+    await expect(page.locator(".bp-engine").first()).toBeVisible();
+    await button("All blueprints").click();
+    await button("New blueprint").click();
+    await ask("Quiz me on integrals");
+    const answer = page.getByLabel("Your answer", { exact: true });
+    await answer.fill("x² + C");
+    await button("Submit answer").click();
+    await expect(page.locator(".bp-answer s")).toHaveText("x² + C");
+    await expect(page.locator(".bp-answer")).toContainText("Divide by two");
+    await expect(answer).toHaveCount(0);
+    await snap("correction");
+    await ask("Quiz me again");
+    await answer.fill("x²/2 + C");
+    await button("Submit answer").click();
+    await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+    await expect(page.locator(".bp-answer s")).toHaveCount(1);
+    await page.reload();
+    await page
+      .locator(".bp-library-row")
+      .filter({ hasText: "Integration practice" })
+      .first()
+      .click();
+    await expect(page.locator(".bp-answer s")).toHaveText("x² + C");
+    await expect(page.getByText("Correct", { exact: true })).toBeVisible();
+    await expect(answer).toHaveCount(0);
+    // Simulate a second device committing a new revision of this sheet.
+    await page.evaluate(() => {
+      const key = "fixture.blueprints";
+      const rows = JSON.parse(sessionStorage.getItem(key));
+      rows.find((row) => row.document.drawing.title === "Integration practice")
+        .revision++;
+      sessionStorage.setItem(key, JSON.stringify(rows));
+    });
+    await ask("Quiz me once more");
+    await button("Save a copy").click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "unsaved" }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(() =>
+        JSON.parse(sessionStorage.getItem("fixture.blueprints"))
+          .filter(
+            (row) => row.document.drawing.title === "Integration practice",
+          )
+          .map((row) => row.document.drawing.steps.length),
+      ),
+    ).toEqual([2, 3]);
     expect(errors).toEqual([]);
     console.log(
       "PASS library-first, unified board, composer, undo, graph, re-entry, themes and sizing",

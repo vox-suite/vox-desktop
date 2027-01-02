@@ -5,7 +5,9 @@ import { useDrawing } from "@/features/blueprint/session";
 import { arrange, locate } from "@/features/blueprint/scroll";
 import { EngineSection } from "./engine";
 import { VectorScene } from "./vector-scene";
-import { Writing } from "./sheet";
+import { Sketch } from "./sheet";
+import { layout } from "@/features/blueprint/scene";
+import { typeset } from "@/features/blueprint/document";
 
 export function ScrollDrawing() {
   const { drawing, document: store, presentation } = useDrawing();
@@ -38,12 +40,51 @@ export function ScrollDrawing() {
     const pane = area.current!;
     pane.scrollTop = Math.max(0, Math.min(start, total));
     setOffset(pane.scrollTop);
+    store.remember({
+      slide: { command: presentation, offset: pane.scrollTop },
+    });
     // Select the restored line before any scroll events. Selecting the first
     // line here would discard a saved voice position on a later line.
     store.select(segments[locate(segments, pane.scrollTop)].step.id);
   }, [presentation, segments, store, total]);
   const index = locate(segments, offset);
   const { step, start, end, from, to, motion, caption } = segments[index];
+  const formula = useMemo(
+    () => (step.math ? typeset(step.math) : null),
+    [step.math],
+  );
+  const hasArt = !!(step.scene || step.angle != null || step.sketch?.length);
+  const aspect = useMemo(() => {
+    if (!step.scene) return step.sketch?.length ? 2.5 : 620 / 360;
+    const [, , w, h] = layout(step.scene).viewBox.split(" ").map(Number);
+    return Math.max(1, w / h);
+  }, [step.scene, step.sketch]);
+  const art = useRef<HTMLDivElement>(null);
+  const section =
+    step.scene?.[0]?.[0] === "section"
+      ? step.scene[0][2]
+      : step.angle != null
+        ? "engine"
+        : null;
+  const overview = section === "all" && step.scene?.[0]?.[1] === "cooling";
+  // Narrow panes can pan the cutaway and ink together. Bring the part
+  // Vox is describing into view on entry, without fighting manual panning.
+  useLayoutEffect(() => {
+    const el = art.current!;
+    if (!section) {
+      el.scrollLeft = 0;
+      return;
+    }
+    const fraction =
+      section === "condenser" ? 1 : section === "evaporator" ? 0 : 0.5;
+    const frame = () => {
+      el.scrollLeft = (el.scrollWidth - el.clientWidth) * fraction;
+    };
+    frame();
+    const observer = new ResizeObserver(frame);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [section, step.id]);
   const distance = Math.max(0, offset - start);
   const progress = Math.min(1, distance / motion);
   const angle = reduced
@@ -84,7 +125,7 @@ export function ScrollDrawing() {
         }
       }}
     >
-      <div className="bp-stage">
+      <div className="bp-stage" data-art={hasArt}>
         <div className="bp-stage-title" aria-live="polite">
           {segments.length > 1 && (
             <span>
@@ -93,31 +134,39 @@ export function ScrollDrawing() {
           )}
           <h2 title={step.label}>{step.label}</h2>
         </div>
-        <div className="bp-stage-art">
-          {step.scene || step.angle != null ? (
-            <Whiteboard step={step} stage>
-              {step.scene ? (
-                <VectorScene
-                  scene={step.scene}
-                  label={step.label}
-                  progress={progress}
-                  reduced={reduced}
-                />
-              ) : (
-                <EngineSection angle={angle ?? step.angle!} />
-              )}
-            </Whiteboard>
-          ) : (
-            <Writing
-              boardActive
-              step={{
-                ...step,
-                note: undefined,
-                label: step.math || step.sketch?.length ? "" : step.label,
-              }}
-            />
-          )}
+        <div
+          className="bp-stage-art"
+          ref={art}
+          data-cutaway={!!section && !overview}
+          style={
+            hasArt
+              ? {
+                  height: `clamp(${section && !overview ? 330 : 0}px, ${90 / aspect}cqw, ${Math.min(540, 920 / aspect)}px)`,
+                }
+              : undefined
+          }
+        >
+          <Whiteboard step={step} stage>
+            {step.scene ? (
+              <VectorScene
+                scene={step.scene}
+                label={step.label}
+                progress={progress}
+                reduced={reduced}
+              />
+            ) : step.angle != null ? (
+              <EngineSection angle={angle ?? step.angle} />
+            ) : step.sketch?.length ? (
+              <Sketch step={step} />
+            ) : null}
+          </Whiteboard>
         </div>
+        {formula && (
+          <div
+            className="bp-expression"
+            dangerouslySetInnerHTML={{ __html: formula }}
+          />
+        )}
         {step.note && (
           <p
             className="bp-caption"

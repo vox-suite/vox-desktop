@@ -7,8 +7,9 @@ import {
   penBounds,
   type Mark,
 } from "./board.ts";
-import { sceneSchema, type Scene } from "./scene.ts";
+import { arrange } from "./scroll.ts";
 import type { Bookmark } from "./bookmark.ts";
+import { sceneSchema, type Scene } from "./scene.ts";
 import { MAX_ROWS, sheetRows } from "./sheets.ts";
 import { z } from "zod";
 import katex from "katex";
@@ -26,6 +27,7 @@ const sketch = z
 const content = {
   id,
   label,
+  question: z.boolean().optional(),
   math: z.string().max(256).optional(),
   note: z.string().max(520).optional(),
   sketch: sketch.optional(),
@@ -72,6 +74,7 @@ export type Step = {
   marks?: Mark[];
   id: string;
   label: string;
+  question?: boolean;
   math?: string;
   note?: string;
   angle?: number;
@@ -88,27 +91,55 @@ export type Drawing = {
   steps: Step[];
   links: { from: string; to: string }[];
 };
-const saved = z.object({
+const review = z.discriminatedUnion("correct", [
+  z.strictObject({
+    correct: z.literal(true),
+    explanation: z.string().trim().min(1).max(700),
+  }),
+  z.strictObject({
+    correct: z.literal(false),
+    explanation: z.string().trim().min(1).max(700),
+    correction: z.string().trim().min(1).max(400),
+  }),
+]);
+const submission = z.strictObject({
+  answer: z
+    .string()
+    .max(1000)
+    .refine((v) => !!v.trim()),
+  review: review.optional(),
+});
+const savedStep = z.strictObject({
+  ...content,
+  marks: annotations.optional(),
+  x: z.number(),
+  y: z.number(),
+  angle: z.number().optional(),
+  ms: playback.shape.ms,
+  text_ms: playback.shape.text_ms,
+});
+const saved = z.strictObject({
   drawing: z.strictObject({
     title: label,
     fps: playback.shape.fps,
-    steps: z
-      .array(
-        z.strictObject({
-          ...content,
-          marks: annotations.optional(),
-          x: z.number(),
-          y: z.number(),
-          angle: z.number().optional(),
-          ms: playback.shape.ms,
-          text_ms: playback.shape.text_ms,
-        }),
-      )
-      .max(MAX_ROWS),
+    steps: z.array(savedStep).max(MAX_ROWS),
     links: z.array(z.strictObject({ from: id, to: id })).max(80),
   }),
+  answers: z.array(z.tuple([id, submission])).max(MAX_ROWS),
+  messages: z
+    .array(
+      z.strictObject({
+        from: z.enum(["user", "vox"]),
+        text: z.string().max(4096),
+      }),
+    )
+    .max(80),
 });
-type SavedBlueprint = { messages: { from: "user" | "vox"; text: string }[] };
+export type SavedBlueprint = z.infer<typeof saved>;
+type Request = (
+  message: string,
+  context: ReturnType<Blueprint["context"]> & { review?: string },
+) => Promise<{ reply: string; blueprint?: unknown; review?: unknown }>;
 const blank: Drawing = { title: "Untitled sheet", steps: [], links: [] };
 export const podcast: Edit[] = [
   { kind: "title", label: "Podcast launch" },
@@ -201,6 +232,7 @@ function change(d: Drawing, op: Edit): Drawing {
       if (op.math) typeset(op.math);
       const data = {
         label: op.label,
+        question: op.question,
         math: op.math,
         note: op.note,
         sketch: op.sketch,
@@ -225,8 +257,15 @@ function change(d: Drawing, op: Edit): Drawing {
             ? {
                 ...s,
                 ...data,
-                sketch: op.sketch ?? s.sketch,
-                scene: op.scene ?? s.scene,
+                // Adding an illustration must not erase the existing derivation.
+                math:
+                  op.math ??
+                  (op.scene || op.sketch?.length ? s.math : undefined),
+                note:
+                  op.note ??
+                  (op.scene || op.sketch?.length ? s.note : undefined),
+                scene: op.scene ?? (op.sketch?.length ? undefined : s.scene),
+                sketch: op.sketch ?? (op.scene ? undefined : s.sketch),
               }
             : s,
         ),
@@ -271,8 +310,11 @@ function change(d: Drawing, op: Edit): Drawing {
   }
 }
 
-// Each draft lives under the signed-in shell and has its own recovery file.
+// Each open sheet is scoped to the signed-in workspace. Selection and playback stay local.
 export class Blueprint {
+  retrySave?: () => void;
+  sync = (cloud: typeof this.state.cloud) => this.update({ cloud });
+  readonly drafts = new Map<string, string>();
   readonly id: string;
   constructor(id: string = crypto.randomUUID()) {
     this.id = id;
@@ -342,10 +384,18 @@ export class Blueprint {
   private state = {
     writing: false,
     tool: null as "pen" | "erase" | null,
-    local: "idle" as "idle" | "failed" | "saved",
-    messages: [] as SavedBlueprint["messages"],
+    local: "idle" as "idle" | "saved" | "failed",
     scrollTo: null as null | { index: number },
     drawing: blank,
+    cloud: {
+      id: null as string | null,
+      revision: 0,
+      status: "empty" as "empty" | "saving" | "saved" | "failed" | "conflict",
+    },
+    answers: new Map<string, z.infer<typeof submission>>(),
+    checking: new Set<string>(),
+    messages: [] as SavedBlueprint["messages"],
+    sheetKey: crypto.randomUUID(),
     presentation: null as Playback | null,
     revision: 0,
     selected: null as string | null,
@@ -377,18 +427,46 @@ export class Blueprint {
     this.state = { ...this.state, ...changes };
     this.listeners.forEach((fn) => fn());
   }
-  serialize = () => ({ drawing: this.state.drawing });
-  restore(value: unknown) {
-    const { drawing } = saved.parse(value);
-    const ids = new Set(drawing.steps.map((s) => s.id));
+  serialize = (): SavedBlueprint => ({
+    drawing: this.state.drawing,
+    answers: [...this.state.answers],
+    messages: this.state.messages.slice(-80),
+  });
+  restore = (value?: unknown) => {
+    const data = saved.parse(
+      value ?? { drawing: blank, answers: [], messages: [] },
+    );
+    const ids = new Set(data.drawing.steps.map((step) => step.id));
     if (
-      ids.size !== drawing.steps.length ||
-      drawing.links.some((l) => !ids.has(l.from) || !ids.has(l.to))
+      ids.size !== data.drawing.steps.length ||
+      data.drawing.links.some(
+        (link) => !ids.has(link.from) || !ids.has(link.to),
+      ) ||
+      data.answers.some(
+        ([key]) => !data.drawing.steps.some((s) => s.id === key && s.question),
+      )
     )
-      throw Error("Invalid saved session");
-    for (const step of drawing.steps) if (step.math) typeset(step.math);
-    this.update({ drawing });
-  }
+      throw Error("Invalid Blueprint");
+    for (const step of data.drawing.steps) if (step.math) typeset(step.math);
+    this.drafts.clear();
+    this.requestId++;
+    this.past = [];
+    this.future = [];
+    this.update({
+      drawing: data.drawing,
+      answers: new Map(data.answers),
+      messages: data.messages,
+      checking: new Set(),
+      selected: null,
+      presentation: null,
+      notice: "",
+      busy: false,
+      scrollTo: null,
+      revision: 0,
+      token: crypto.randomUUID(),
+      sheetKey: crypto.randomUUID(),
+    });
+  };
   recoverView(
     selected: string | null,
     index: number | undefined,
@@ -414,6 +492,50 @@ export class Blueprint {
         messages: [...this.state.messages, { from, text: text.slice(0, 4096) }],
       });
   };
+  async submit(key: string, answer: string, request: Request) {
+    const { sheetKey, answers, checking, drawing } = this.state;
+    const step = drawing.steps.find((s) => s.id === key);
+    const prior = answers.get(key);
+    if (
+      !step?.question ||
+      checking.has(key) ||
+      prior?.review ||
+      (prior && prior.answer !== answer) ||
+      !submission.safeParse({ answer }).success
+    )
+      return;
+    this.drafts.delete(key);
+    const context = this.context(key);
+    this.update({
+      answers: new Map(answers).set(key, { answer }),
+      checking: new Set(checking).add(key),
+    });
+    try {
+      const result = await request(answer, { ...context, review: key });
+      const receipt = responseSchema.parse(result.blueprint);
+      if (
+        receipt.token !== context.token ||
+        receipt.operations.length ||
+        sheetKey !== this.state.sheetKey
+      )
+        return;
+      const verdict = review.parse(result.review);
+      this.update({
+        answers: new Map(this.state.answers).set(key, {
+          answer,
+          review: verdict,
+        }),
+      });
+    } catch {
+      // Keep the original locked. Only a retry of this exact submission is allowed.
+    } finally {
+      if (this.state.sheetKey === sheetKey) {
+        const pending = new Set(this.state.checking);
+        pending.delete(key);
+        this.update({ checking: pending });
+      }
+    }
+  }
   notice = (notice: string) => this.update({ notice });
   select = (selected: string | null) => {
     if (this.state.selected !== selected)
@@ -438,13 +560,16 @@ export class Blueprint {
     if (!step) return false;
     this.update({
       selected: step.id,
+      ...(this.state.presentation && {
+        presentation: { kind: "playback" as const, line: index + 1 },
+      }),
       scrollTo: { index },
       token: crypto.randomUUID(),
     });
     return true;
   };
-  context = () => {
-    const { drawing, selected, token, revision } = this.state;
+  context = (selected = this.state.selected) => {
+    const { drawing, token, revision } = this.state;
     // Keep voice frames bounded even on a 2,048-line sheet. Include the target first.
     const center = selected
       ? drawing.steps.findIndex((s) => s.id === selected)
@@ -472,7 +597,6 @@ export class Blueprint {
       : undefined;
     const user_ink = penBounds(marks).slice((board?.length ?? 0) - 32);
     let left = 6400 - bytes(recent) - bytes(board ?? []) - bytes(user_ink);
-
     for (const i of rows) {
       const s = drawing.steps[i];
       const row = {
@@ -482,7 +606,9 @@ export class Blueprint {
         note: s.note,
         ...(i === center && s.scene ? { scene: s.scene } : {}),
         line: i + 1,
+        ...(s.question ? { question: true } : {}),
       };
+      // Keep the selected row addressable even for unusually large Unicode diagrams.
       if (row.scene && bytes(row) + 1 > left) delete row.scene;
       if (i === center && bytes(row) + 1 > left) row.note = undefined;
       if (i === center && bytes(row) + 1 > left) row.math = undefined;
@@ -501,10 +627,12 @@ export class Blueprint {
     }
     const slide = drawing.steps[center];
     return {
-      scene_v1: true,
       ...(board ? { board } : {}),
       ...(user_ink.length ? { user_ink } : {}),
       ...(recent.length ? { recent } : {}),
+      scene_v1: true,
+      motion_v1: true,
+      rig_v1: true,
       ...(this.state.presentation && slide
         ? {
             playback: {
@@ -534,6 +662,29 @@ export class Blueprint {
     const { drawing, revision } = this.state;
     if (ops.length === 1 && ops[0].kind === "focus")
       return this.focus(ops[0].line - 1);
+    // Submitted questions and the exact text of answers are immutable.
+    const preserves = (next: Drawing) => {
+      if (!this.state.answers.size) return true;
+      const byId = new Map(next.steps.map((s) => [s.id, s]));
+      for (const step of drawing.steps) {
+        if (!this.state.answers.has(step.id)) continue;
+        const after = byId.get(step.id);
+        if (
+          !after?.question ||
+          after.label !== step.label ||
+          after.note !== step.note ||
+          after.math !== step.math ||
+          after.scene !== step.scene ||
+          after.sketch !== step.sketch
+        ) {
+          this.notice(
+            "Submitted questions are locked. Ask Vox for a new question.",
+          );
+          return false;
+        }
+      }
+      return true;
+    };
     const inkOnly = ops.length > 0 && ops.every(isInk);
     let next: Drawing;
     if (
@@ -541,8 +692,10 @@ export class Blueprint {
       (ops[0].kind === "undo" || ops[0].kind === "redo")
     ) {
       const back = ops[0].kind === "undo";
-      const previous = (back ? this.past : this.future).pop();
-      if (!previous) return false;
+      const history = back ? this.past : this.future;
+      const previous = history.at(-1);
+      if (!previous || !preserves(previous)) return false;
+      history.pop();
       (back ? this.future : this.past).push(drawing);
       next = previous;
     } else {
@@ -581,10 +734,11 @@ export class Blueprint {
         );
         return false;
       }
-      if (next === drawing) return false;
+      if (next === drawing || !preserves(next)) return false;
       this.past = [...this.past.slice(-49), drawing];
       this.future = [];
     }
+    if (!next.steps.length) this.remember({ scroll: null, slide: null });
     let timing = ops
       .slice()
       .reverse()
@@ -593,7 +747,9 @@ export class Blueprint {
       (op) => op.kind === "sheet" && op.topic === "engine",
     );
     const diagram = ops.find(
-      (op) => (op.kind === "add" || op.kind === "edit") && op.scene,
+      (op) =>
+        (op.kind === "add" || op.kind === "edit") &&
+        (op.scene || op.sketch?.length),
     );
     if (diagram && (diagram.kind === "add" || diagram.kind === "edit")) {
       selected = diagram.id;
@@ -613,9 +769,11 @@ export class Blueprint {
       {
         presentation,
         scrollTo:
-          next.steps.length > drawing.steps.length
-            ? { index: drawing.steps.length }
-            : null,
+          diagram && selected
+            ? { index: next.steps.findIndex((s) => s.id === selected) }
+            : next.steps.length > drawing.steps.length
+              ? { index: drawing.steps.length }
+              : null,
         drawing: next,
         revision: revision + 1,
         // Local ink is independent of the current spoken turn. A new
@@ -631,6 +789,24 @@ export class Blueprint {
   };
   // Select and acknowledge a spoken step in one update. Never acknowledge a stale
   // token, failed equation or an operation that could replace existing work.
+  // Once the final narration ends, give scrubbing back to the learner at
+  // the exact end of the current scene without issuing another voice turn.
+  finishScene(id: string) {
+    const { drawing, selected, presentation } = this.state;
+    if (
+      id !== selected ||
+      presentation ||
+      drawing.steps.some((s) => s.question)
+    )
+      return;
+    const i = drawing.steps.findIndex((step) => step.id === id);
+    if (!drawing.steps[i]?.scene) return;
+    const segment = arrange(drawing.steps)[i];
+    const command: Playback = { kind: "playback", line: i + 1 };
+    const offset = segment.end - (i === drawing.steps.length - 1 ? 0 : 1);
+    this.view.slide = { command, offset };
+    this.update({ presentation: command });
+  }
   receiveLesson(
     data: unknown,
     reply: string,
@@ -647,8 +823,12 @@ export class Blueprint {
         !this.apply([step], step.id))
     )
       return "invalid";
+    if (step && this.state.presentation) {
+      this.remember({ slide: null });
+      this.update({ presentation: null });
+    }
     if (!step && !resuming) this.record("vox", reply);
-    this.notice(step ? "" : reply);
+    this.notice("");
     return "accepted";
   }
   receive = (data: unknown, reply: string) => {
@@ -661,23 +841,18 @@ export class Blueprint {
     }
     if (parsed.data.token !== this.state.token) return false;
     const { operations } = parsed.data;
-    // The speaker clock owns tutor scenes. Ordinary diagrams use the
-    // scroll view, including when the model omits a timing command.
+    // A visual reply owns a new viewport target even on an existing scroll
+    // drawing. Reusing the old command would restore its saved offset.
+    // Spoken lessons use receiveLesson and keep their own playback clock.
     if (
       !operations.some((op) => op.kind === "playback") &&
       operations.some(
         (op) =>
           (op.kind === "add" || op.kind === "edit") &&
-          op.scene?.some(
-            (c) =>
-              c[0] === "spin" ||
-              c[0] === "move" ||
-              (c[0] === "gear" && c[6] !== 0),
-          ),
+          (op.scene || op.sketch?.length),
       )
-    ) {
+    )
       operations.push({ kind: "playback" });
-    }
     if (
       operations.length &&
       !this.apply(
@@ -689,7 +864,7 @@ export class Blueprint {
     )
       return false;
     this.record("vox", reply);
-    this.notice(reply);
+    this.notice("");
     return true;
   };
   async ask(

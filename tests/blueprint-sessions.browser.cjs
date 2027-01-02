@@ -134,7 +134,9 @@ const url = process.env.VOX_LAYOUT_TEST_URL || "http://127.0.0.1:1432";
       await expect(draft).toHaveValue("Why substitute?");
       await button("Continue").click();
       expect(await page.evaluate(() => window.messages)).toEqual(["Continue"]);
+      await expect(button("Add step")).toHaveCount(0);
       await pick("Four-stroke");
+
       await expect(view).toHaveAttribute("data-offset", "415");
       await menu();
       await expect(page.locator(".bp-library-row")).toHaveCount(3);

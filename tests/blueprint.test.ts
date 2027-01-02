@@ -214,3 +214,48 @@ test("Vox controls clip timing and the selected slide follows the user back to S
   assert.equal(b.context().playback, undefined);
   assert.equal(b.snapshot().scrollTo?.index, 9);
 });
+
+test("a submitted answer survives failed grading, stale receipts and subsequent agent edits", async () => {
+  const sheet = new Blueprint();
+  assert(
+    sheet.apply([
+      { kind: "add", id: "q", label: "Integrate x", question: true },
+    ]),
+  );
+  const original = "  x² + C\n";
+  await sheet.submit("q", original, async () => {
+    throw Error("Network");
+  });
+  assert.equal(sheet.snapshot().answers.get("q")?.answer, original);
+  assert(!sheet.apply([{ kind: "undo" }]));
+  assert(!sheet.apply([{ kind: "remove", id: "q" }]));
+  assert(
+    !sheet.apply([
+      { kind: "edit", id: "q", label: "Changed question", question: true },
+    ]),
+  );
+  const review = {
+    correct: false,
+    correction: "x²/2 + C",
+    explanation: "Divide by two.",
+  };
+  const reply = (token: string) => ({
+    reply: "Checked",
+    blueprint: { token, operations: [] },
+    review,
+  });
+  await sheet.submit("q", original, async () => reply(crypto.randomUUID()));
+  assert.equal(sheet.snapshot().answers.get("q")?.review, undefined);
+  await sheet.submit("q", "changed", async (_, context) =>
+    reply(context.token),
+  );
+  assert.equal(sheet.snapshot().answers.get("q")?.review, undefined);
+  await sheet.submit("q", original, async (_, context) => reply(context.token));
+  const copy = new Blueprint();
+  copy.restore(JSON.parse(JSON.stringify(sheet.serialize())));
+  assert.deepEqual(copy.snapshot().answers.get("q"), {
+    answer: original,
+    review,
+  });
+  assert(!copy.apply([{ kind: "clear" }]));
+});

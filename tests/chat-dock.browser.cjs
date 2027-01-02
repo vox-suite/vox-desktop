@@ -32,7 +32,7 @@ async function run(engine) {
         panel.getBoundingClientRect().toJSON(),
       ]);
       expect(main.width).toBeGreaterThan(200);
-      expect(Math.abs(main.x + main.width - right.x)).toBeLessThanOrEqual(1);
+      expect(Math.round(right.x - main.x - main.width)).toBe(6);
       expect(right.x + right.width).toBeLessThanOrEqual(
         page.viewportSize().width,
       );

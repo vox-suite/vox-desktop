@@ -271,7 +271,7 @@ export function LiveReplay() {
             ) : (
               <div className="relative flex-1 min-h-0" inert>
                 {count ? (
-                  <Sheet edit={() => {}} ink={pen} />
+                  <Sheet ink={pen} />
                 ) : (
                   <div className="h-full grid place-content-center p-6 text-center">
                     <h2 className="text-2xl max-w-2xl font-semibold">

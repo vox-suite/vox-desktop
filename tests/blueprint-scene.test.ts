@@ -238,3 +238,133 @@ test("Vox cannot forge, replace or wipe pen strokes, including on reload", () =>
   assert(loaded.pen({ kind: "wipe" }));
   assert(!loaded.context().user_ink);
 });
+
+test("illustrations focus the updated line and retain its derivation", () => {
+  const b = new Blueprint();
+  const submit = (operations: unknown[]) => {
+    assert(b.receive({ token: b.context().token, operations }, "OK"));
+  };
+  submit([
+    { kind: "add", id: "q", label: "Question", math: "a=b", note: "Balance." },
+    { kind: "add", id: "r", label: "Other" },
+    { kind: "playback", line: 2 },
+  ]);
+  const old = b.snapshot().presentation;
+  b.remember({ slide: { command: old, offset: 650 } });
+  submit([
+    {
+      kind: "edit",
+      id: "q",
+      label: "Question",
+      sketch: [
+        [
+          [120, 120],
+          [250, 120],
+        ],
+      ],
+    },
+  ]);
+  assert.notEqual(b.snapshot().presentation, old);
+  assert.equal(b.snapshot().presentation?.line, 1);
+  assert.equal(b.snapshot().selected, "q");
+  const [q] = b.snapshot().drawing.steps;
+  assert.equal(q.math, "a=b");
+  assert.equal(q.note, "Balance.");
+  submit([
+    {
+      kind: "add",
+      id: "new",
+      label: "Diagram",
+      sketch: [
+        [
+          [140, 100],
+          [270, 120],
+        ],
+      ],
+    },
+    { kind: "playback", ms: 3000 },
+  ]);
+  assert.equal(b.snapshot().presentation?.line, 3);
+  submit([{ kind: "focus", line: 1 }]);
+  assert.equal(b.snapshot().presentation?.line, 1);
+});
+
+test("moving sections and routes stay bounded and survive reopening", () => {
+  const doc = new Blueprint();
+  assert.equal(doc.context().motion_v1, true);
+  const valid = [
+    [["section", "engine", "intake"]],
+    [["section", "cooling", "valve"]],
+    [
+      [
+        "flow",
+        "current",
+        [
+          [0, 0],
+          [20, 300],
+          [600, 320],
+        ],
+      ],
+    ],
+  ];
+  assert.equal(
+    doc.receive(
+      {
+        token: doc.context().token,
+        operations: valid.map((scene, i) => ({
+          kind: "add",
+          id: "s" + i,
+          label: "Subject",
+          scene,
+        })),
+      },
+      "",
+    ),
+    true,
+  );
+  const copy = new Blueprint();
+  copy.restore(doc.serialize());
+  assert.deepEqual(
+    copy.snapshot().drawing.steps.map((s) => s.scene),
+    valid,
+  );
+  for (const scene of [
+    [["section", "engine", "valve"]],
+    [
+      ["section", "cooling", "all"],
+      ["circle", 20, 20, 5],
+    ],
+    [
+      [
+        "flow",
+        "air",
+        [
+          [50, 2],
+          [50, 2],
+        ],
+      ],
+    ],
+    [
+      [
+        "flow",
+        "heat",
+        [
+          [0, 0],
+          [700, 0],
+        ],
+      ],
+    ],
+    [["flow", "current", [[0, 0]]]],
+    [
+      [
+        "flow",
+        "svg",
+        [
+          [0, 0],
+          [600, 0],
+        ],
+      ],
+    ],
+  ])
+    assert.equal(sceneSchema.safeParse(scene).success, false);
+});

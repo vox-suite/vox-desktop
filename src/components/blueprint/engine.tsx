@@ -1,3 +1,4 @@
+import { Stream, cold, hot, fuel } from "./flow";
 import { memo, useId } from "react";
 import { strokes } from "@/features/blueprint/sheets";
 
@@ -15,6 +16,9 @@ export const EngineSection = memo(function EngineSection({
   const pin = crank - Math.sqrt(125 ** 2 - dx ** 2);
   const lean = (-Math.asin(dx / 125) * 180) / Math.PI;
   const phase = Math.floor(angle / 180);
+  const t = angle / 180 - phase;
+  const crown = pin - 25;
+  const spark = phase === 2 && t < 0.12;
   const direction = phase % 2 ? -1 : 1;
   const hatch = "url(#h" + key + ")";
   const marker = "url(#a" + key + ")";
@@ -22,6 +26,8 @@ export const EngineSection = memo(function EngineSection({
     <svg
       viewBox="0 0 620 360"
       className="bp-engine"
+      data-section="engine"
+      data-phase={strokes[phase]}
       role="img"
       aria-label={
         strokes[phase] +
@@ -31,10 +37,10 @@ export const EngineSection = memo(function EngineSection({
         (direction > 0 ? "down" : "up") +
         ". " +
         [
-          "Intake valve open.",
+          "Intake valve open. Air and injected fuel enter.",
           "Both valves closed.",
-          "Both valves closed.",
-          "Exhaust valve open.",
+          "Burning gas expands against the piston.",
+          "Exhaust valve open. Burned gas leaves.",
         ][phase]
       }
       fill="none"
@@ -43,6 +49,14 @@ export const EngineSection = memo(function EngineSection({
       strokeLinejoin="round"
     >
       <defs>
+        <clipPath id={"chamber" + key}>
+          <rect x="-60" y="55" width="120" height={crown - 55} />
+        </clipPath>
+        <radialGradient id={"flame" + key}>
+          <stop stopColor={fuel} stopOpacity=".82" />
+          <stop offset=".8" stopColor={hot} stopOpacity=".55" />
+          <stop offset="1" stopColor={hot} stopOpacity="0" />
+        </radialGradient>
         <pattern
           id={"h" + key}
           width="5"
@@ -83,15 +97,50 @@ export const EngineSection = memo(function EngineSection({
           fillOpacity=".05"
           stroke="none"
         />
-        <rect
-          x="-60"
-          y="55"
-          width="120"
-          height={pin - 80}
-          stroke="none"
-          fill="var(--bp-line)"
-          opacity={phase === 2 ? 0.24 : 0.1}
-        />
+        <g clipPath={"url(#chamber" + key + ")"} stroke="none">
+          <rect
+            x="-60"
+            y="55"
+            width="120"
+            height={crown - 55}
+            fill={phase < 2 ? cold : hot}
+            opacity={phase === 1 ? 0.14 + t * 0.14 : 0.15}
+          />
+          {phase === 2 && (
+            <circle
+              cy="60"
+              r={10 + Math.min(t * 320, 160)}
+              fill={"url(#flame" + key + ")"}
+              opacity={1 - t * 0.77}
+            />
+          )}
+          {Array.from({ length: 55 }, (_, i) => {
+            const x = -53 + ((i * 41) % 106) + 4 * Math.cos(i + radians * 2);
+            const y =
+              60 +
+              (crown - 64) *
+                (((i * 23) % 55) / 56 + 0.036 * Math.sin(i + radians * 3));
+            const burned =
+              phase === 3 ||
+              (phase === 2 && Math.hypot(x, y - 60) < 10 + t * 320);
+            return (
+              <circle
+                key={i}
+                cx={x}
+                cy={y}
+                r={i % 4 === 0 ? 1.6 : 1.1}
+                fill={burned ? hot : i % 4 === 0 ? fuel : cold}
+                opacity={
+                  phase === 0
+                    ? Math.max(0, Math.min(1, 2 * t - i / 55))
+                    : phase === 3
+                      ? Math.max(0, Math.min(1, 2 * (1 - t) - i / 55))
+                      : 0.95
+                }
+              />
+            );
+          })}
+        </g>
         {[-1, 1].map((side) => {
           const open = side === -1 ? phase === 0 : phase === 3;
           return (
@@ -110,21 +159,53 @@ export const EngineSection = memo(function EngineSection({
                 <path d="M31 4H37V42L47 53V55H21V53L31 42Z" />
                 <path d="M24 4H44V8H24Z M25 10L43 12L25 15L43 18L25 21L43 24" />
               </g>
+              <path d="M92 35H127M92 48H127" />
               {open && (
-                <path
+                <Stream
                   d={
                     side === -1
-                      ? "M92 42H61Q44 42 46 57L54 70"
-                      : "M54 70L46 57Q44 42 61 42H92"
+                      ? "M130 43H63Q47 43 45 57L50 68"
+                      : "M50 68L45 57Q47 43 63 43H130"
                   }
-                  stroke="var(--bp-line)"
-                  strokeWidth="2.5"
-                  markerEnd={marker}
+                  color={side === -1 ? cold : hot}
+                  width={3}
+                  t={t}
+                  spacing={14}
+                  dash={4}
+                  speed={13}
                 />
               )}
             </g>
           );
         })}
+        <g
+          transform="translate(-87 35) rotate(-40)"
+          fill="var(--bp-paper)"
+          stroke={fuel}
+        >
+          <path d="M-3 0H3V-7H6V-25H-6V-7H-3ZM-7 -20H7M-7 -10H7M-3 -25V-29H3V-25" />
+        </g>
+        {phase === 0 &&
+          t < 0.82 &&
+          [-3, 0, 3].map((y) => (
+            <Stream
+              key={y}
+              d={`M-87 35L-62 ${43 + y}Q-48 ${43 + y} -46 56L${-50 + y} 69`}
+              color={fuel}
+              width={1.65}
+              spacing={9}
+              dash={0.1}
+              t={t + y * 0.01}
+              speed={11}
+            />
+          ))}
+        {spark && (
+          <path
+            d="M-2 59L-6 67L2 65L-1 74L9 62L3 63L4 59Z"
+            fill={fuel}
+            stroke={fuel}
+          />
+        )}
         <path d="M-8 28H8V54H-8Z M-5 14H5V28H-5Z M-3 54V60H3V54M-7 18H7M-7 22H7M-7 25H7M-8 34H8M-8 39H8M-8 44H8" />
         <g
           transform={"translate(0 268) rotate(" + angle + ")"}
@@ -175,8 +256,10 @@ export const EngineSection = memo(function EngineSection({
       </g>
       {(
         [
-          ["Intake", 268, 39, 34, 39],
-          ["Exhaust", 336, 38, 584, 38],
+          ["Air intake", 175, 42, 34, 42],
+          ["Fuel injector", 204, 21, 34, 19],
+          ["Exhaust", 429, 42, 584, 42],
+          ["Spark plug", 307, 18, 584, 19],
           ["Piston", 248, pin, 34, 128],
           ["Stroke", 411, 143, 584, 143],
           ["Connecting rod", 302 + dx / 2, (pin + crank) / 2, 34, 206],
@@ -186,13 +269,14 @@ export const EngineSection = memo(function EngineSection({
       ).map(([name, x, y, tx, ty]) => (
         <g key={name}>
           <path
+            opacity={name === "Spark plug" ? 0.35 : 1}
             d={
               "M" +
               tx +
               " " +
               ty +
               "H" +
-              (tx < 302 ? 175 : 456) +
+              (name === "Spark plug" ? 398 : tx < 302 ? 160 : 456) +
               "L" +
               x +
               " " +
@@ -208,7 +292,17 @@ export const EngineSection = memo(function EngineSection({
             fontSize="14"
             textAnchor={tx < 302 ? "start" : "end"}
             stroke="none"
-            fill="currentColor"
+            fill={
+              phase === 0 && name === "Fuel injector"
+                ? fuel
+                : phase === 0 && name === "Air intake"
+                  ? cold
+                  : phase === 3 && name === "Exhaust"
+                    ? hot
+                    : phase === 2 && name === "Spark plug"
+                      ? fuel
+                      : "currentColor"
+            }
           >
             {name}
           </text>

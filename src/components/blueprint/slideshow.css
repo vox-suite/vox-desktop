@@ -14,33 +14,66 @@
   top: 0;
   height: 100%;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  align-content: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, auto);
   min-height: 0;
   padding: 16px max(40px, 4cqw) 22px;
-  gap: 10px;
+  gap: clamp(10px, 2cqw, 24px);
+}
+.bp-stage[data-art="false"] {
+  grid-template-rows: auto;
+}
+.bp-stage[data-art="false"] .bp-board {
+  position: absolute;
+  inset: 0;
+}
+.bp-stage[data-art="false"] .bp-stage-art {
+  display: contents;
+}
+.bp-stage[data-art="false"] .bp-stage-title h2 {
+  font-size: clamp(19px, 3cqw, 30px);
+}
+.bp-stage .bp-expression {
+  justify-self: center;
+  max-width: 100%;
+  max-height: 16vh;
+  position: relative;
+  z-index: 1;
+  padding: 0;
+  font-size: clamp(20px, 3cqw, 34px);
+}
+.bp-stage .bp-board[data-stage="true"] {
+  min-height: 0;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 .bp-stage-title {
   display: flex;
   align-items: center;
   gap: 14px;
+  justify-content: center;
+  text-align: center;
   max-width: 880px;
   margin: auto;
   width: 100%;
 }
 .bp-stage-title > span {
+  white-space: nowrap;
+  flex: none;
   font: 12px var(--font-mono);
   color: var(--vox-primary);
 }
 .bp-stage-title h2 {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  text-wrap: balance;
   font-size: clamp(16px, 2cqw, 22px);
   font-weight: 600;
 }
 .bp-stage-art {
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -57,20 +90,18 @@
   margin: 0;
   overflow: hidden;
 }
-.bp-stage-art .bp-expression {
-  max-width: 100%;
-  overflow: auto;
-  flex-shrink: 0;
-}
+
 .bp-caption {
   font-size: clamp(13px, 1.6cqw, 16px);
   line-height: 1.5;
-  max-width: 76ch;
+  position: relative;
+  max-width: min(64ch, 100%);
+  overflow-wrap: anywhere;
   justify-self: center;
   text-align: center;
   overflow: auto;
   max-height: min(6em, 20vh);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 .bp-show:focus-visible {
@@ -195,13 +226,62 @@
 }
 @container (max-width: 580px) {
   .bp-stage {
-    padding: 10px 34px 14px 10px;
+    padding: 10px 32px 14px;
     gap: 6px;
+  }
+  .bp-stage-title {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .bp-stage-art .bp-vector[data-static="true"] text {
+    font-size: 19px;
   }
   .bp-step-rail {
     width: 34px;
   }
   .bp-step-rail button {
     padding-right: 8px;
+  }
+}
+
+.bp-stage-art[data-cutaway="true"] {
+  align-items: safe center;
+}
+.bp-stage-art[data-cutaway="true"] .bp-board {
+  min-width: 560px;
+}
+
+/* The overview must show the entire closed path, even in split view. */
+@container (max-width: 580px) {
+  .bp-stage-art [data-section="cooling"][data-phase="all"] {
+    text[data-detail="true"] {
+      display: none;
+    }
+    text[data-detail="false"] {
+      font-size: 23px;
+    }
+    path[stroke-dashoffset] {
+      stroke-width: 6;
+    }
+  }
+}
+
+.bp-narrated .bp-stage-art {
+  height: min(50cqw, 460px);
+}
+.bp-narrated .bp-caption {
+  min-height: 4.5em;
+}
+.bp-narrated .bp-caption [aria-current="true"] {
+  color: var(--vox-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@container (max-width: 620px) {
+  .bp-stage-art [data-rig] text[data-detail] {
+    display: none;
+  }
+  .bp-stage-art [data-rig] text[data-label="normal"] {
+    font-size: 21px;
   }
 }

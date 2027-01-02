@@ -351,3 +351,17 @@
   --bp-major: color-mix(in srgb, var(--vox-text) 6%, transparent);
   --bp-active: color-mix(in srgb, var(--vox-action) 7%, transparent);
 }
+
+/* Physical quantities keep the same meaning across app accents. */
+[data-theme="light"] {
+  --bp-cold: #00649c;
+  --bp-hot: #b63c15;
+  --bp-fluid: #007167;
+  --bp-fuel: #955500;
+}
+[data-theme="dark"] {
+  --bp-cold: #64caff;
+  --bp-hot: #ff8961;
+  --bp-fluid: #63e2c6;
+  --bp-fuel: #ffd377;
+}

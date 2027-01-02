@@ -18,6 +18,7 @@ export function BlueprintPrompt({
     drawing,
     messages,
   } = useDrawing();
+  const generating = busy || tutor?.pending;
   const [value, update] = useState(store.view.draft);
   function setValue(next: string) {
     store.remember({ draft: next });
@@ -26,7 +27,7 @@ export function BlueprintPrompt({
   const thread = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
-  }, [messages, busy, notice]);
+  }, [messages, generating, notice]);
   const last = messages.at(-1);
   const shownInThread = !inline && last?.from === "vox" && last.text === notice;
   const step = drawing.steps.find((s) => s.id === selected);
@@ -40,19 +41,32 @@ export function BlueprintPrompt({
               <span>{message.text}</span>
             </div>
           ))}
+          {generating && (
+            <div className="bp-message" data-from="vox" aria-hidden="true">
+              <small>Vox</small>
+              <span className="bp-typing">
+                <i />
+                <i />
+                <i />
+              </span>
+            </div>
+          )}
         </div>
       )}
-      <div
-        aria-live="polite"
-        className="max-h-20 overflow-auto text-sm break-words"
-      >
-        {busy ? "Vox is drawing…" : shownInThread ? null : notice}
-      </div>
+      {inline && generating && <div role="status">Vox is generating…</div>}
+      {!generating && !shownInThread && notice && (
+        <div
+          role="status"
+          className="max-h-20 overflow-auto text-sm break-words"
+        >
+          {notice}
+        </div>
+      )}
       <form
         className="bp-composer"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!value.trim() || busy) return;
+          if (!value.trim() || generating) return;
           if (tutor) {
             if (!tutor.ready) return;
             store.record("user", value.trim());
@@ -95,7 +109,7 @@ export function BlueprintPrompt({
             size="icon-lg"
             className="size-8 rounded-full"
             aria-label="Send to Vox"
-            disabled={busy || !value.trim() || (!!tutor && !tutor.ready)}
+            disabled={generating || !value.trim() || (!!tutor && !tutor.ready)}
           >
             <ArrowUp />
           </Button>

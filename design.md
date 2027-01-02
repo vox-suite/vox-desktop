@@ -82,6 +82,14 @@ The shared vector source is `vox-shared/theme/actions.mjs`. Run it with Node fro
 
 Blueprint Scroll view uses native vertical scrolling. Keep the drawing fixed in the available pane. Move forward or back by scrolling, with keyboard navigation and reduced motion. Vox sets the scroll distance per step. Hide time, pace and playback controls. Use a compact rail of marks at the right edge, with a step label on hover or keyboard focus. Test it with `node tests/blueprint-rail.browser.cjs`. Test cold starts with `node tests/blueprint-recovery.browser.cjs`.
 
-Blueprint chat starts closed. Use the shared right panel with a single resizable seam, no gutter and a multiline composer. Keep each board’s conversation and draft when switching.
+Blueprint diagrams use validated scene tuples for vector primitives, transforms and mechanical constraints. Draw from source coordinates and absolute clip time or the tutor playback clock. Keep geometry in the sheet, send only the selected scene back to Vox, and never generate frames through an agent. Honor reduced motion. Test with `node --test tests/blueprint-scene.test.ts` and `node tests/blueprint-scene.browser.cjs`. Roll out scene-aware Core before a desktop build that sends `scene_v1`.
+
+Allow inline answers only when Vox poses a question. Lock submissions and show corrections next to the original answer. Save sheets, submitted answers, feedback and recent messages to the server. Surface failed saves and offer a separate copy after a conflict.
+
+Blueprint chat starts closed. Match the rounded Timeline inspector with one 6 px resize handle and a multiline composer. Keep generation status visible on the board even when chat closes. Focus a returned sketch or scene, keeping its heading, equation and caption together in the center of the available pane. Keep each board’s conversation and draft when switching.
 
 Ink belongs to the selected step. Pen strokes and Vox annotations stay separate from animation. During an active call the Sharing ink control indicates whether a cropped pen image goes to Vox after a pause. Private ink stops checks. Avoid checking existing work merely because a board reopened. Keep recognition feedback clear of the writing surface. Ignore stale checks. Spoken hints yield to conversation and lesson audio.
+
+For cutaways and moving streams, roll out Core support for `motion_v1` before releasing Desktop. Share the drawing plane with pen strokes. Pan narrow cutaways toward the subject on entry and let the user pan freely after that. Use the absolute tutor or scroll position for every moving part, including particles and valves. Material colors communicate physical state independently of the app accent.
+
+For procedural illustrations use the compact assembly contract in Core. Keep labels, shafts, material paths and the pen in the same SVG coordinate space. Cue names from the recorded word clock on overviews and keep explicit part focus on subsequent steps. Never infer time from frame count. Keep reduced-motion diagrams static. Verify with `tests/blueprint-rig.test.ts` and `tests/blueprint-rig.browser.cjs` before rolling out a client that sends `rig_v1`. Update Core first.

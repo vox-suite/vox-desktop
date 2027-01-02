@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { assembly } from "./rig.ts";
 
 // No path strings, URLs, expressions or executable content cross this boundary.
 // Groups contain only primitives, so parsing costs are bounded even for bad input.
@@ -23,7 +24,30 @@ export const shape = z.union([
 const shapes = z.array(shape).min(1).max(16);
 const name = caption.max(24);
 const teeth = z.number().int().min(18).max(96);
+const route = z
+  .array(z.tuple([z.number().min(0).max(600), z.number().min(0).max(320)]))
+  .min(2)
+  .max(24)
+  .refine((points) =>
+    points.some(([x, y]) => x !== points[0][0] || y !== points[0][1]),
+  );
 const command = z.union([
+  assembly,
+  z.tuple([
+    z.literal("flow"),
+    z.enum(["air", "fuel", "heat", "liquid", "vapor", "current"]),
+    route,
+  ]),
+  z.tuple([
+    z.literal("section"),
+    z.literal("cooling"),
+    z.enum(["all", "compressor", "condenser", "valve", "evaporator"]),
+  ]),
+  z.tuple([
+    z.literal("section"),
+    z.literal("engine"),
+    z.enum(["all", "intake", "compression", "power", "exhaust"]),
+  ]),
   shape,
   z.tuple([z.literal("move"), coord, coord, shapes]),
   z.tuple([
@@ -63,7 +87,15 @@ export const sceneSchema = z
   .refine((commands) => {
     const names = new Set<string>();
     let count = 0;
+    let parts = 0;
     for (const c of commands) {
+      if (c[0] === "section" && commands.length !== 1) return false;
+      if (c[0] === "rig") {
+        parts += c[2].length;
+        if (parts > 12) return false;
+        count += c[2].length;
+        continue;
+      }
       count +=
         c[0] === "spin" ? c[4].length : c[0] === "move" ? c[3].length : 1;
       if (c[0] !== "gear" && c[0] !== "mesh") continue;
@@ -151,7 +183,99 @@ export function gearPath({ teeth, module, radius }: Gear) {
   return "M" + points.join("L") + "Z";
 }
 
+// Frame static diagrams from their primitives. Motion needs a stable full
+// plane for the whole cycle. The pen and the renderer share this viewBox.
+function staticFrame(scene: Scene) {
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  const labels = new Map<number, number>();
+  const point = (x: number, y: number) => {
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+  };
+  for (const [i, row] of scene.entries()) {
+    switch (row[0]) {
+      case "rig":
+      case "section":
+      case "flow":
+      case "move":
+      case "spin":
+      case "gear":
+      case "mesh":
+        return;
+      case "polygon":
+        for (const [x, y] of row[1]) point(x, y);
+        break;
+      case "circle":
+        point(row[1] - row[3], row[2] - row[3]);
+        point(row[1] + row[3], row[2] + row[3]);
+        break;
+      case "box":
+        point(row[1], row[2]);
+        point(row[1] + row[3], row[2] + row[4]);
+        break;
+      case "text": {
+        let x = row[1];
+        const y = row[2],
+          half = row[3].length * 6 + 6;
+        // Keep a label clear of a nearby box edge without moving it
+        // from one side of the wall to the other.
+        for (const box of scene) {
+          if (box[0] !== "box" || y < box[2] || y > box[2] + box[4]) continue;
+          const a = box[1],
+            b = a + box[3];
+          if (x < a) x = Math.min(a - half, x);
+          else if (x > b) x = Math.max(x, b + half);
+          else
+            x =
+              half * 2 > box[3]
+                ? (a + b) / 2
+                : Math.max(a + half, Math.min(x, b - half));
+        }
+        labels.set(i, x);
+        point(x - half, y - 20);
+        point(x + half, y + 6);
+        break;
+      }
+      case "curve":
+        point(row[5], row[6]);
+        point(row[1], row[2]);
+        point(row[3], row[4]);
+        break;
+      case "dim": {
+        const x = (row[1] + row[3]) / 2,
+          y = (row[2] + row[4]) / 2;
+        point(x - row[5].length * 6, y - 28);
+        point(x + row[5].length * 6, y + 4);
+        point(row[1], row[2]);
+        point(row[3], row[4]);
+        break;
+      }
+      default:
+        point(row[1], row[2]);
+        point(row[3], row[4]);
+    }
+  }
+  if (!Number.isFinite(left)) return;
+  const width = Math.max(340, right - left + 36),
+    height = Math.max(120, bottom - top + 36);
+  return {
+    labels,
+    viewBox: [
+      (left + right - width) / 2,
+      (top + bottom - height) / 2,
+      width,
+      height,
+    ].join(" "),
+  };
+}
+
 export function layout(scene: Scene) {
+  const frame = staticFrame(scene);
   const gears = solveGears(scene);
   // Expand the drawing plane for oversized or chained parts. Never scale
   // connected pieces separately, which would change the pitch contact.
@@ -215,11 +339,20 @@ export function layout(scene: Scene) {
     top,
     bottom,
     scale,
-    viewBox: [
-      left - pad - side,
-      top - extra - pad - collisions.size * pad * 1.5,
-      right - left + 2 * pad + side * (split ? 2 : 1),
-      span + 2 * pad + collisions.size * pad * 1.5,
-    ].join(" "),
+    labels: frame?.labels,
+    viewBox:
+      scene.length === 1 && scene[0][0] === "rig" && !scene[0][3]
+        ? "0 10 600 300"
+        : scene[0][0] === "section"
+          ? scene[0][1] === "engine"
+            ? "0 0 620 360"
+            : "0 0 720 420"
+          : (frame?.viewBox ??
+            [
+              left - pad - side,
+              top - extra - pad - collisions.size * pad * 1.5,
+              right - left + 2 * pad + side * (split ? 2 : 1),
+              span + 2 * pad + collisions.size * pad * 1.5,
+            ].join(" ")),
   };
 }

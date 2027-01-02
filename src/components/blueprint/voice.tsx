@@ -103,6 +103,20 @@ export function useBlueprintVoice(
     saved || (store.mark && activeCall) ? "paused" : "ready",
   );
   const [ready, setReady] = useState(false);
+  const [waiting, waitForReply] = useState<string>();
+  const pending =
+    ready &&
+    activeCall &&
+    requested === "tutor" &&
+    waiting === store.snapshot().token;
+  useEffect(() => {
+    if (!pending) return;
+    const timeout = window.setTimeout(() => {
+      waitForReply(undefined);
+      store.notice("Vox hasn’t replied yet. Check your call or try again.");
+    }, 45000);
+    return () => window.clearTimeout(timeout);
+  }, [pending, waiting, store]);
   const localQueue = useRef(Promise.resolve());
   const queue = sessions?.queue ?? localQueue;
   const mode = activeCall ? requested : "off";
@@ -131,6 +145,7 @@ export function useBlueprintVoice(
     let sent = "";
     let sentRevision = -1;
     let applying = false;
+    let lastStep = store.mark?.ended ? store.mark.id : undefined;
     let unsubscribe: (() => void) | undefined;
     let remove: (() => void) | undefined;
     function failed(error: unknown) {
@@ -166,6 +181,7 @@ export function useBlueprintVoice(
       if (!active || (sent === token && sentRevision === revision)) return;
       if (sent && sent !== token && tutor && !applying) {
         setStatus("ready");
+        lastStep = undefined;
         resetWriting();
       }
       const context = {
@@ -200,8 +216,10 @@ export function useBlueprintVoice(
             active &&
             packet.sheet_session === store.voiceKey &&
             packet.token === store.snapshot().token
-          )
+          ) {
+            waitForReply(packet.token);
             store.record("user", packet.text);
+          }
           return;
         }
         if (packet.type === "blueprint_restore_failed") {
@@ -218,6 +236,10 @@ export function useBlueprintVoice(
         if (packet.type === "ink") {
           if (active && tutor && store.snapshot().selected === packet.id) {
             store.tick(packet.id, packet.elapsed, !!packet.done);
+            if (packet.done && !packet.interrupted && packet.id === lastStep) {
+              lastStep = undefined;
+              store.finishScene(packet.id);
+            }
             setInk((prev) =>
               prev?.id !== packet.id
                 ? prev
@@ -230,6 +252,15 @@ export function useBlueprintVoice(
           return;
         }
         if (!active || typeof packet.reply !== "string") return;
+        const batchData = packet.blueprint;
+        if (
+          batchData &&
+          typeof batchData === "object" &&
+          "token" in batchData &&
+          batchData.token !== store.snapshot().token
+        )
+          return;
+        waitForReply(undefined);
         applying = true;
         try {
           if (!packet.tutor) {
@@ -265,6 +296,7 @@ export function useBlueprintVoice(
               id &&
               (previous !== store.snapshot().revision || packet.resume === id)
             ) {
+              lastStep = packet.tutor === "done" ? id : undefined;
               if (!packet.resume) {
                 if (packet.checkpoint) {
                   const mark = bookmarkSchema.safeParse({
@@ -325,6 +357,7 @@ export function useBlueprintVoice(
   const [lastCall, remember] = useState(activeCall);
   if (lastCall !== activeCall) {
     remember(activeCall);
+    waitForReply(undefined);
     choose(activeCall ? "tutor" : "off");
     setStatus(activeCall && store.mark ? "paused" : "ready");
     resetWriting();
@@ -333,14 +366,17 @@ export function useBlueprintVoice(
   function say(text: string) {
     if (!ready || !tutor) return;
     const token = store.snapshot().token;
+    if (text !== "Pause") waitForReply(token);
     queue.current = queue.current
       .then(async () => {
         if (token !== store.snapshot().token) return;
         await transport.say(text);
       })
-      .catch(() =>
-        store.notice("Couldn’t send the question. Check your call."),
-      );
+      .catch(() => {
+        if (store.snapshot().token !== token) return;
+        waitForReply(undefined);
+        store.notice("Couldn’t send the question. Check your call.");
+      });
   }
   const controls = activeCall && (
     <>
@@ -362,6 +398,7 @@ export function useBlueprintVoice(
   );
   return {
     controls,
+    pending,
     watch,
     tutor,
     ready,

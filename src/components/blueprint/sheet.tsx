@@ -1,14 +1,33 @@
 import { Whiteboard } from "./whiteboard";
-import { VectorScene } from "./vector-scene";
 import { memo, useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-
+import { AnswerLine } from "./answer-line";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { typeset, type Step } from "@/features/blueprint/document";
 import { useDrawing } from "@/features/blueprint/session";
 import { SpokenNote, InkEquation, type Ink } from "./ink";
+import { VectorScene } from "./vector-scene";
 import { EngineSection } from "./engine";
+
+export function Sketch({ step }: { step: Step }) {
+  return (
+    <svg
+      role="img"
+      aria-label={step.label}
+      className="bp-engine"
+      viewBox="0 0 600 240"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinejoin="round"
+    >
+      {step.sketch?.map((line, i) => (
+        <polyline key={i} points={line.map((p) => p.join(",")).join(" ")} />
+      ))}
+    </svg>
+  );
+}
 
 export const Writing = memo(function Writing({
   step,
@@ -51,31 +70,13 @@ export const Writing = memo(function Writing({
             />
           )}
           {step.angle != null && <EngineSection angle={step.angle} />}
-          {step.sketch?.length ? (
-            <svg
-              role="img"
-              aria-label={step.label}
-              className="bp-engine"
-              viewBox="0 0 600 240"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinejoin="round"
-            >
-              {step.sketch.map((line, i) => (
-                <polyline
-                  key={i}
-                  points={line.map((p) => p.join(",")).join(" ")}
-                />
-              ))}
-            </svg>
-          ) : null}
+          {step.sketch?.length ? <Sketch step={step} /> : null}
         </Whiteboard>
       ) : null}
     </>
   );
 });
-export function Sheet({ ink }: { ink?: Ink; edit?: (step: Step) => void }) {
+export function Sheet({ ink }: { ink?: Ink }) {
   const { drawing, selected, tool, document: store, scrollTo } = useDrawing();
   const { steps } = drawing;
   const wrap = useRef<HTMLDivElement>(null);
@@ -102,7 +103,6 @@ export function Sheet({ ink }: { ink?: Ink; edit?: (step: Step) => void }) {
         align: "start",
       });
   }, [scrollTo, virtual, store]);
-
   return (
     <div className="bp-writing absolute inset-0 flex flex-col">
       {steps.length > 12 && (
@@ -179,6 +179,7 @@ export function Sheet({ ink }: { ink?: Ink; edit?: (step: Step) => void }) {
                     step={s}
                     ink={ink?.id === s.id ? ink : undefined}
                   />
+                  {s.question && ink?.id !== s.id && <AnswerLine step={s} />}
                 </div>
               </article>
             );

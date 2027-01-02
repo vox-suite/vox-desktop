@@ -3,7 +3,6 @@ import { useEffect, useState, useRef } from "react";
 import { Blueprint, type Step } from "@/features/blueprint/document";
 import { BlueprintContext, useDrawing } from "@/features/blueprint/session";
 import { Sheet } from "@/components/blueprint/sheet";
-import { StepEditor } from "@/components/blueprint/step-editor";
 import { Button } from "@/components/ui/button";
 import {
   PageContainer,
@@ -90,7 +89,7 @@ function WritingReplay({ close }: { close: () => void }) {
             </div>
             <div className="relative min-h-0 flex-1" inert>
               {length ? (
-                <Sheet edit={() => {}} />
+                <Sheet />
               ) : (
                 <div className="grid h-full place-items-center">
                   Waiting for the first solution…
@@ -127,7 +126,6 @@ function Lesson({ show }: { show: () => void }) {
   const { drawing, revision } = useDrawing();
   const audio = useRef<HTMLAudioElement>(null);
   const [part, choose] = useState(0);
-  const [editing, edit] = useState<Step>();
   const [follow, setFollow] = useState(true);
   const last = useRef("");
   function focus(p: number, fraction = 0) {
@@ -207,12 +205,7 @@ function Lesson({ show }: { show: () => void }) {
             </div>
           </div>
           <div className="relative flex-1 min-h-0">
-            <Sheet
-              edit={(step) => {
-                audio.current?.pause();
-                edit(step);
-              }}
-            />
+            <Sheet />
           </div>
         </div>
       </PageBody>
@@ -241,7 +234,7 @@ function Lesson({ show }: { show: () => void }) {
           src={parts[0].audio}
           onTimeUpdate={(e) => {
             const a = e.currentTarget;
-            if (follow && !editing && a.duration > 0)
+            if (follow && a.duration > 0)
               focus(part, a.currentTime / a.duration);
           }}
           onEnded={() => {
@@ -260,7 +253,6 @@ function Lesson({ show }: { show: () => void }) {
           Follow steps
         </label>
       </footer>
-      {editing && <StepEditor step={editing} close={() => edit(undefined)} />}
     </PageContainer>
   );
 }

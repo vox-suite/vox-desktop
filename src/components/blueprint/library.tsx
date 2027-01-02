@@ -19,6 +19,11 @@ import {
   type LocalItem,
 } from "@/features/blueprint/recovery";
 import type { Blueprint } from "@/features/blueprint/document";
+import {
+  listSheets,
+  openSheet,
+  type LibraryItem,
+} from "@/features/blueprint/library";
 import { boardTitle } from "@/features/blueprint/title";
 
 function Compass() {
@@ -60,8 +65,27 @@ export function BlueprintLibrary({
 }) {
   const { sessions } = useDrawing();
   const device = sessions?.device;
-  const [saved, setSaved] = useState<LocalItem[]>([]);
   const [error, setError] = useState("");
+  const [remote, setRemote] = useState<LibraryItem[]>([]);
+  const cloud = sessions?.persistent;
+  useEffect(() => {
+    if (!cloud) return;
+    let active = true;
+    void listSheets()
+      .then((sheets) => {
+        if (active) setRemote(sheets);
+      })
+      .catch(() => {
+        if (active)
+          setError(
+            "Cloud sync is unavailable. You can still open local blueprints.",
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [cloud]);
+  const [saved, setSaved] = useState<LocalItem[]>([]);
   const [loading, setLoading] = useState(!!device);
   const [busy, setBusy] = useState("");
   const [query, setQuery] = useState("");
@@ -105,16 +129,31 @@ export function BlueprintLibrary({
         s.messages.find((m) => m.from === "user")?.text ?? item.view.draft,
     });
   }
+  const linked = new Set([
+    ...saved.map((r) => r.cloud),
+    ...(sessions?.items ?? []).map((doc) => doc.snapshot().cloud.id),
+  ]);
+  for (const row of remote) {
+    if (linked.has(row.id)) continue;
+    const id = "remote:" + row.id;
+    rows.set(id, {
+      id,
+      title: row.title,
+      updated: Date.parse(row.updated),
+      detail: "",
+    });
+  }
   async function choose(id: string) {
     const open = sessions?.items.find((d) => d.id === id);
     if (open) {
       enter(open);
       return;
     }
-    if (!device) return;
     setBusy(id);
     try {
-      enter(await reopen(device, id));
+      if (id.startsWith("remote:")) enter(await openSheet(id.slice(7)));
+      else if (device) enter(await reopen(device, id));
+      else throw Error("Missing local device");
     } catch {
       setError(
         "Couldn’t open this blueprint. Your other blueprints are available.",

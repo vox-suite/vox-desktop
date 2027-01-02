@@ -1,3 +1,4 @@
+import { VoxStatusLogo } from "@/components/vox-status-logo";
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -19,6 +20,7 @@ import { boardTitle } from "@/features/blueprint/title";
 import { BlueprintLibrary } from "./library";
 import { BoardTools, Whiteboard } from "./whiteboard";
 import { PenFeedback } from "./pen-check";
+import { NarratedRig } from "./narrated-rig";
 import { ScrollDrawing } from "./slideshow";
 import { Sheet } from "./sheet";
 import { Diagram } from "./diagram";
@@ -76,9 +78,26 @@ function ActiveBlueprint({
     document: store,
     drawing,
     presentation,
+    busy,
+    cloud,
     local,
     notice,
   } = useDrawing();
+  const generating = busy || voice.pending;
+  const speakingId =
+    voice.ink?.id ??
+    (voice.status === "running" && voice.tutor && !presentation
+      ? store.snapshot().selected
+      : null);
+  const speaking = speakingId
+    ? drawing.steps.find(
+        (s) =>
+          s.id === speakingId &&
+          !s.math &&
+          !s.question &&
+          s.scene?.some((row) => row[0] === "rig"),
+      )
+    : undefined;
   const [chatVisible, showChat] = useState(false);
   const [graph, setGraph] = useState(store.view.graph);
   useEffect(() => store.remember({ graph }), [graph, store]);
@@ -86,8 +105,11 @@ function ActiveBlueprint({
     drawing.steps.length === 1 &&
     drawing.steps[0].label === "Whiteboard" &&
     !drawing.steps[0].scene &&
+    !drawing.steps[0].sketch?.length &&
     !drawing.steps[0].math;
+  const hasQuestions = drawing.steps.some((s) => s.question);
   const graphAllowed =
+    !hasQuestions &&
     !voice.tutor &&
     !presentation &&
     !free &&
@@ -144,6 +166,9 @@ function ActiveBlueprint({
           </h1>
         </div>
         <div className="no-drag flex flex-wrap items-center gap-1">
+          {cloud.status === "saving" && (
+            <span className="text-xs text-muted-foreground">Saving…</span>
+          )}
           {voice.controls}
           {graphAllowed && (
             <Button
@@ -156,14 +181,16 @@ function ActiveBlueprint({
               <Workflow />
             </Button>
           )}
-          {voice.lesson && (voice.ink || voice.status === "paused") && (
-            <span
-              className="text-xs text-muted-foreground"
-              aria-label="Lesson progress"
-            >
-              Problem {voice.lesson.exercise} of {voice.lesson.total}
-            </span>
-          )}
+          {!speaking &&
+            voice.lesson &&
+            (voice.ink || voice.status === "paused") && (
+              <span
+                className="text-xs text-muted-foreground"
+                aria-label="Lesson progress"
+              >
+                Problem {voice.lesson.exercise} of {voice.lesson.total}
+              </span>
+            )}
           <BoardTools watch={voice.ready ? voice.watch : undefined} />
           <Button
             size="icon-sm"
@@ -212,8 +239,27 @@ function ActiveBlueprint({
           </Button>
         </div>
       )}
+      {(cloud.status === "failed" || cloud.status === "conflict") && (
+        <div
+          role="alert"
+          className="no-drag flex items-center justify-between gap-2 border-b p-2 text-xs text-warning"
+        >
+          {cloud.status === "conflict"
+            ? "Another device changed this sheet. This version is unsaved."
+            : local === "saved"
+              ? "Saved on this Mac. Cloud sync is unavailable."
+              : "Not saved to the server. Keep this sheet open."}
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => store.retrySave?.()}
+          >
+            {cloud.status === "conflict" ? "Save a copy" : "Retry save"}
+          </Button>
+        </div>
+      )}
       <PageBody className="no-drag flex min-w-0" scroll={false}>
-        <div className="bp-sheet">
+        <div className="bp-sheet relative">
           {voice.ready && <PenFeedback watch={voice.watch} />}
           {!chatVisible && !chatHost && notice && (
             <div
@@ -224,11 +270,19 @@ function ActiveBlueprint({
             </div>
           )}
           <div className="relative flex min-h-0 flex-1 items-center justify-center">
+            {generating && (
+              <div className="bp-generating" role="status">
+                <VoxStatusLogo size={22} state="connecting" />
+                Vox is generating…
+              </div>
+            )}
             {!drawing.steps.length ? (
               <Whiteboard step={blank} blank stage />
             ) : free ? (
               <Whiteboard step={drawing.steps[0]} stage />
-            ) : presentation && !voice.ink ? (
+            ) : speaking ? (
+              <NarratedRig step={speaking} ink={voice.ink} />
+            ) : presentation && !voice.ink && !hasQuestions ? (
               <ScrollDrawing />
             ) : graph && graphAllowed ? (
               <Diagram />

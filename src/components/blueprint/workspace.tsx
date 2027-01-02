@@ -5,21 +5,26 @@ import {
   type DeviceIO,
 } from "@/features/blueprint/recovery";
 import { useMemo, useEffect, useRef, useState, type ReactNode } from "react";
+import { autosave } from "@/features/blueprint/library";
 import { Blueprint } from "@/features/blueprint/document";
 import { BlueprintContext } from "@/features/blueprint/session";
 
 function SheetSaver({
   sheet,
   device,
+  cloud,
 }: {
   sheet: Blueprint;
   device?: DeviceIO;
+  cloud: boolean;
 }) {
   useEffect(() => device && trackLocal(sheet, device), [sheet, device]);
+  useEffect(() => (cloud ? autosave(sheet) : undefined), [sheet, cloud]);
   return null;
 }
 
 export function BlueprintWorkspace({
+  persistent = false,
   account,
   storage,
   expand,
@@ -29,6 +34,7 @@ export function BlueprintWorkspace({
   expand: () => void;
   children: ReactNode;
   activeCall: boolean;
+  persistent?: boolean;
   account?: string;
   storage?: DeviceIO;
 }) {
@@ -71,14 +77,20 @@ export function BlueprintWorkspace({
           close,
           queue,
           call,
+          persistent,
           device,
           open,
         },
       }}
     >
-      {device &&
+      {(persistent || device) &&
         items.map((sheet) => (
-          <SheetSaver key={sheet.id} sheet={sheet} device={device} />
+          <SheetSaver
+            key={sheet.id}
+            sheet={sheet}
+            device={device}
+            cloud={persistent}
+          />
         ))}
       {children}
     </BlueprintContext.Provider>

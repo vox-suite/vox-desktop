@@ -1,3 +1,7 @@
+import { EngineSection } from "./engine";
+import { CoolingSection } from "./cooling";
+import { Rig } from "./rig";
+import { Flow } from "./flow";
 import { memo, useId, useMemo } from "react";
 import {
   gearPath,
@@ -40,7 +44,9 @@ export function Geometry({
     case "text":
       return (
         <text
-          stroke="none"
+          stroke="var(--bp-sheet)"
+          strokeWidth={4 * scale}
+          paintOrder="stroke"
           fill="currentColor"
           x={x}
           y={y}
@@ -129,15 +135,40 @@ export function VectorScene({
 }) {
   const id = "bp" + useId().replaceAll(":", "");
   const marker = "url(#" + id + ")";
-  const { gears, scale, viewBox, annotations, collisions, top, left, right } =
-    useMemo(() => layout(scene), [scene]);
+  const {
+    gears,
+    scale,
+    viewBox,
+    labels,
+    annotations,
+    collisions,
+    top,
+    left,
+    right,
+  } = useMemo(() => layout(scene), [scene]);
   const t = reduced ? 0 : Math.min(1, Math.max(0, progress));
+  const first = scene[0];
+  if (first[0] === "section") {
+    if (first[1] === "cooling")
+      return <CoolingSection phase={first[2]} progress={reduced ? 0.125 : t} />;
+    const phase = ["intake", "compression", "power", "exhaust"].indexOf(
+      first[2],
+    );
+    const start = Math.max(0, phase) * 180;
+    const span = phase < 0 ? 720 : 180;
+    return (
+      <EngineSection
+        angle={start + (reduced ? 90 : Math.min(span - 0.01, span * t))}
+      />
+    );
+  }
   const primitive = (item: Shape, i: number) => (
     <Geometry key={i} item={item} marker={marker} scale={scale} />
   );
   return (
     <svg
       className="bp-engine bp-vector"
+      data-static={!!labels}
       role="img"
       aria-label={label}
       viewBox={viewBox}
@@ -233,6 +264,11 @@ export function VectorScene({
         );
       })}
       {scene.map((row, i) => {
+        if (row[0] === "text" && labels)
+          return primitive(
+            ["text", labels.get(i) ?? row[1], row[2], row[3]],
+            i,
+          );
         const slot = collisions.get(i);
         if (row[0] === "text" && slot != null) {
           return primitive(
@@ -246,6 +282,12 @@ export function VectorScene({
           );
         }
         switch (row[0]) {
+          case "rig":
+            return <Rig key={i} row={row} t={t} />;
+          case "section":
+            return null;
+          case "flow":
+            return <Flow row={row} t={t} key={i} />;
           case "gear":
           case "mesh":
             return null;

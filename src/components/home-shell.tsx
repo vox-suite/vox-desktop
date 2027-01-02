@@ -284,6 +284,7 @@ export function HomeShell({
     <WindowForegroundContext.Provider value={foreground}>
       <BlueprintWorkspace
         account={accountId}
+        persistent
         activeCall={isActive}
         key={connectionAccount}
         expand={() => onTabChange("blueprint")}

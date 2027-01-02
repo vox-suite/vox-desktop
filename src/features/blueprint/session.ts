@@ -8,6 +8,7 @@ export const BlueprintContext = createContext<{
   sessions?: {
     items: Blueprint[];
     device?: import("./recovery").DeviceIO;
+    persistent: boolean;
     open: (sheet: Blueprint) => void;
     activate: (doc: Blueprint) => void;
     create: () => void;
@@ -27,9 +28,13 @@ export function useDrawing() {
 }
 export function requestPlan(
   message: string,
-  blueprint: ReturnType<Blueprint["context"]>,
+  blueprint: ReturnType<Blueprint["context"]> & { review?: string },
 ) {
-  return platform().http.request<{ reply: string; blueprint?: unknown }>({
+  return platform().http.request<{
+    reply: string;
+    blueprint?: unknown;
+    review?: unknown;
+  }>({
     method: "POST",
     path: "/v1/connector-accounts/agent/blueprint",
     body: { message, blueprint },
