@@ -59,17 +59,18 @@ if (require.main === module)
     ).launch();
     try {
       const page = await shell(browser);
-      const send = (pageName, subject = "", mode = "auto") =>
+      const send = (pageName, subject = "", mode = "auto", aliases) =>
         page.evaluate(
-          ([page, subject, mode]) =>
+          ([page, subject, mode, aliases]) =>
             window.packet("vox-workspace", {
               type: "workspace",
               page,
               subject,
               mode,
+              aliases,
               id: crypto.randomUUID(),
             }),
-          [pageName, subject, mode],
+          [pageName, subject, mode, aliases],
         );
       const shot = async (label) => {
         if (process.env.BLUEPRINT_SCREENSHOTS)
@@ -111,7 +112,7 @@ if (require.main === module)
       await shot("board");
       await send("timeline");
       await expect(page.locator(".bp-page")).toHaveCount(0);
-      await send("blueprint", "Integral", "existing");
+      await send("blueprint", "Continue my integration lesson", "existing");
       await expect(page.locator(".bp-expression").first()).toBeVisible();
       const second = await page.evaluate(() =>
         window.contexts.filter((c) => c?.handoff).at(-1),
@@ -123,9 +124,20 @@ if (require.main === module)
       await expect(page.getByText("Teach me integrals")).toBeVisible();
       await page.waitForTimeout(400);
       await shot("narrow");
-      await send("blueprint", "Integrals", "new");
+      await send("timeline");
+      await expect(page.locator(".bp-page")).toHaveCount(0);
+      await send("blueprint", "Area under a curve", "auto", ["Integrals"]);
       await page.waitForFunction(
         () => window.contexts.filter((c) => c?.handoff).length === 3,
+      );
+      expect(
+        await page.evaluate(
+          () => window.contexts.filter((c) => c?.handoff).at(-1).sheet_session,
+        ),
+      ).toBe(first.sheet_session);
+      await send("blueprint", "Integrals", "new", ["Integrals"]);
+      await page.waitForFunction(
+        () => window.contexts.filter((c) => c?.handoff).length === 4,
       );
       expect(
         await page.evaluate(

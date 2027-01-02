@@ -19,6 +19,7 @@ export const workspaceCommand = z.object({
   ]),
   task: z.string().uuid().nullish(),
   subject: z.string().max(120).default(""),
+  aliases: z.array(z.string().trim().min(1).max(120)).max(2).optional(),
   mode: z.enum(["auto", "existing", "new", "library"]).default("auto"),
 });
 export type WorkspaceCommand = z.infer<typeof workspaceCommand>;
@@ -64,7 +65,11 @@ export async function openByVoice(
             : boardTitle(s.drawing, s.messages),
       });
     }
-    const matches = matchSubject(subject, [...entries.values()]);
+    const matches = matchSubject(
+      subject,
+      [...entries.values()],
+      command.aliases,
+    );
     if (matches.length > 1)
       throw Error("Choose the blueprint you meant, then ask Vox to continue.");
     if (matches.length === 1) {
