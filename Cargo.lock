@@ -6400,7 +6400,7 @@ dependencies = [
 
 [[package]]
 name = "vox-desktop"
-version = "0.1.71"
+version = "0.1.72"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
