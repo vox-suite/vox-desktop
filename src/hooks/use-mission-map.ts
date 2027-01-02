@@ -35,6 +35,9 @@ export function useMissionMap({
 }): {
   mapNode: RefObject<HTMLDivElement | null>;
   mapReady: boolean;
+  flightMap: maplibregl.Map | null;
+  flightsEnabled: boolean;
+  toggleFlights: () => void;
   mapError: string;
   adjustView: (change: number) => void;
 } {
@@ -45,6 +48,8 @@ export function useMissionMap({
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const userLngLat = useRef<[number, number] | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [flightMap, setFlightMap] = useState<maplibregl.Map | null>(null);
+  const [flightsEnabled, setFlightsEnabled] = useState(false);
   const [mapError, setMapError] = useState("");
   const sceneActive = useRef(false);
   const sceneLayerRef = useRef<ReturnType<typeof createSceneLayer> | null>(
@@ -270,6 +275,11 @@ export function useMissionMap({
         });
 
         sceneLayerRef.current?.setHome([lng, lat]);
+        const ready = () => {
+          if (!disposed && !sceneActive.current) setFlightMap(map);
+        };
+        if (map.isMoving()) map.once("moveend", ready);
+        else ready();
       };
 
       const runLocate = async () => {
@@ -304,10 +314,13 @@ export function useMissionMap({
             sceneActive.current = active;
             const home = userLngLat.current;
             if (active) {
+              setFlightMap(null);
+              setFlightsEnabled(false);
               map.setMaxBounds(null);
               map.setMinZoom(10);
               map.setMaxZoom(19);
             } else if (home) {
+              setFlightMap(map);
               setHomeBounds(map, home[0], home[1]);
               map.easeTo({
                 center: home,
@@ -358,19 +371,38 @@ export function useMissionMap({
     } // end init
   }, []);
 
+  function toggleFlights() {
+    const home = userLngLat.current;
+    if (!flightMap || !home || sceneActive.current) return;
+    if (flightsEnabled) {
+      flightMap.stop();
+      setHomeBounds(flightMap, home[0], home[1]);
+      if (flightMap.getPitch() !== MAP_PITCH) adjustView(0);
+    } else {
+      // Keep the current street view, but allow zooming out to see incoming traffic.
+      flightMap.setMaxBounds(null);
+      flightMap.setMinZoom(11);
+    }
+    setFlightsEnabled(!flightsEnabled);
+  }
+
   function adjustView(change: number) {
     const map = mapRef.current;
     if (!map) return;
     const duration = foregroundRef.current ? 300 : 0;
-    if (change)
-      map.zoomTo(
-        Math.min(
-          map.getMaxZoom(),
-          Math.max(map.getMinZoom(), map.getZoom() + change),
-        ),
-        { duration },
+    if (change) {
+      const step =
+        flightsEnabled && map.getZoom() <= MAP_ZOOM ? change * 3 : change;
+      const zoom = Math.min(
+        map.getMaxZoom(),
+        Math.max(map.getMinZoom(), map.getZoom() + step),
       );
-    else
+      map.easeTo({
+        zoom,
+        ...(flightsEnabled && { pitch: zoom < 15 ? 45 : MAP_PITCH }),
+        duration,
+      });
+    } else
       map.easeTo({
         center: userLngLat.current ?? markerRef.current?.getLngLat(),
         zoom: MAP_ZOOM,
@@ -382,6 +414,9 @@ export function useMissionMap({
 
   return {
     adjustView,
+    flightMap,
+    flightsEnabled,
+    toggleFlights,
     mapNode,
     mapReady,
     mapError,

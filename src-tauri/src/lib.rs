@@ -8,6 +8,7 @@ mod config;
 mod credential_cache;
 mod diagnostics;
 mod deep_link;
+mod home_flights;
 mod kram;
 mod device_cache;
 mod device_link;
@@ -225,6 +226,8 @@ pub fn run() {
             wiz::refresh_wiz,
             wiz::control_wiz,
             wiz::disconnect_wiz,
+            home_flights::home_flights,
+            home_flights::home_flight_route,
             #[cfg(target_os = "macos")]
             permissions::permission_status,
             #[cfg(target_os = "macos")]

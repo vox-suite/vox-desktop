@@ -23,7 +23,7 @@
   position: absolute;
   top: var(--home-inset);
   left: var(--home-inset);
-  max-width: calc(100% - 2 * var(--home-inset) - 116px);
+  max-width: calc(100% - 2 * var(--home-inset) - 148px);
   font-weight: 500;
 }
 .home-clock h1 {
@@ -31,8 +31,7 @@
   gap: 8px;
   align-items: center;
   font-size: 15px;
-  overflow-wrap: anywhere;
-  max-width: 24ch;
+  max-width: 28ch;
 }
 .home-clock svg {
   width: 18px;
@@ -406,6 +405,9 @@
   .home-dock[data-layout] .home-shortcut svg { display: none; }
   .home-dock[data-layout] strong { font-size: 16px; }
 }
+@container home (width < 390px) {
+  .home-clock { top: calc(var(--home-inset) + 46px); max-width: calc(100% - 2 * var(--home-inset)); }
+}
 @container home (width < 310px) {
   .home-dock[data-layout] {
     max-width: calc(100% - 12px);
@@ -414,8 +416,132 @@
     scroll-snap-type: x mandatory;
   }
   .home-dock[data-layout] .home-shortcut { scroll-snap-align: center; }
-  .home-clock { top: calc(var(--home-inset) + 46px); max-width: calc(100% - 2 * var(--home-inset)); }
   .home-clock time { font-size: 24px; }
   .home-clock h1 { font-size: 12px; }
   .home-clock h1 svg { display: none; }
+}
+
+.home-map-tools button[aria-pressed="true"] {
+  background: var(--vox-selected);
+  color: var(--vox-action);
+}
+.vox-map-frame:has(+ .home-airspace .home-aircraft) .vox-hud-marker__label {
+  visibility: hidden;
+}
+.home-airspace,
+.home-clock,
+.home-dock,
+.home-call {
+  z-index: 1;
+}
+.home-airspace {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.home-flight-trails {
+  position: absolute;
+  inset: 0;
+  fill: var(--vox-action);
+  stroke: var(--vox-map);
+  stroke-width: 0.6px;
+}
+.home-aircraft {
+  pointer-events: auto;
+  cursor: pointer;
+  border-radius: 50%;
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: var(--vox-action);
+  top: 0;
+  left: 0;
+}
+.home-aircraft svg {
+  filter: drop-shadow(0 1px 1px var(--vox-map))
+    drop-shadow(1px 4px 3px color-mix(in srgb, var(--vox-shade) 30%, transparent));
+}
+.home-aircraft svg:not([width]) {
+  width: 100%;
+  height: 100%;
+}
+.home-aircraft span,
+.home-flight-status {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--vox-surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  padding: 2px 6px;
+  border-radius: var(--radius-md);
+}
+.home-aircraft span {
+  top: 95%;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--vox-reading);
+  background: color-mix(in srgb, var(--vox-map) 88%, transparent);
+  font-family: var(--font-mono);
+  letter-spacing: .025em;
+}
+.home-flight-status {
+  top: calc(var(--home-inset) + 42px);
+  right: var(--home-inset);
+  z-index: 1;
+  pointer-events: auto;
+}
+.home-flight-status span {
+  margin-left: 8px;
+  color: var(--muted-foreground);
+}
+@container home (width < 430px) {
+  .home-flight-status {
+    top: auto;
+    bottom: calc(var(--home-inset) + 90px);
+  }
+}
+
+.home-aircraft:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--vox-action) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--vox-action) 50%, transparent);
+}
+.home-aircraft:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.home-flight-details {
+  width: min(276px, var(--radix-popover-content-available-width));
+  max-height: var(--radix-popover-content-available-height);
+  overflow: auto;
+}
+.flight-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22% minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
+}
+.flight-route > :last-child {
+  text-align: right;
+}
+.flight-direction {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--vox-action);
+}
+.flight-direction::before,
+.flight-direction::after {
+  content: "";
+  flex: 1;
+  border-top: 2px dotted currentColor;
+  opacity: .55;
+}
+.flight-direction svg {
+  width: 16px;
+  transform: rotate(45deg);
 }

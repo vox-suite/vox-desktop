@@ -1,5 +1,14 @@
 Vox Desktop for Apple Silicon
 
+New on Home
+
+- The greeting changes every three hours in your local time.
+- Select the airplane on the Home map to see nearby flights. Zoom out for a wider view. Dotted trails show recent movement, with estimates between reports.
+- Click a plane to see its callsign, aircraft type, altitude and ground speed. When available, Vox also shows the airline and airports matched to that callsign. Routes can change, and some flights have no match.
+- Flights are off by default. Enabling them sends a rounded map area to adsb.lol. Selecting a plane sends its callsign to ADSBdb for the route lookup.
+
+Also in Vox
+
 - Talk to Vox starts the voice connection while it checks your sign-in.
 - Spoken replies can start while Vox is still writing. Less audio waits on your Mac, so you can interrupt long answers.
 - Local diagnostics in `~/.Vox/logs/desktop.jsonl` now separate call setup, speech recognition, answer generation, speech synthesis and playback. They contain timings and status codes. Vox excludes your audio, transcripts and reply text from these logs.

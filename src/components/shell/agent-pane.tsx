@@ -2,6 +2,7 @@ import { useEffect, useState, useContext } from "react";
 import { AudioLines, Sun, Moon, Sunset, Sunrise } from "lucide-react";
 import { EndVoiceButton } from "./voice-icons";
 import { HomeSurface } from "./home-surface";
+import { homeGreeting } from "@/features/home/greeting";
 import type { Surface } from "@/features/home/surface";
 import { useDesktopContext } from "@/hooks/use-desktop-control";
 import { WindowForegroundContext } from "@/hooks/use-window-foreground";
@@ -32,22 +33,18 @@ function HomeClock({ name }: { name?: string | null }) {
   }, [foreground]);
   const hour = now.getHours();
   const Icon =
-    hour < 5 || hour >= 20
+    hour < 6 || hour >= 20
       ? Moon
       : hour < 9
         ? Sunrise
-        : hour < 17
+        : hour < 18
           ? Sun
           : Sunset;
-  const period =
-    hour < 5 || hour >= 17 ? "evening" : hour < 12 ? "morning" : "afternoon";
-  const first = name?.trim().split(/\s+/)[0];
   return (
     <div className="home-clock">
       <h1>
         <Icon aria-hidden />
-        Good {period}
-        {first ? ", " + first : ""}
+        <span className="truncate">{homeGreeting(now, name)}</span>
       </h1>
       <time dateTime={now.toISOString()}>{clock.format(now)}</time>
       <p>{calendar.format(now)}</p>

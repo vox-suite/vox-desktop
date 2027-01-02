@@ -124,6 +124,8 @@
     var(--foreground) 60%,
     var(--muted-foreground)
   );
+  --aircraft-light: color-mix(in srgb, var(--vox-action) 42%, var(--foreground));
+  --aircraft-edge: color-mix(in srgb, var(--vox-action) 45%, var(--vox-map));
   --vox-selected: color-mix(in srgb, var(--vox-action) 10%, var(--vox-surface));
   --vox-scrollbar-size: 4px;
   --vox-scrollbar-thumb: color-mix(in srgb, var(--vox-slate) 44%, transparent);

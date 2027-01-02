@@ -1,4 +1,5 @@
-import { Plus, Minus, LocateFixed } from "lucide-react";
+import { Plus, Minus, LocateFixed, Plane } from "lucide-react";
+import { HomeFlights } from "./home-flights";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { useMissionMap } from "@/hooks/use-mission-map";
@@ -12,7 +13,15 @@ export default function HomeMissionMap({
   voxSpeaking: boolean;
   foreground: boolean;
 }) {
-  const { mapNode, mapReady, mapError, adjustView } = useMissionMap({
+  const {
+    mapNode,
+    mapReady,
+    mapError,
+    adjustView,
+    flightMap,
+    flightsEnabled,
+    toggleFlights,
+  } = useMissionMap({
     callActive,
     voxSpeaking,
     foreground,
@@ -26,8 +35,27 @@ export default function HomeMissionMap({
       >
         <div ref={mapNode} className="vox-map-host size-full" />
       </div>
+      {flightMap && flightsEnabled && foreground && (
+        <HomeFlights map={flightMap} />
+      )}
       {mapReady && (
         <div className="home-map-tools" role="group" aria-label="Map controls">
+          {flightMap && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Show flights"
+              title={
+                flightsEnabled
+                  ? "Hide flights"
+                  : "Show flights · Shares approximate area with adsb.lol"
+              }
+              aria-pressed={flightsEnabled}
+              onClick={toggleFlights}
+            >
+              <Plane />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-sm"
